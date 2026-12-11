@@ -1,0 +1,6 @@
+// A short set for the real run with Claude Code's own ToolSearch: each query costs tokens.
+{"q": "save a note", "expected": ["add_note"]}
+{"q": "search notes", "expected": ["find_notes"]}
+{"q": "delete note", "expected": ["remove_note"]}
+{"q": "add todo", "expected": ["add_task"]}
+{"q": "mark task done", "expected": ["complete_task"]}

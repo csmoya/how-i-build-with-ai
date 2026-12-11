@@ -1,0 +1,55 @@
+#!/bin/sh
+# pre-push template: the cheap, deterministic layers before every push, on this machine. Enable it with
+#   npm run hooks        (git config core.hooksPath .githooks)
+# Skip it for one push with: git push --no-verify
+#
+# Exit codes of every ohc command: 0 ok, 1 gate failed (block), 2 could not measure (warn and let the push through).
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+# Deleting a remote branch pushes no code: nothing to check.
+zero=0000000000000000000000000000000000000000
+has_code=no
+while read -r _local sha _remote _rsha; do
+  [ "$sha" != "$zero" ] && has_code=yes
+done
+[ "$has_code" = no ] && exit 0
+
+log_dir="${TMPDIR:-/tmp}/ohc-pre-push"
+mkdir -p "$log_dir"
+
+# step <name> <command...>: run quietly, show the tail of the log and block on failure.
+step() {
+  name="$1"; shift
+  echo "pre-push: $name..." >&2
+  if ! "$@" >"$log_dir/$name.log" 2>&1; then
+    tail -30 "$log_dir/$name.log" >&2
+    echo "pre-push: $name failed (full log: $log_dir/$name.log). Nothing was pushed." >&2
+    exit 1
+  fi
+}
+
+if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; fi
+step tests npm test --silent
+step complexity node bin/ohc.mjs complexity
+step crap node bin/ohc.mjs crap --ratchet
+step stryker-ranges node bin/ohc.mjs stryker-ranges
+step retrieval node bin/ohc.mjs retrieval
+step discovery node bin/ohc.mjs discovery
+
+# Discovery with Claude Code's own ToolSearch, only when what the search reads has changed since the last good run.
+# 1 blocks; 2 (no claude CLI, no network, no key) warns and lets the push through.
+echo "pre-push: discovery with real Claude Code (only if the tools changed)..." >&2
+set +e
+node bin/ohc.mjs discovery --real --if-changed >"$log_dir/discovery-real.log" 2>&1
+code=$?
+set -e
+if [ $code -eq 1 ]; then
+  tail -30 "$log_dir/discovery-real.log" >&2
+  echo "pre-push: Claude Code no longer finds tools it used to find. Nothing was pushed." >&2
+  exit 1
+elif [ $code -ne 0 ]; then
+  tail -3 "$log_dir/discovery-real.log" >&2
+  echo "pre-push: WARNING: could not measure discovery with real Claude Code; pushing anyway." >&2
+fi
+echo "pre-push: all green." >&2

@@ -1,0 +1,13 @@
+// Fictional golden set for Quill's search. "expected" lists every note a person would want back for the query.
+{"id": "g1", "query": "sourdough", "expected": ["n1", "n2"]}
+{"id": "g2", "query": "tyre pressure", "expected": ["n3"]}
+{"id": "g3", "query": "bike maintenance", "expected": ["n3", "n4"]}
+{"id": "g4", "query": "compost", "expected": ["n6"]}
+{"id": "g5", "query": "what to plant in the garden this spring", "expected": ["n5", "n6"]}
+{"id": "g6", "query": "how often should I water the fern", "expected": ["n7"]}
+{"id": "g7", "query": "espresso shot too fast", "expected": ["n9"]}
+{"id": "g8", "query": "restore files from backup", "expected": ["n10"]}
+{"id": "g9", "query": "practice routines", "expected": ["n8", "n11", "n12"]}
+{"id": "g10", "query": "bread flour water ratio", "expected": ["n2", "n1"]}
+{"id": "g11", "query": "metronome tempo", "expected": ["n11"]}
+{"id": "g12", "query": "learning verbs in another language", "expected": ["n12"]}

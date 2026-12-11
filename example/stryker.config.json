@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Layer 4: mutation of Quill's search and of the tool handlers that write. node:test has no Stryker plugin, so the command runner is used. `ohc stryker-ranges` checks that each line range still contains the functions listed in _ranges.",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --test example/test/search.test.js example/test/quill.test.js example/test/properties.test.js example/test/acceptance.test.js"
+  },
+  "mutate": [
+    "example/src/search.mjs",
+    "example/src/quill.mjs:26-80"
+  ],
+  "_ranges": {
+    "_comment": "Which functions each line range must contain. If one moves out, the range is mutating something else and the score is meaningless.",
+    "example/src/quill.mjs:26-80": ["remove_note", "add_task", "list_tasks", "callTool"]
+  },
+  "_testDirs": ["example/test"],
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "concurrency": 4,
+  "timeoutMS": 60000,
+  "tempDirName": ".stryker-tmp",
+  "thresholds": { "high": 85, "low": 70, "break": 60 }
+}

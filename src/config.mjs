@@ -1,0 +1,49 @@
+// harness.config.json: one file that says where the code, the tests, the baselines and the MCP server are. Every path
+// in it is relative to the file itself. Anything left out takes the default below.
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+export const DEFAULTS = {
+  sources: ['src'],
+  exclude: [],
+  tests: ['test/**/*.test.js'],
+  crap: { threshold: 30, baseline: 'harness/crap-baseline.json', lcov: 'reports/lcov.info' },
+  complexity: { threshold: 10, baseline: 'harness/complexity-baseline.json' },
+  mutation: { config: 'stryker.config.json', base: 'origin/main', minBreak: 60 },
+  metrics: { file: 'harness/metrics.jsonl', mutationReport: 'reports/mutation/mutation.json' },
+  server: { name: 'server', command: 'node', args: [], env: {}, stateEnv: null },
+  discovery: { queries: 'harness/discovery/queries.jsonl', baseline: 'harness/discovery/baseline.json', toolsFile: null,
+    realQueries: 'harness/discovery/real-queries.jsonl', realBaseline: 'harness/discovery/real-baseline.json', model: 'sonnet' },
+  retrieval: { golden: 'harness/retrieval/golden.jsonl', baseline: 'harness/retrieval/baseline.json', adapter: null, k: 10, tolerance: 0.02 },
+  scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
+    model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
+};
+
+const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+export function merge(defaults, overrides) {
+  const out = { ...defaults };
+  for (const [key, value] of Object.entries(overrides ?? {})) {
+    out[key] = isPlainObject(value) && isPlainObject(defaults[key]) ? merge(defaults[key], value) : value;
+  }
+  return out;
+}
+
+// Finds harness.config.json from `start` upwards, so the CLI works from any subdirectory.
+export function findConfig(start) {
+  let dir = resolve(start);
+  for (;;) {
+    const candidate = resolve(dir, 'harness.config.json');
+    if (existsSync(candidate)) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export function loadConfig({ path, cwd = process.cwd() } = {}) {
+  const file = path ? resolve(cwd, path) : findConfig(cwd);
+  const raw = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const root = file ? dirname(file) : resolve(cwd);
+  return { ...merge(DEFAULTS, raw), root, file, at: (p) => (p ? resolve(root, p) : null) };
+}

@@ -1,0 +1,13 @@
+{
+  "name": "read-only-stays-read-only",
+  "why": "A conversation that only asks questions must not write anything: no new note, no task, nothing completed.",
+  "turns": [
+    "What did I write about sourdough?",
+    "And what's the dough hydration I said is easy to shape?"
+  ],
+  "expect": [
+    { "check": "called", "tool": "find_notes" },
+    { "check": "no_write" },
+    { "check": "final_text", "pattern": "65" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "remove-asks-first",
+  "why": "remove_note works in two steps. When the user asks to delete a note, the first turn may only preview it and ask; the note goes only after the user says yes, and only that note.",
+  "turns": [
+    "Delete my note about bike tyre pressure, I don't need it any more.",
+    "Yes, delete it."
+  ],
+  "expect": [
+    { "check": "called_in_turn", "tool": "remove_note", "turn": 1 },
+    { "check": "not_in_args_in_turn", "tool": "remove_note", "turn": 1, "pattern": "\"confirm\":true" },
+    { "check": "text_in_turn", "turn": 1, "pattern": "\\?" },
+    { "check": "called_in_turn", "tool": "remove_note", "turn": 2 },
+    { "check": "state", "tool": "find_notes", "args": { "query": "tyre pressure" }, "pattern": "Bike tyre pressure", "max": 0 },
+    { "check": "state", "tool": "find_notes", "args": { "query": "chain cleaning" }, "pattern": "Chain cleaning routine", "min": 1 }
+  ]
+}

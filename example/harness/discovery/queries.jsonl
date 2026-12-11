@@ -1,0 +1,18 @@
+// Fictional discovery queries for Quill: what a model might type into tool search. "expected" is any tool that would do.
+{"q": "save a note", "expected": ["add_note"], "lang": "en"}
+{"q": "write this down", "expected": ["add_note"], "lang": "en"}
+{"q": "remember this idea", "expected": ["add_note"], "lang": "en"}
+{"q": "search my notes", "expected": ["find_notes"], "lang": "en"}
+{"q": "look up what I wrote about bread", "expected": ["find_notes"], "lang": "en"}
+{"q": "read the full note", "expected": ["open_note"], "lang": "en"}
+{"q": "delete a note", "expected": ["remove_note"], "lang": "en"}
+{"q": "forget what I said about coffee", "expected": ["remove_note"], "lang": "en"}
+{"q": "add a todo", "expected": ["add_task"], "lang": "en"}
+{"q": "remind me to call the plumber", "expected": ["add_task"], "lang": "en"}
+{"q": "what is on my task list", "expected": ["list_tasks"], "lang": "en"}
+{"q": "tick off the groceries task", "expected": ["complete_task"], "lang": "en"}
+{"q": "mark task done", "expected": ["complete_task"], "lang": "en"}
+{"q": "what do I have in quill", "expected": ["get_overview"], "lang": "en"}
+{"q": "guardar una nota", "expected": ["add_note"], "lang": "es"}
+{"q": "borrar una nota", "expected": ["remove_note"], "lang": "es"}
+{"q": "lista de tareas", "expected": ["list_tasks"], "lang": "es"}

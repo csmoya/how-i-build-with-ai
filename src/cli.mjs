@@ -1,0 +1,43 @@
+// The `ohc` command line: one entry point, one module per command. Each command exports
+// run(argv, { config, out }) and returns an exit code (0 ok, 1 gate failed, 2 could not measure).
+import { loadConfig } from './config.mjs';
+
+export const COMMANDS = {
+  crap: { load: () => import('./commands/crap.mjs'), about: 'CRAP per function from branch coverage; --ratchet against a baseline' },
+  complexity: { load: () => import('./commands/complexity.mjs'), about: 'cyclomatic complexity per function, as a ratchet' },
+  'mutation-changed': { load: () => import('./commands/mutation-changed.mjs'), about: 'Stryker only on mutated files changed against a base ref' },
+  'stryker-ranges': { load: () => import('./commands/stryker-ranges.mjs'), about: 'self-check: Stryker line ranges still contain their functions' },
+  metrics: { load: () => import('./commands/metrics.mjs'), about: 'append one trend line of quality measures to a jsonl file' },
+  discovery: { load: () => import('./commands/discovery.mjs'), about: 'tool-discovery gate over a query set; --real runs Claude Code' },
+  retrieval: { load: () => import('./commands/retrieval.mjs'), about: 'hit@5, recall@k, MRR, P@1 against a baseline' },
+  scenarios: { load: () => import('./commands/scenarios.mjs'), about: 'QA scenarios run with real Claude, judged by deterministic checks' },
+};
+
+export function usage() {
+  const width = Math.max(...Object.keys(COMMANDS).map((k) => k.length));
+  return ['usage: ohc <command> [options] [--config harness.config.json]', '',
+    ...Object.entries(COMMANDS).map(([name, c]) => `  ${name.padEnd(width)}  ${c.about}`),
+    '', 'exit codes: 0 ok · 1 gate failed · 2 could not measure (warn, do not block)'].join('\n');
+}
+
+// --config is shared by every command, so it is read here before the command parses its own flags.
+export function configPathFrom(argv) {
+  const i = argv.findIndex((a) => a === '--config' || a.startsWith('--config='));
+  if (i < 0) return undefined;
+  return argv[i].includes('=') ? argv[i].split('=')[1] : argv[i + 1];
+}
+
+export const consoleOut = { log: (m) => console.log(m), error: (m) => console.error(m) };
+
+export async function main(argv, out = consoleOut) {
+  const [name, ...rest] = argv;
+  const command = COMMANDS[name];
+  if (!command) { out.error(usage()); return name ? 1 : 0; }
+  const config = loadConfig({ path: configPathFrom(rest) });
+  try {
+    return await (await command.load()).run(rest, { config, out });
+  } catch (e) {
+    out.error(`ohc ${name}: ${e.message}`);
+    return 1;
+  }
+}

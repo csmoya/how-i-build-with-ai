@@ -1,0 +1,10 @@
+{
+  "_": "queries Claude Code's ToolSearch finds; fixed 2026-12-11",
+  "found": [
+    "save a note",
+    "search notes",
+    "delete note",
+    "add todo",
+    "mark task done"
+  ]
+}

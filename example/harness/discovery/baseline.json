@@ -1,0 +1,19 @@
+{
+  "_": "queries the tool-search model finds in the top 5; fixed 2026-12-11",
+  "found": [
+    "save a note",
+    "write this down",
+    "remember this idea",
+    "search my notes",
+    "look up what I wrote about bread",
+    "read the full note",
+    "delete a note",
+    "forget what I said about coffee",
+    "add a todo",
+    "remind me to call the plumber",
+    "what is on my task list",
+    "tick off the groceries task",
+    "mark task done",
+    "what do I have in quill"
+  ]
+}
