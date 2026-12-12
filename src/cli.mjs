@@ -6,6 +6,7 @@ export const COMMANDS = {
   crap: { load: () => import('./commands/crap.mjs'), about: 'CRAP per function from branch coverage; --ratchet against a baseline' },
   complexity: { load: () => import('./commands/complexity.mjs'), about: 'cyclomatic complexity per function, as a ratchet' },
   'mutation-changed': { load: () => import('./commands/mutation-changed.mjs'), about: 'Stryker only on mutated files changed against a base ref' },
+  'mutation-batches': { load: () => import('./commands/mutation-batches.mjs'), about: 'Stryker command runner: tests of the mutated file first, the rest only if it survives' },
   'stryker-ranges': { load: () => import('./commands/stryker-ranges.mjs'), about: 'self-check: Stryker line ranges still contain their functions' },
   metrics: { load: () => import('./commands/metrics.mjs'), about: 'append one trend line of quality measures to a jsonl file' },
   discovery: { load: () => import('./commands/discovery.mjs'), about: 'tool-discovery gate over a query set; --real runs Claude Code' },

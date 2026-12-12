@@ -3,7 +3,7 @@
   "_comment": "Layer 4: mutation of Quill's search and of the tool handlers that write. node:test has no Stryker plugin, so the command runner is used. `ohc stryker-ranges` checks that each line range still contains the functions listed in _ranges.",
   "testRunner": "command",
   "commandRunner": {
-    "command": "node --test example/test/search.test.js example/test/quill.test.js example/test/properties.test.js example/test/acceptance.test.js"
+    "command": "node bin/ohc.mjs mutation-batches example/test/search.test.js example/test/quill.test.js example/test/properties.test.js example/test/acceptance.test.js"
   },
   "mutate": [
     "example/src/search.mjs",

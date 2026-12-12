@@ -42,7 +42,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 1. Unit and protocol | Each tool, through the protocol | `node:test` | Every push |
 | 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators ([`example/test/properties.test.js`](example/test/properties.test.js)) | Every push |
 | 3. Independent acceptance | What the public contract promises, written by someone who never saw the code | Black-box tests over stdio ([`example/test/acceptance.test.js`](example/test/acceptance.test.js)) | Every push |
-| 4. Complexity, CRAP, mutation | That no function gets riskier to change, and that the tests catch real faults | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges`, `ohc mutation-changed` | Ratchets on every push; mutation on demand |
+| 4. Complexity, CRAP, mutation | That no function gets riskier to change, and that the tests catch real faults | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges`, `ohc mutation-changed`, `ohc mutation-batches` | Ratchets on every push; mutation on demand |
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
@@ -180,6 +180,14 @@ which lists the functions each range must contain. It finds them with the parser
 
 The test suite runs this check on the repo's own config.
 
+`ohc mutation-batches` makes the run itself shorter. The plain command runner executes every test file for every
+mutant, although a mutant is almost always killed by the tests of its own module. Used as the command runner
+(`"command": "node bin/ohc.mjs mutation-batches test/a.test.js test/b.test.js"`), it looks up which file the active mutant
+is in and runs first the tests that import that file. Only a mutant that survives goes on to the rest. A survivor still
+passes through every test, so each mutant ends in the same state as with the plain command, and only the time changes.
+On the example, the full run went from 148 s to 19 s with the same 65 survivors and the same score.
+For a module that nearly every test imports, set its first batch by hand with `_firstBatch` in the Stryker config.
+
 ### Retrieval: hit rate is not recall
 
 `ohc retrieval` reads a golden set, one `{"id", "query", "expected": [ids]}` per line. It gets results either from a
@@ -193,8 +201,16 @@ It reports these metrics:
 - zero-result rate
 - hit@5 and recall@5 again, for the queries that expect several results
 
-The gate fails when any metric moves the wrong way by more than 2 points. The metrics are pure functions in
-[`src/retrieval/metrics.mjs`](src/retrieval/metrics.mjs).
+The gate fails when any metric moves the wrong way by more than 2 points, or when a metric the baseline has is missing
+from the run. The metrics are pure functions in [`src/retrieval/metrics.mjs`](src/retrieval/metrics.mjs).
+
+A gate that compares only means has a hole: delete the hard queries from the golden set and recall goes up while the
+search is exactly as good as before. So the baseline also stores the exam, each case's query and expected results, and
+the gate fails when the exam is easier than the baseline's: a case removed, a query changed, an expected result dropped.
+Adding cases or expected results, or reordering them, is free. To change the exam on purpose, write the baseline again
+with `--write-baseline`, and the difference is in the diff of the baseline file. The same hole opens from the other side
+with repeated cases, since every copy of an easy query counts in the mean. `ohc retrieval` refuses to measure a golden
+set with a repeated id or the same query under two ids, even with `--no-gate`, and exits with 2.
 
 ### Discovery: a model of the search, checked against the real one
 
@@ -312,6 +328,9 @@ Most of these are negative results: a check that looked right and was not measur
 - **Mutation ranges drift silently.** A Stryker range by line numbers kept mutating the same lines after the code
   moved. The function it was meant to harden had left the range days earlier, and the score stayed green. Hence the
   self-check, and the advice to mutate whole files where you can.
+- **A gate on means does not see an easier exam.** Removing the queries with several expected results from a golden set
+  took recall from 94.4 % to 100 % and the gate stayed green, because it only compared averages. Ten copies of one easy
+  query did the same thing from the other side. The baseline now holds the exam, and repeated cases stop the run.
 - **Short mutation timeouts hide survivors.** At 20 seconds, slow mutants were counted as timeouts, and Stryker counts
   a timeout as killed. Raising the timeout turned some of them into survivors: faults that no test ever caught.
 - **The same session certifies its own invention.** When one session writes the code, the tests and the scenarios, a

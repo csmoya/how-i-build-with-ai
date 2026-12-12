@@ -8,5 +8,85 @@
   "cases": 12,
   "multi_cases": 5,
   "multi_hit_5": 1,
-  "multi_recall_5": 0.8667
+  "multi_recall_5": 0.8667,
+  "exam": {
+    "g1": {
+      "query": "sourdough",
+      "expected": [
+        "n1",
+        "n2"
+      ]
+    },
+    "g2": {
+      "query": "tyre pressure",
+      "expected": [
+        "n3"
+      ]
+    },
+    "g3": {
+      "query": "bike maintenance",
+      "expected": [
+        "n3",
+        "n4"
+      ]
+    },
+    "g4": {
+      "query": "compost",
+      "expected": [
+        "n6"
+      ]
+    },
+    "g5": {
+      "query": "what to plant in the garden this spring",
+      "expected": [
+        "n5",
+        "n6"
+      ]
+    },
+    "g6": {
+      "query": "how often should I water the fern",
+      "expected": [
+        "n7"
+      ]
+    },
+    "g7": {
+      "query": "espresso shot too fast",
+      "expected": [
+        "n9"
+      ]
+    },
+    "g8": {
+      "query": "restore files from backup",
+      "expected": [
+        "n10"
+      ]
+    },
+    "g9": {
+      "query": "practice routines",
+      "expected": [
+        "n11",
+        "n12",
+        "n8"
+      ]
+    },
+    "g10": {
+      "query": "bread flour water ratio",
+      "expected": [
+        "n1",
+        "n2"
+      ]
+    },
+    "g11": {
+      "query": "metronome tempo",
+      "expected": [
+        "n11"
+      ]
+    },
+    "g12": {
+      "query": "learning verbs in another language",
+      "expected": [
+        "n12"
+      ]
+    }
+  }
 }

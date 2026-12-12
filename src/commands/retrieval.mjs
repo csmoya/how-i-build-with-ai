@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseFlags, EXIT, percent } from '../args.mjs';
 import { readJsonl } from '../jsonl.mjs';
-import { caseMetrics, aggregate, gate } from '../retrieval/metrics.mjs';
+import { caseMetrics, aggregate, gate, examOf, repeatedCases } from '../retrieval/metrics.mjs';
 
 const OPTIONS = { results: { type: 'string' }, adapter: { type: 'string' }, golden: { type: 'string' }, baseline: { type: 'string' },
   'write-baseline': { type: 'boolean' }, 'no-gate': { type: 'boolean' }, json: { type: 'boolean' } };
@@ -40,11 +40,11 @@ function printMetrics(metrics, rows, out) {
   for (const r of rows.filter((x) => x.recall10 < 1)) out.log(`  partial: ${r.id} "${r.query}" recall@10 ${r.recall10.toFixed(2)} top ${r.top.join(', ')}`);
 }
 
-function applyGate(metrics, baselinePath, tolerance, out) {
+function applyGate(metrics, exam, baselinePath, tolerance, out) {
   if (!existsSync(baselinePath)) { out.error('No baseline yet: run with --write-baseline.'); return EXIT.notMeasured; }
-  const failures = gate(metrics, JSON.parse(readFileSync(baselinePath, 'utf8')), tolerance);
+  const failures = gate(metrics, JSON.parse(readFileSync(baselinePath, 'utf8')), tolerance, exam);
   for (const f of failures) out.error(`  ${f}`);
-  out.log(failures.length ? 'Retrieval gate: FAILED' : 'Retrieval gate: nothing below the baseline');
+  out.log(failures.length ? 'Retrieval gate: FAILED' : 'Retrieval gate: nothing below the baseline, and the same exam or a harder one');
   return failures.length ? EXIT.failed : EXIT.ok;
 }
 
@@ -52,10 +52,13 @@ export async function run(argv, { config, out }) {
   const { flags } = parseFlags(argv, OPTIONS);
   const getResults = await resultSource(flags, config);
   if (!getResults) { out.error('No results: pass --results <file> or set retrieval.adapter in harness.config.json.'); return EXIT.notMeasured; }
-  const rows = await evaluateGolden(readJsonl(config.at(flags.golden ?? config.retrieval.golden)), getResults);
+  const cases = readJsonl(config.at(flags.golden ?? config.retrieval.golden));
+  const repeated = repeatedCases(cases);
+  if (repeated.length) { out.error(`The golden set has repeated cases (each copy would weigh in the mean):\n  ${repeated.join('\n  ')}`); return EXIT.notMeasured; }
+  const rows = await evaluateGolden(cases, getResults);
   const metrics = aggregate(rows);
   if (flags.json) out.log(JSON.stringify({ metrics, rows }, null, 2)); else printMetrics(metrics, rows, out);
   const baselinePath = config.at(flags.baseline ?? config.retrieval.baseline);
-  if (flags['write-baseline']) { writeFileSync(baselinePath, `${JSON.stringify(metrics, null, 2)}\n`); out.log(`Baseline written to ${flags.baseline ?? config.retrieval.baseline}`); return EXIT.ok; }
-  return flags['no-gate'] ? EXIT.ok : applyGate(metrics, baselinePath, config.retrieval.tolerance, out);
+  if (flags['write-baseline']) { writeFileSync(baselinePath, `${JSON.stringify({ ...metrics, exam: examOf(cases) }, null, 2)}\n`); out.log(`Baseline written to ${flags.baseline ?? config.retrieval.baseline}`); return EXIT.ok; }
+  return flags['no-gate'] ? EXIT.ok : applyGate(metrics, examOf(cases), baselinePath, config.retrieval.tolerance, out);
 }
