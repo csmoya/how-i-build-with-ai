@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Model</title>
+<style>
+  :root{
+    --bg:#f7f7f8; --ink:#23211f; --muted:#6b645c; --line:#dcdcde;
+    --event:#ffb26b; --event-ink:#4a2a0a;
+    --cmd:#8fc1f2; --cmd-ink:#0d2c4a;
+    --view:#9fd89a; --view-ink:#123b12;
+    --auto:#d8c6f0; --auto-ink:#2f1a4d;
+    --accent:#f2a57a; --risk:#c2410c; --ask:#7c3aed; --ok:#2f7d32;
+    --col:204px; --lane-head:156px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{background:var(--ink);color:#f7f7f8;padding:16px 28px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;font-weight:800;font-style:italic}
+  header p{margin:2px 0 0;color:#c9c5c0;font-size:15px}
+  .stats{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+  .stats div{font-size:13px;color:#c9c5c0;text-transform:uppercase;letter-spacing:.05em}
+  .stats b{display:block;font-size:22px;color:#fff;letter-spacing:0;font-style:italic}
+  nav{display:flex;gap:8px;padding:10px 28px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+  nav button{font:600 14px system-ui;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;color:var(--ink)}
+  nav button:hover,nav button.on{background:var(--accent);border-color:var(--accent)}
+  nav .sep{flex:1}
+  nav label{font-size:14px;display:flex;gap:6px;align-items:center;cursor:pointer}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:8px 28px;border-bottom:1px solid var(--line);background:#fff}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+  #wrap{overflow:auto;height:calc(100vh - 150px);position:relative;background-image:radial-gradient(#d6d6da 1px,transparent 1px);background-size:22px 22px}
+  #board{position:relative;display:grid;padding:0 40px 60px 0;width:max-content}
+  svg#links{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:1}
+  .cell .card{z-index:2}
+  .lane-head{position:sticky;left:0;z-index:5;background:var(--bg);border-right:1px solid var(--line);padding:10px 14px;font-weight:700;font-size:14px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+  .lane-head small{font-weight:400;color:var(--muted);font-size:13px}
+  .lane-head.events{background:#fff1e3}
+  .chap{grid-row:1;padding:16px 10px 6px;font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-left:2px solid var(--line)}
+  .slice-head{grid-row:2;padding:6px 8px 10px;border-left:1px dashed var(--line);cursor:pointer}
+  .slice-head b{display:block;font-size:15px;line-height:1.25}
+  .slice-head .badges{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
+  .badge{font:700 12px system-ui;border-radius:999px;padding:1px 8px;border:1px solid}
+  .badge.g{color:var(--ok);border-color:#b7dcb9;background:#eef8ee}
+  .badge.o{color:var(--muted);border-color:var(--line);background:#fff}
+  .badge.r{color:var(--risk);border-color:#f5c7ae;background:#fff4ec}
+  .badge.q{color:var(--ask);border-color:#d9c7fb;background:#f6f1ff}
+  .badge.d{color:#555;border-color:#bbb;border-style:dashed;background:#fff}
+  .slice-head:hover b{text-decoration:underline}
+  .cell{border-left:1px dashed var(--line);border-top:1px solid rgba(220,220,222,.7);padding:10px 8px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-height:64px}
+  .sel{background:rgba(242,165,122,.14)}
+  body.focus .dim{opacity:.25}
+  .card{width:180px;padding:9px 10px;border-radius:4px;font-size:14px;line-height:1.25;font-weight:600;box-shadow:0 1px 0 rgba(0,0,0,.08),0 3px 8px rgba(40,30,20,.10);position:relative}
+  .card.event{background:var(--event);color:var(--event-ink)}
+  .card.event.cond{background:repeating-linear-gradient(135deg,var(--event) 0 8px,#ffc28a 8px 16px)}
+  .card .si{display:block;font-weight:500;font-size:12px;font-style:italic;margin-top:3px;opacity:.85}
+  .card.cmd{background:var(--cmd);color:var(--cmd-ink)}
+  .card.view{background:var(--view);color:var(--view-ink)}
+  .card.auto{background:var(--auto);color:var(--auto-ink)}
+  .card.auto::before{content:"⚙ "}
+  .card.actor{background:#fff;color:var(--ink);border:1px solid #cfcfd3;border-top:10px solid #e6e6ea;font-weight:500}
+  .card.star::after{content:"★";position:absolute;right:8px;top:6px}
+  .card.undeployed{outline:2px dashed #999;outline-offset:2px}
+  aside{position:fixed;right:0;top:0;bottom:0;width:min(500px,100vw);background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(40,30,20,.14);transform:translateX(105%);transition:transform .25s ease;z-index:30;overflow:auto;padding:26px 28px}
+  aside.open{transform:none}
+  aside h2{margin:0 0 4px;font-size:24px}
+  aside h3{margin:22px 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  aside .chapn{color:var(--muted);font-size:14px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  aside p{margin:10px 0}
+  .box{border-radius:8px;padding:12px 14px;margin:12px 0}
+  .box.r{background:#fff4ec;border-left:4px solid var(--risk)}
+  .box.q{background:#f6f1ff;border-left:4px solid var(--ask)}
+  .box b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+  .spec{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
+  .spec div.row{display:grid;grid-template-columns:84px 1fr;gap:8px;margin:3px 0}
+  .spec .k{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:2px}
+  .spec .ev{margin-top:8px;font-size:14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .spec code{font-size:12px}
+  .impl code{background:#f1f1f3;border-radius:4px;padding:2px 7px;font-size:13px;display:inline-block;margin:2px}
+  aside .close{position:absolute;right:16px;top:14px;border:0;background:none;font-size:28px;cursor:pointer;color:var(--muted)}
+  footer{padding:14px 28px;color:var(--muted);font-size:14px}
+  @media print{nav,aside{display:none}#wrap{height:auto;overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">Event Model</h1>
+    <p>The business, left to right. Click a slice to see its promises and what proves them.</p>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+<nav id="nav"></nav>
+<div class="legend">
+  <span><i style="background:#fff;border:1px solid #cfcfd3"></i>Who acts</span>
+  <span><i style="background:var(--auto)"></i>Automation</span>
+  <span><i style="background:var(--cmd)"></i>Command</span>
+  <span><i style="background:var(--view)"></i>View</span>
+  <span><i style="background:var(--event)"></i>Event</span>
+  <span><i style="background:repeating-linear-gradient(135deg,var(--event) 0 4px,#ffc28a 4px 8px)"></i>Conditional event</span>
+  <span><span class="badge g">● golden</span>runs as a test</span>
+  <span><span class="badge o">◐ other layer</span>a scenario or test is cited</span>
+  <span><span class="badge r">! risk</span>can half-happen</span>
+  <span><span class="badge q">? question</span>open decision</span>
+  <span><span class="badge q">✓ decided</span>decided, not built yet</span>
+</div>
+<div id="wrap"><div id="board"><svg id="links"></svg></div></div>
+<aside id="panel"><button class="close" aria-label="Close">×</button><div id="pbody"></div></aside>
+<footer id="foot"></footer>
+
+<!-- The model is a plain script next to this page, so the page works opened from disk, with no server. -->
+<script src="model.js"></script>
+<script>
+const M = window.EVENT_MODEL;
+const { lanes: LANES, chapters: CHAPTERS, slices: SLICES } = M;
+const board = document.getElementById('board'), svg = document.getElementById('links');
+const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const FLOW = (LANES.find((l) => l.kind === 'commands') || LANES[0]).id;
+const AUTO = (LANES.find((l) => l.kind === 'automation') || { id: FLOW }).id;
+const pending = (s) => s.decision && !s.decision.done;
+
+// ── numbers ──
+const specs = SLICES.flatMap((s) => s.specs || []);
+const stat = (n, t) => `<div><b>${n}</b>${t}</div>`;
+document.getElementById('stats').innerHTML =
+  stat(SLICES.length, 'slices') + stat(specs.length, 'promises') +
+  stat(specs.filter((x) => x.golden).length, 'golden') +
+  stat(specs.filter((x) => !x.golden && x.observedBy).length, 'other layer') +
+  stat(specs.filter((x) => !x.golden && !x.observedBy).length, 'unproven') +
+  stat(SLICES.filter((s) => !(s.specs || []).length).length, 'slices without promises') +
+  stat(SLICES.filter((s) => s.question).length, 'open questions') +
+  stat(SLICES.filter(pending).length, 'decided, not built');
+if (M.title) { document.getElementById('title').textContent = M.title; document.title = M.title; }
+document.getElementById('foot').textContent = `Model of ${M.base}. Golden promises run as tests; ohc event-model keeps the model and the code in step.`;
+
+// ── grid ──
+board.style.gridTemplateColumns = `var(--lane-head) repeat(${SLICES.length}, var(--col))`;
+board.appendChild(Object.assign(el('div', 'lane-head'), { style: 'grid-row:1 / span 2;grid-column:1' }));
+LANES.forEach((l, i) => { const h = el('div', 'lane-head' + (l.kind === 'events' ? ' events' : ''), `${esc(l.name)}<small>${esc(l.sub || '')}</small>`); h.style.gridRow = i + 3; h.style.gridColumn = 1; board.appendChild(h); });
+let start = 0;
+CHAPTERS.forEach((c, ci) => {
+  const n = SLICES.filter((s) => s.chapter === ci).length; if (!n) return;
+  const d = el('div', 'chap', esc(c)); d.id = 'ch' + ci; d.style.gridColumn = `${start + 2} / span ${n}`; board.appendChild(d); start += n;
+});
+
+const nodes = {}, links = [];
+SLICES.forEach((s, i) => {
+  const col = i + 2, k = 's' + i, sp = s.specs || [];
+  const golden = sp.filter((x) => x.golden).length, other = sp.filter((x) => !x.golden && x.observedBy).length;
+  const badges = [golden ? `<span class="badge g">● ${golden}</span>` : '', other ? `<span class="badge o">◐ ${other}</span>` : '',
+    s.risk ? '<span class="badge r">!</span>' : '', s.question ? '<span class="badge q">?</span>' : '', pending(s) ? '<span class="badge q">✓</span>' : ''].join('');
+  const head = el('div', 'slice-head', `<b>${esc(s.title)}</b><div class="badges">${badges}</div>`);
+  head.style.gridColumn = col; head.dataset.i = i; board.appendChild(head);
+  const cells = {};
+  LANES.forEach((l, li) => { const c = el('div', 'cell'); c.style.gridColumn = col; c.style.gridRow = li + 3; c.dataset.i = i; board.appendChild(c); cells[l.id] = c; });
+  const put = (key, lane, cls, html) => { const n = el('div', 'card ' + cls, html); cells[lane].appendChild(n); nodes[k + key] = n; return n; };
+  (s.actors || []).forEach((a, ai) => put('a' + ai, a.lane, 'actor', esc(a.name)));
+  if (s.automation) put('auto', AUTO, 'auto', esc(s.automation.name));
+  if (s.view) put('view', FLOW, 'view', esc(s.view.name));
+  if (s.command) put('cmd', FLOW, 'cmd', esc(s.command.name));
+  (s.events || []).forEach((e) => { nodes['e:' + e.id] = put('', e.lane, 'event' + (e.if ? ' cond' : ''), esc(e.name) + (e.if ? `<span class="si">${esc(e.if)}</span>` : '')); });
+  const trig = nodes[k + 'a0'] ? k + 'a0' : nodes[k + 'auto'] ? k + 'auto' : null;
+  const both = s.view && s.command;
+  if (s.view && trig) links.push(both ? [k + 'view', trig, 'v', -50] : [trig, k + 'view', 'v', 0]);
+  if (s.command && trig) links.push([trig, k + 'cmd', 'c', both ? 50 : 0]);
+  const src = s.command ? k + 'cmd' : s.automation ? k + 'auto' : s.view ? k + 'view' : null;
+  const seen = {};
+  (s.events || []).forEach((e) => { const n = seen[e.lane] = (seen[e.lane] || 0) + 1; if (src) links.push([src, 'e:' + e.id, e.if ? 'cond' : 'e', n > 1 ? 60 : 0]); });
+  (s.reads || []).forEach((r) => links.push(['e:' + r, s.view ? k + 'view' : s.automation ? k + 'auto' : k + 'cmd', 'r', 0, i]));
+});
+board.appendChild(svg);
+function drawLinks() {
+  const b = board.getBoundingClientRect();
+  svg.setAttribute('width', board.scrollWidth); svg.setAttribute('height', board.scrollHeight);
+  svg.innerHTML = '<defs>' + [['ah', '#8a7f72'], ['ahr', '#5aa055']].map(([id, c]) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('') + '</defs>';
+  const on = document.querySelector('.slice-head.sel')?.dataset.i;
+  links.forEach(([f, t, kind, off = 0, si]) => {
+    const A = nodes[f], B = nodes[t]; if (!A || !B) return;
+    const a = A.getBoundingClientRect(), c = B.getBoundingClientRect();
+    const ax = a.left - b.left + a.width / 2 + (kind === 'v' || kind === 'c' ? off : 0);
+    const cx = c.left - b.left + c.width / 2 + off;
+    let ay, cy;
+    if (c.top > a.bottom) { ay = a.bottom - b.top; cy = c.top - b.top; } else if (c.bottom < a.top) { ay = a.top - b.top; cy = c.bottom - b.top; } else { ay = a.top - b.top + a.height / 2; cy = c.top - b.top + c.height / 2; }
+    const my = (ay + cy) / 2, p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', `M${ax},${ay} C${ax},${my} ${cx},${my} ${cx},${cy}`);
+    p.setAttribute('fill', 'none');
+    const read = kind === 'r';
+    p.setAttribute('stroke', read ? '#5aa055' : '#8a7f72'); p.setAttribute('stroke-width', read ? 1.4 : 1.6);
+    if (read || kind === 'cond') p.setAttribute('stroke-dasharray', read ? '5 4' : '3 4');
+    p.setAttribute('opacity', .85); p.setAttribute('marker-end', read ? 'url(#ahr)' : 'url(#ah)');
+    if (read) { p.style.display = String(si) === on ? '' : 'none'; }
+    svg.appendChild(p);
+  });
+}
+requestAnimationFrame(drawLinks); addEventListener('resize', drawLinks);
+
+// ── navigation and filter ──
+const nav = document.getElementById('nav'), wrap = document.getElementById('wrap');
+CHAPTERS.forEach((c, ci) => {
+  const btn = el('button', '', esc(c));
+  btn.onclick = () => { const t = document.getElementById('ch' + ci); if (t) wrap.scrollTo({ left: t.offsetLeft - 160, behavior: 'smooth' }); nav.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === btn)); };
+  nav.appendChild(btn);
+});
+nav.appendChild(el('span', 'sep'));
+const filt = el('label', '', '<input type="checkbox"> Only risks and decisions');
+filt.querySelector('input').onchange = (ev) => {
+  document.body.classList.toggle('focus', ev.target.checked);
+  SLICES.forEach((s, i) => document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.toggle('dim', !(s.risk || s.question || pending(s)))));
+};
+nav.appendChild(filt);
+
+// ── panel ──
+const panel = document.getElementById('panel'), pbody = document.getElementById('pbody');
+function evidence(x) {
+  const out = [];
+  if (x.golden) out.push(`<span class="badge g">● golden</span><code>${esc(x.id)}</code>`);
+  for (const o of x.observedBy || []) out.push(`<span class="badge o">◐ layer ${esc(o.layer)}</span><code>${esc(o.scenario || o.test)}</code>`);
+  if (x.observedBy?.length) out.push('<span style="color:var(--muted);font-size:13px">cited: its last result is in that layer&#39;s report</span>');
+  if (!out.length) out.push('<span class="badge r">unproven</span>');
+  if (x.missing) out.push(`<span style="color:var(--risk);font-size:14px">Missing: ${esc(x.missing)}</span>`);
+  return out.join(' ');
+}
+function open(i) {
+  const s = SLICES[i];
+  document.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
+  document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.add('sel'));
+  drawLinks();
+  const b = s.built || {};
+  const impl = [...(b.tools || []), ...(b.routes || []), ...(b.code || [])];
+  const d = s.decision;
+  pbody.innerHTML = `<div class="chapn">${esc(CHAPTERS[s.chapter])}</div><h2>${esc(s.title)}</h2><p>${esc(s.description || '')}</p>
+    ${s.risk ? `<div class="box r"><b>What can half-happen</b>${esc(s.risk)}</div>` : ''}
+    ${s.question ? `<div class="box q"><b>Open question</b>${esc(s.question)}</div>` : ''}
+    ${d ? `<div class="box q"><b>Decided by ${esc(d.by)} on ${esc(d.on)}${d.done ? '' : ' · not built yet'}</b>${esc(d.what)}</div>` : ''}
+    <h3>Promises</h3>
+    ${(s.specs || []).length ? s.specs.map((x) => `<div class="spec"><div class="row"><span class="k">Given</span><span>${esc(x.given)}</span></div><div class="row"><span class="k">When</span><span>${esc(x.when)}</span></div><div class="row"><span class="k">Then</span><span>${esc(x.then)}</span></div><div class="ev">${evidence(x)}</div></div>`).join('') : '<p>None written yet.</p>'}
+    ${impl.length ? `<h3>How it is built</h3><div class="impl">${impl.map((t) => `<code>${esc(t)}</code>`).join('')}</div>` : ''}`;
+  panel.classList.add('open');
+}
+board.addEventListener('click', (e) => { const h = e.target.closest('.slice-head'); if (h) open(+h.dataset.i); });
+panel.querySelector('.close').onclick = () => { panel.classList.remove('open'); document.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); drawLinks(); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.querySelector('.close').click(); });
+</script>
+</body>
+</html>

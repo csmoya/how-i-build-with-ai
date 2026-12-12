@@ -11,6 +11,7 @@ export const COMMANDS = {
   metrics: { load: () => import('./commands/metrics.mjs'), about: 'append one trend line of quality measures to a jsonl file' },
   discovery: { load: () => import('./commands/discovery.mjs'), about: 'tool-discovery gate over a query set; --real runs Claude Code' },
   retrieval: { load: () => import('./commands/retrieval.mjs'), about: 'hit@5, recall@k, MRR, P@1 against a baseline' },
+  'event-model': { load: () => import('./commands/event-model.mjs'), about: 'the business as an event model: checks, golden fingerprints, --risk (where to split)' },
   scenarios: { load: () => import('./commands/scenarios.mjs'), about: 'QA scenarios run with real Claude, judged by deterministic checks' },
 };
 

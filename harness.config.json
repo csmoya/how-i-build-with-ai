@@ -26,6 +26,12 @@
     "k": 10,
     "tolerance": 0.02
   },
+  "eventModel": {
+    "model": "example/event-model/model.js",
+    "fingerprints": "example/event-model/fingerprints.json",
+    "tools": { "module": "example/src/tools.mjs", "export": "TOOLS" },
+    "trace": { "module": "example/src/quill.mjs", "export": "callTool", "nameArg": 1 }
+  },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",

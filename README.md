@@ -3,7 +3,19 @@
 **A layered quality harness for Node.js code written by AI agents, and for the MCP servers they build.** It has
 ratchets on complexity and CRAP, mutation testing on what changed, and a self-check that keeps the mutation config
 honest. It also has retrieval and tool-discovery gates with baselines, and QA scenarios that run against real Claude
-and are judged by deterministic checks, not by another model.
+and are judged by deterministic checks, not by another model. On top sits an event model of the business: its promises
+run as tests, and it tells you where the code should be split.
+
+In short, each layer answers one question:
+
+| Question | Layer |
+|---|---|
+| Does the code do what each tool promises? | 1 to 3 |
+| Is any function getting riskier to change, and do the tests catch real faults? | 4 |
+| Does the model use the tools the way a careful person would? | 5 |
+| Does search bring back everything it should? | 6 |
+| Can the model find the right tool at all? | 7 |
+| Does the product keep the promises the business makes, and where should the code be cut? | 8 |
 
 ![ci](https://github.com/csmoya/open-harness-code/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
@@ -46,6 +58,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, and the model cannot drift from the code | `ohc event-model` (checks and fingerprints), golden tests in `npm test`, `ohc event-model --risk` (where to split) | Checks and golden tests on every push; the risk report on demand |
 
 Every command exits with one of three codes:
 
@@ -64,8 +77,9 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 105 tests: the harness itself and the example server
-npm run gates                    # complexity, CRAP, Stryker ranges, retrieval and discovery, on this repo
+npm test                         # 138 tests: the harness itself and the example server
+npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
+open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
 ```
 
@@ -138,7 +152,9 @@ A full Stryker run on the example (`npx -p @stryker-mutator/core stryker run exa
 4. Copy [`.githooks/pre-push`](.githooks/pre-push) and run `git config core.hooksPath .githooks`, or use
    [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio.
+The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio. Layer 8
+needs a model file (start from [`example/event-model/model.js`](example/event-model/model.js)); its risk report also
+needs the name of the function that dispatches tool calls (`eventModel.trace` in the config).
 
 ## How each gate works
 
@@ -302,6 +318,63 @@ below). Quill keeps the naive version so the scenario has something to catch.
 The runner is tested end to end with a scripted stand-in for the `claude` binary
 ([`test/fixtures/fake-claude.mjs`](test/fixtures/fake-claude.mjs)), so the plumbing is covered without an API key.
 
+### Event model: the business as tests
+
+[Event modeling](https://eventmodeling.org) draws a system as a story told left to right: who acts, what they ask for
+or look at, and which facts stay behind, in slices. Each slice carries its promises as given / when / then. Agents can
+build from such a model, and the same promises can check what they built. This layer keeps the model in the repo and
+holds the code to it.
+
+The model is one plain script ([`example/event-model/model.js`](example/event-model/model.js)) that the board
+([`example/event-model/index.html`](example/event-model/index.html), opened from disk) and the harness both read. Name
+events as business facts ("Note deleted"), not as tools: tools only appear under `built`. A slice can also say:
+
+| Field | Meaning |
+|---|---|
+| `events[].if` | the event happens only in some cases (drawn striped, with a dashed arrow) |
+| `risk` | what can half-happen, and how the person finds out |
+| `question` | an open product decision: the code does not change until someone decides |
+| `decision` | a decision taken: `what`, `by`, `on` (a date) and whether it is `done` in the code yet |
+| `specs[].golden` | the promise runs as a test |
+| `specs[].observedBy` | another layer proves it: `{ layer: 5, scenario }` or `{ layer: 6, test }` |
+| `specs[].missing` | why there is no proof yet |
+
+**Golden promises run as tests.** A test file passes the model and one small case per golden promise to
+`goldenTests` ([`example/test/event-model.test.js`](example/test/event-model.test.js)). Each becomes a test named after
+the promise, so a failure reads as a broken business rule:
+
+```text
+✔ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
+```
+
+Only promises the server decides on its own can be golden. "It asks before deleting" depends on the model, so it goes
+to a layer 5 scenario and the slice cites it.
+
+**The model cannot drift.** `ohc event-model` fails when an id is repeated, a slice reads an event nobody produces, a
+lane or a tool does not exist, a cited scenario or test is gone, or a decision lacks who and when. It also pins a
+fingerprint of every golden promise's text: reword a promise and the check fails until someone reviews its case and
+runs `--pin`. Without that, a promise can change while its test keeps checking the old one.
+
+**Where to split the code.** CRAP drops with any split, even a bad one by line count. The model gives the good one:
+one function per slice, or per outcome of a slice. `ohc event-model --risk` runs the suite with a tracer that records
+which functions each tool call really executes (V8 precise coverage around the dispatcher; the product code is not
+touched), and crosses that with complexity, CRAP and the golden promises of each slice:
+
+```text
+$ ohc event-model --risk
+1. Slices at risk: complex code behind them and few golden promises
+  tasks                  3 fn · max cc 3 · max CRAP 3 · 0 golden of 0 promises
+  …
+2. Functions that mix slices: candidates to split, one function per slice
+  none
+3. Tools in the model that no test calls
+  none
+```
+
+Quill is too small to have a function that mixes slices. On the private server, the same report named a review-queue
+function run by eleven slices and the generic project-update path run by twelve: those are where to cut, and in what
+order. Functions that most tools run (dispatch, small helpers) count as plumbing and belong to no slice.
+
 ### Trend
 
 `ohc metrics` appends one line per run to `harness/metrics.jsonl` with these measures:
@@ -350,6 +423,12 @@ Most of these are negative results: a check that looked right and was not measur
 - **Tool search is not BM25.** An early BM25 approximation of Claude Code's search ranked tools differently from the
   real one. The model in this repo matches observed behaviour, and the real run exists because the model will drift
   when Claude Code changes.
+- **A test name can promise more than its assertions.** A review of the golden promises found cases whose names said
+  "nothing is applied without a yes" while the test only called the preview step. The name certified the rule; the
+  assertions never tried to break it. Each case now attempts what the promise forbids, and fingerprints make a
+  reworded promise reopen its case.
+- **A cited scenario is not a passing scenario.** The first board marked a promise "observed" as soon as a scenario
+  was named, even one known to pass only some of the time. It now says "cited" and points to the layer's own report.
 - **A warning that never fails is a warning nobody reads.** Complexity used to run as a report that never blocked
   anything. Nothing improved until it became a ratchet.
 
@@ -363,6 +442,7 @@ src/
   coverage/                 lcov parsing and the coverage run
   ratchet.mjs               baselines: new, worse, improved
   commands/                 one module per command
+  event-model/              the model, golden tests, the tracer and the risk report
   discovery/                tool-search model, evaluation, real-run stream parsing
   retrieval/metrics.mjs     hit, recall, MRR, P@1 and the gate
   scenarios/                checks, loading, runner, history, report
@@ -373,6 +453,7 @@ example/                    Quill, a fictional notes-and-tasks MCP server
   test/                     its unit, property and acceptance tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
   harness/                  discovery queries, retrieval golden set, scenarios and their baselines
+  event-model/              Quill's event model, its board and the pinned fingerprints
   stryker.config.json       mutation config with _ranges
 harness/                    this repo's own complexity and CRAP baselines (and metrics.jsonl once you run ohc metrics)
 test/                       the harness's own tests, with a scripted fake `claude`

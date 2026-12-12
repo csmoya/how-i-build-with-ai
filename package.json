@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "test": "node --test \"test/*.test.js\" \"example/test/*.test.js\"",
-    "gates": "node bin/ohc.mjs complexity && node bin/ohc.mjs crap --ratchet && node bin/ohc.mjs stryker-ranges && node bin/ohc.mjs retrieval && node bin/ohc.mjs discovery",
+    "gates": "node bin/ohc.mjs complexity && node bin/ohc.mjs crap --ratchet && node bin/ohc.mjs stryker-ranges && node bin/ohc.mjs retrieval && node bin/ohc.mjs discovery && node bin/ohc.mjs event-model",
     "crap": "node bin/ohc.mjs crap --ratchet",
     "complexity": "node bin/ohc.mjs complexity",
     "retrieval": "node bin/ohc.mjs retrieval",

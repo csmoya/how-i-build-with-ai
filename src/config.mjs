@@ -17,6 +17,9 @@ export const DEFAULTS = {
   retrieval: { golden: 'harness/retrieval/golden.jsonl', baseline: 'harness/retrieval/baseline.json', adapter: null, k: 10, tolerance: 0.02 },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
+  // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.
+  eventModel: { model: 'harness/event-model/model.js', fingerprints: 'harness/event-model/fingerprints.json', tools: null, trace: null,
+    traceDir: 'reports/event-model-trace', plumbing: 0.3, mixed: { complexity: 8, slices: 3 } },
 };
 
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
