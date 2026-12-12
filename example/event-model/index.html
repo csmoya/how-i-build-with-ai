@@ -95,6 +95,10 @@
   .idea .st.moved{color:var(--ok)} .idea .st.none{color:var(--risk)} .idea .st.plan{color:#0d4a8a} .idea .st.prop{color:var(--muted)}
   .idea small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
   .box.w{background:#eef4fb;border-left:4px solid #3b82c4}
+  .usage{font-size:13px;border-left:3px solid #3b82c4;padding:2px 0 2px 8px;margin:4px 0 6px}
+  .usage b{display:block;font:700 11px system-ui;text-transform:uppercase;letter-spacing:.05em;color:#0d4a8a}
+  .bars div{display:grid;grid-template-columns:minmax(110px,46%) 1fr 22px;gap:6px;align-items:center;margin:3px 0}
+  .bars i{display:block;height:7px;background:#3b82c4;border-radius:0 2px 2px 0}
   footer{padding:14px 28px;color:var(--muted);font-size:14px}
   @media print{nav,aside{display:none}#wrap{height:auto;overflow:visible}}
 </style>
@@ -128,6 +132,7 @@
 
 <!-- The model is a plain script next to this page, so the page works opened from disk, with no server. -->
 <script src="model.js"></script>
+<script src="readings.js"></script>
 <script>
 const M = window.EVENT_MODEL;
 const { lanes: LANES, chapters: CHAPTERS, slices: SLICES } = M;
@@ -224,9 +229,26 @@ function showIdea(id, btn) {
   document.body.classList.toggle('focus', on);
   SLICES.forEach((s, i) => document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.toggle('dim', on && !(s.for || []).includes(id))));
 }
+// What real usage says (readings.js, written by ohc event-model --read-usage): the latest reading wins.
+const READINGS = window.READINGS || [], LATEST = READINGS.at(-1);
+const bars = (rows) => { const m = Math.max(...rows.map((r) => r.n), 1); return `<div class="bars">${rows.map((r) => `<div><span>${esc(r.label)}</span><i style="width:${(100 * r.n / m).toFixed(1)}%"></i><span>${r.n}</span></div>`).join('')}</div>`; };
+function usageSays(reads) {
+  if (!LATEST) return '';
+  const head = `<b>What usage says · ${esc(LATEST.on)}</b>`;
+  if (reads === 'stuck') {
+    const s = LATEST.stuck;
+    return `<div class="usage">${head}${s.enteredSavedNothing} sign in and save nothing. Where they stop:${bars(s.steps.map((x) => ({ label: x.step, n: x.n })))}${s.steps.filter((x) => x.last).map((x) => `<small>Last tool: ${esc(x.last.join(', '))}</small>`).join('')}</div>`;
+  }
+  if (reads === 'moments') {
+    const m = LATEST.moments;
+    return `<div class="usage">${head}${m.accounts} accounts opened it ${m.visits} times in ${LATEST.windowDays} days; half on ${m.activeDays} days or fewer. Accounts per time band:${bars(Object.entries(m.bands).map(([label, n]) => ({ label, n })))}<small>Weekdays ${m.weekdays}, weekends ${m.weekends} · ${esc(m.timeZone)}</small></div>`;
+  }
+  return '';
+}
 if (OST) {
-  why.innerHTML = `<div class="outcome">${esc(OST.outcome.title)}<small>${esc(OST.outcome.metric)}</small></div><div class="opps">${OST.opportunities.map((o) =>
-    `<div class="opp"><b>${esc(o.title)}</b><div class="ev">${(o.evidence || []).map((e) => `${esc(e.text)} (${esc(e.source)}, ${esc(e.on)})`).join('<br>')}</div>${o.question ? `<div class="q">${esc(o.question)}</div>` : ''}${
+  const now = LATEST ? `${LATEST.outcome.value} of ${LATEST.outcome.of} on ${LATEST.on}` : OST.outcome.baseline ? `${OST.outcome.baseline.value} on ${OST.outcome.baseline.on}` : '';
+  why.innerHTML = `<div class="outcome">${esc(OST.outcome.title)}<small>${esc(OST.outcome.metric)}${now ? ` · ${esc(now)}` : ''}${OST.outcome.readEveryDays ? ` · read every ${OST.outcome.readEveryDays} days` : ''}</small></div><div class="opps">${OST.opportunities.map((o) =>
+    `<div class="opp"><b>${esc(o.title)}</b><div class="ev">${(o.evidence || []).map((e) => `${esc(e.text)} (${esc(e.source)}, ${esc(e.on)})`).join('<br>')}</div>${o.question ? `<div class="q">${esc(o.question)}</div>` : ''}${o.reads ? usageSays(o.reads) : ''}${
       IDEAS.filter((i) => i.opportunity === o.id).map((i) => { const [c, t] = ideaState(i); return `<button class="idea" data-id="${esc(i.id)}"><span class="st ${c}">${esc(t)}</span>${esc(i.title)}<small>${esc(i.id)}${i.metric?.name ? ` · ${esc(i.metric.name)}: ${esc(i.metric.baseline?.value ?? '?')} → ${esc(i.metric.target ?? '?')}` : ' · measure first'}</small></button>`; }).join('')}</div>`).join('')}</div>`;
   why.addEventListener('click', (e) => { const b = e.target.closest('.idea'); if (b) showIdea(b.dataset.id, b); });
 }

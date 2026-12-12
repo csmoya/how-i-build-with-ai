@@ -17,6 +17,7 @@ In short, each layer answers one question:
 | Can the model find the right tool at all? | 7 |
 | Does the product keep the promises the business makes, and where should the code be cut? | 8 |
 | Why is each part built, and did it move what it was meant to move? | 8, the tree |
+| Is the tree decided on today's usage, or on a number someone wrote down once? | 8, the tree read from usage |
 
 ![ci](https://github.com/csmoya/open-harness-code/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
@@ -59,7 +60,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
-| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
 
 Every command exits with one of three codes:
 
@@ -78,7 +79,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 159 tests: the harness itself and the example server
+npm test                         # 164 tests: the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
 open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
@@ -427,6 +428,45 @@ The board shows the tree above the slices (**Why: the tree**): click an idea and
 lit. Quill's tree is an example with invented numbers, labelled as such in the model; in a real project each number
 comes from a measurement.
 
+**The tree is read from real usage.** A tree written once ages: the outcome's baseline was true on the day someone
+typed it, and the opportunities' questions stay open because nobody goes back to the data. So the harness reads them
+from usage, through an adapter you write for your own telemetry (`eventModel.usage`). It returns counts and traces,
+with aliases instead of emails:
+
+```js
+// eventModel.usage: { module, export, timeZone }
+export async function readUsage() {
+  return { windowDays: 14, outcome: { value: 11, of: 30 },
+    accounts: [{ id: 'a1', entered: true, saved: false }],                  // signed in at least once; has anything saved
+    traces: [{ account: 'a1', events: [{ at: '2026-12-04T09:00:00Z', kind: 'connect' }, { at: '…', kind: 'call', tool: 'get_overview' }] }] };
+}
+```
+
+`ohc event-model --read-usage` turns that into one reading a day in `readings.js` (counts only, safe to commit):
+
+- **The outcome metric on that date.** The board shows the latest reading next to the outcome. When the last reading is
+  older than `outcome.readEveryDays`, the check fails with `OUTCOME UNREAD`: the tree is not decided on an old number.
+- **Answers to the opportunities' questions.** An opportunity with `reads` names a reader that answers it from the
+  traces. `stuck` says at which step the accounts that sign in and save nothing stop: they never connect an assistant,
+  connect and call nothing, or call tools and leave, with the last tool they called. `moments` says at what time of day
+  and on which days people open the product, counting each account once per band so one heavy user does not hide the
+  rest, with the median of days with use as the habit. A `reads` that names no reader fails the check.
+- **The value when an idea was due.** The `UNREAD` line carries what the outcome was in the reading of that date.
+
+```text
+$ ohc event-model --read-usage
+Weekly users who open a note they saved 7+ days before: 11 of 30 (37 %)
+  [START] At which step do the ones who sign in and save nothing stop?
+    7 sign in and save nothing; 8 of 30 never signed in
+    3 · calls tools and still saves nothing (last tool: find_notes, get_overview, get_overview)
+    2 · connects an assistant and calls nothing
+    2 · no trace in the window
+```
+
+What the traces answer is evidence for the opportunity, not the idea: a person still proposes the idea and puts it
+through F1–F4. Quill's adapter returns invented usage, and its config sets `eventModel.asOf` so the example stays frozen
+on the date of its numbers; a real project leaves `asOf` out and runs `--read-usage` on a schedule or before pushing.
+
 **Where to split the code.** CRAP drops with any split, even a bad one by line count. The model gives the good one:
 one function per slice, or per outcome of a slice. `ohc event-model --risk` runs the suite with a tracer that records
 which functions each tool call really executes (V8 precise coverage around the dispatcher; the product code is not
@@ -504,6 +544,11 @@ Most of these are negative results: a check that looked right and was not measur
 - **A slice can keep every promise and move nothing.** The promises said what the code does; nothing said why it was
   built or whether it worked. Tying each slice to an idea with a metric and a date to read it turns "it passes" into
   "it passes, and it moved what it was for", and names the code that can go when it did not.
+- **A tree decided on a number nobody reads again.** The first tree had a baseline typed in by hand and open questions
+  that only the data could answer. Reading the outcome and the questions from usage, and failing when the reading is
+  too old, keeps the tree on today's numbers. On the private server the first reading answered a question nobody had
+  asked well: the people who signed up and saved nothing had all connected an assistant, so the gap was after
+  connecting, not before.
 - **The promise was approved after the code that kept it.** The harness checked that the code kept its promises, but a
   person read those promises only once the code existed, so a wrong promise passed every gate. Approving the promise
   first, then seeing its case fail, then writing the code, puts the person's judgment before the work instead of after.
@@ -525,7 +570,8 @@ src/
   coverage/                 lcov parsing and the coverage run
   ratchet.mjs               baselines: new, worse, improved
   commands/                 one module per command
-  event-model/              the model, golden tests, Gherkin, questions, observed red, the examiner, tracer, risk
+  event-model/              the model, golden tests, Gherkin, questions, observed red, the examiner, tracer, risk,
+                            the opportunity solution tree and its readers of real usage
   discovery/                tool-search model, evaluation, real-run stream parsing
   retrieval/metrics.mjs     hit, recall, MRR, P@1 and the gate
   scenarios/                checks, loading, runner, history, report
@@ -535,8 +581,8 @@ example/                    Quill, a fictional notes-and-tasks MCP server
   src/                      the server (tools, search, stdio transport)
   test/                     its unit, property and acceptance tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
-  harness/                  discovery queries, retrieval golden set, scenarios and their baselines
-  event-model/              Quill's event model, its board, its .feature files and the pinned fingerprints, approvals and reds
+  harness/                  discovery queries, retrieval golden set, scenarios and their baselines, the usage adapter
+  event-model/              Quill's event model, its board, its .feature files, its usage readings and the pinned fingerprints, approvals and reds
   stryker.config.json       mutation config with _ranges
 harness/                    this repo's own complexity and CRAP baselines (and metrics.jsonl once you run ohc metrics)
 test/                       the harness's own tests, with a scripted fake `claude`
@@ -550,7 +596,8 @@ test/                       the harness's own tests, with a scripted fake `claud
   Quill and its data are invented for this repo.
 - **Turning real usage into test cases.** The private harness also reads production tool-call traces and proposes
   missing scenarios. Each proposal says where the fix belongs: the code, a tool description, or a server-side brake.
-  That part depends too much on one product's telemetry to be generic.
+  That part depends too much on one product's telemetry to be generic. What is here is the generic half: reading the
+  tree's outcome and questions from usage, through an adapter you write.
 - **A full mutation run on every push.** In CI it runs on demand (`workflow_dispatch`); locally, per change.
 
 ## Author

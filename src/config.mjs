@@ -25,6 +25,9 @@ export const DEFAULTS = {
     // features: where --gherkin writes the .feature files (null: no Gherkin, nothing checked); language: 'en' or 'es' for their keywords;
     // questions.send: a shell command that gets the unsent open questions as JSON on stdin.
     features: null, language: 'en', questions: null,
+    // usage: { module, export, timeZone } is your adapter to real usage (see src/event-model/usage.mjs); readings: where
+    // --read-usage keeps one reading a day; asOf: a fixed date for the checks (an example whose numbers are frozen), or null.
+    usage: null, readings: 'harness/event-model/readings.js', asOf: null,
     traceDir: 'reports/event-model-trace', plumbing: 0.3, mixed: { complexity: 8, slices: 3 } },
 };
 

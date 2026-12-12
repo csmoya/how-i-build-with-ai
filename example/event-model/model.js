@@ -24,7 +24,10 @@ window.EVENT_MODEL = {
   // Why each slice is built: the opportunity solution tree. EXAMPLE: Quill has no users, so the numbers below are
   // invented to show the shape; in a real project each one comes from a measurement, with its source and date.
   ost: {
-    outcome: { title: 'People find again what they wrote down', metric: 'Weekly users who open a note they saved 7+ days before' },
+    outcome: { title: 'People find again what they wrote down', metric: 'Weekly users who open a note they saved 7+ days before',
+      baseline: { value: '9 of 30', source: 'example: usage log', on: '2026-11-02' },
+      // How often it is read again from real usage (ohc event-model --read-usage). Past that, the check fails.
+      readEveryDays: 14 },
     unit: 'weekly users',
     minReach: 0.1,
     thresholds: { S: 20, M: 60, L: 150 },
@@ -34,7 +37,12 @@ window.EVENT_MODEL = {
         question: 'Do they search with words that are not in the note?' },
       { id: 'FORGET', title: 'I forget what I had to do',
         evidence: [{ text: '1 in 3 tasks is never looked at again', source: 'example: task log', on: '2026-11-02' }],
-        question: 'Do they come back to the list, or only to a single task?' },
+        question: 'When in their day do they come back to their list?',
+        reads: 'moments' }, // answered from the traces by ohc event-model --read-usage
+      { id: 'START', title: 'I signed up and do not know what to write first',
+        evidence: [{ text: '7 of 22 accounts that signed in never saved a note', source: 'example: usage log', on: '2026-12-12' }],
+        question: 'At which step do the ones who sign in and save nothing stop?',
+        reads: 'stuck' },
       { id: 'FEAR', title: 'I am afraid of deleting the wrong note',
         evidence: [{ text: '3 support messages in a month about a note deleted by mistake', source: 'example: support inbox', on: '2026-11-02' }] },
     ],

@@ -17,6 +17,10 @@
 //                              The check refuses a slice that serves no idea, an idea in the plan that fails the
 //                              filters, and a metric that was due and nobody read. --approve refuses a promise whose
 //                              slice serves no idea in the plan.
+//   ohc event-model --read-usage
+//                              read real usage through your adapter (eventModel.usage) and add one reading to the readings
+//                              file: the outcome metric today, and the answers to the opportunities that name a reader.
+//                              The check fails with OUTCOME UNREAD when the last reading is older than outcome.readEveryDays.
 //   ohc event-model --questions
 //                              the open questions of the model, in plain words with the recommended answer. With
 //                              eventModel.questions.send set, the ones not sent yet go to that command as JSON on stdin,
@@ -42,12 +46,23 @@ import { goldenSpecs } from '../event-model/model.mjs';
 import { toFeatures, staleFeatures } from '../event-model/gherkin.mjs';
 import { openQuestions, unsent, plainText, withoutRecommendation } from '../event-model/questions.mjs';
 import { checkOst, approvalBlock, treeText, noEffectSlices } from '../event-model/ost.mjs';
+import { reading, addReading, readingsJs, answer, outcomeValue } from '../event-model/usage.mjs';
 
-// OHC_TODAY fixes the date the metric reads are checked against (tests); otherwise today.
-const today = () => process.env.OHC_TODAY || new Date().toISOString().slice(0, 10);
+// The date the metric reads are checked against: OHC_TODAY (tests), else eventModel.asOf (an example frozen on a date),
+// else today.
+let asOf = null;
+const today = () => process.env.OHC_TODAY || asOf || new Date().toISOString().slice(0, 10);
+const readingsFile = (config) => config.at(config.eventModel.readings);
+function loadReadings(config) {
+  const file = readingsFile(config);
+  if (!existsSync(file)) return [];
+  const window = {};
+  new Function('window', readFileSync(file, 'utf8'))(window);
+  return window.READINGS || [];
+}
 import { measureCrap } from './crap.mjs';
 
-const OPTIONS = { pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, gherkin: { type: 'boolean' },
+const OPTIONS = { 'read-usage': { type: 'boolean' }, pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, gherkin: { type: 'boolean' },
   approve: { type: 'string' }, by: { type: 'string' }, questions: { type: 'boolean' }, ost: { type: 'boolean' }, examine: { type: 'boolean' }, only: { type: 'string' },
   risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
 const SCENARIO_EXTENSIONS = ['.json', '.yaml', '.yml'];
@@ -93,8 +108,8 @@ async function check(model, config, out) {
   const notSeen = unobserved(pinned.red, current).filter((id) => !changed.includes(id) && !notApproved.includes(id));
   const stale = config.eventModel.features ? staleFeatures(expectedFeatures(model, config, pinned), readFeatures(config.at(config.eventModel.features))) : [];
   const vague = withoutRecommendation(openQuestions(model));
-  const why = checkOst(model, { today: today() });
-  const lines = [...problems.map((p) => `MODEL ${p}`), ...why.map((p) => (p.startsWith('UNREAD') ? p : `WHY ${p}`)), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
+  const why = checkOst(model, { today: today(), readings: loadReadings(config) });
+  const lines = [...problems.map((p) => `MODEL ${p}`), ...why.map((p) => (/^(UNREAD|OUTCOME UNREAD)/.test(p) ? p : `WHY ${p}`)), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
     ...notSeen.map(REFUSE.unobserved), ...stale.map(REFUSE.stale), ...vague.map(REFUSE.noRecommendation)];
   for (const line of lines) out.log(line);
   const specs = model.slices.flatMap((s) => s.specs || []);
@@ -248,14 +263,26 @@ function risk(model, flags, config, out) {
 
 function tree(model, flags, config, out) {
   if (!model.ost) { out.error('The model has no ost: add the outcome, opportunities and ideas (see the README).'); return EXIT.notMeasured; }
-  out.log(treeText(model, today()));
+  out.log(treeText(model, today(), loadReadings(config)));
+  return EXIT.ok;
+}
+
+async function readUsage(model, flags, config, out) {
+  const u = config.eventModel.usage;
+  if (!u?.module) { out.error('No usage adapter: set eventModel.usage { module, export, timeZone } (see the README).'); return EXIT.notMeasured; }
+  const usage = await (await import(pathToFileURL(config.at(u.module)).href))[u.export || 'readUsage']();
+  const r = reading({ on: today(), source: 'ohc event-model --read-usage', usage, timeZone: u.timeZone || 'UTC' });
+  writeFileSync(readingsFile(config), readingsJs(addReading(loadReadings(config), r)));
+  out.log(`${model.ost?.outcome.metric || 'Outcome'}: ${outcomeValue(r)}`);
+  for (const o of (model.ost?.opportunities || []).filter((x) => x.reads)) out.log(`  [${o.id}] ${o.question || o.title}\n    ${answer(o.reads, r).join('\n    ')}`);
+  out.log(`Reading of ${r.on} added to ${config.eventModel.readings}.`);
   return EXIT.ok;
 }
 
 // The first flag present picks the mode; with none, the check.
 const MODES = [
   ['gherkin', (m, f, c, o) => gherkin(m, c, o)], ['approve', approve], ['questions', (m, f, c, o) => questions(m, c, o)],
-  ['ost', tree], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk],
+  ['ost', tree], ['read-usage', readUsage], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk],
 ];
 
 export async function run(argv, { config, out }) {
@@ -263,6 +290,7 @@ export async function run(argv, { config, out }) {
   const file = config.at(config.eventModel.model);
   if (!existsSync(file)) { out.error(`No event model at ${config.eventModel.model}.`); return EXIT.notMeasured; }
   const model = loadModel(file);
+  asOf = config.eventModel.asOf || null;
   const mode = MODES.find(([flag]) => flags[flag]);
   return mode ? mode[1](model, flags, config, out) : check(model, config, out);
 }

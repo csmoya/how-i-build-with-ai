@@ -8,6 +8,12 @@
 //   F3 it is worth its effort: cases × reach × effect ≥ ost.thresholds[effort]
 //   F4 every number has a source and a date (the estimate and the metric's baseline)
 // A missing number means "measure first", and that measurement is the task.
+//
+// The tree is read from real usage (src/event-model/usage.mjs): when the last reading of the outcome is older than
+// `outcome.readEveryDays`, the check fails with OUTCOME UNREAD, and an opportunity that names a reader (`reads`) gets its
+// question answered by the traces.
+import { READERS, readingOn, outcomeValue, answer } from './usage.mjs';
+
 const FILTERS = [
   ['F4', (i) => sourced(i)],
   ['F1', (i) => (i.inTime === true ? null : 'it does not act before the value is lost (inTime is not true)')],
@@ -83,8 +89,24 @@ function checkOpportunities(ost, problems) {
   for (const o of ost.opportunities || []) {
     ids.add(o.id);
     if (!(o.evidence || []).some((e) => e.source && DATE.test(e.on || ''))) problems.push(`opportunity ${o.id}: a behaviour of the person needs evidence with a source and a date`);
+    if (o.reads && !READERS[o.reads]) problems.push(`opportunity ${o.id}: reads "${o.reads}", which is not a reader of src/event-model/usage.mjs (${Object.keys(READERS).join(', ')})`);
   }
   return ids;
+}
+
+// The date the outcome metric was last read: its baseline or the latest reading of real usage.
+export const lastRead = (ost, readings = []) => [ost.outcome?.baseline?.on, readings.at(-1)?.on].filter(Boolean).sort().at(-1) || null;
+
+function outcomeUnread(ost, readings, today) {
+  const every = ost.outcome?.readEveryDays;
+  const last = lastRead(ost, readings);
+  if (!every || !last || addDays(last, every) >= today) return [];
+  return [`OUTCOME UNREAD: "${ost.outcome.metric}" was last read on ${last} and is read every ${every} days; run ohc event-model --read-usage`];
+}
+
+function unreadLine(i, readings) {
+  const r = readingOn(readings, readOn(i));
+  return `UNREAD ${i.id}: its metric was due on ${readOn(i)} and nobody read it; add result { value, on, verdict }${r ? `; the reading of ${r.on} says the outcome was ${outcomeValue(r)}` : ''}`;
 }
 
 function checkSlices(model, problems) {
@@ -96,7 +118,7 @@ function checkSlices(model, problems) {
 }
 
 // Problems with the tree and with the links from the slices to it. Empty when the model has no tree.
-export function checkOst(model, { today = new Date().toISOString().slice(0, 10) } = {}) {
+export function checkOst(model, { today = new Date().toISOString().slice(0, 10), readings = [] } = {}) {
   const ost = model.ost;
   if (!ost) return [];
   const problems = [];
@@ -104,7 +126,8 @@ export function checkOst(model, { today = new Date().toISOString().slice(0, 10) 
   const opportunities = checkOpportunities(ost, problems);
   for (const i of ost.ideas || []) checkIdea(i, { ost, opportunities, problems });
   checkSlices(model, problems);
-  for (const i of unread(ost, today)) problems.push(`UNREAD ${i.id}: its metric was due on ${readOn(i)} and nobody read it; add result { value, on, verdict }`);
+  for (const i of unread(ost, today)) problems.push(unreadLine(i, readings));
+  problems.push(...outcomeUnread(ost, readings, today));
   return problems;
 }
 
@@ -130,12 +153,20 @@ function ideaLines(i, model, today) {
   return [`    ${i.id.padEnd(9)} ${i.status.padEnd(9)} ${i.title}`, `              ${parts.filter(Boolean).join(' · ')}`];
 }
 
+function outcomeLine(ost, readings) {
+  const b = ost.outcome.baseline, r = readings.at(-1);
+  const parts = [b ? `baseline ${b.value} (${b.source}, ${b.on})` : '', r ? `last reading ${outcomeValue(r)} (${r.source}, ${r.on})` : ''].filter(Boolean);
+  return `Outcome: ${ost.outcome.title} · ${ost.outcome.metric}${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
+}
+
 // The tree as text, for ohc event-model --ost.
-export function treeText(model, today) {
+export function treeText(model, today, readings = []) {
   const ost = model.ost;
-  const lines = [`Outcome: ${ost.outcome.title} · ${ost.outcome.metric}`];
+  const lines = [outcomeLine(ost, readings)];
+  const latest = readings.at(-1);
   for (const o of ost.opportunities) {
     lines.push('', `  [${o.id}] ${o.title}`, ...(o.question ? [`      ? ${o.question}`] : []));
+    if (o.reads && latest) lines.push(...answer(o.reads, latest).map((x) => `      · ${x}`));
     for (const i of ost.ideas.filter((x) => x.opportunity === o.id)) lines.push(...ideaLines(i, model, today));
   }
   return lines.join('\n');
