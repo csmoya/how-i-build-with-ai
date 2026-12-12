@@ -406,3 +406,140 @@ test('ohc event-model --questions lists them, sends the new ones once, and repor
   assert.equal(await run(['--questions'], { config: broken.config, out: failed.out }), 1);
   assert.match(failed.text(), /NOT SENT · .* exited with 3/);
 });
+
+// ── the opportunity solution tree: why each slice is built ──
+const ostMod = await import('../src/event-model/ost.mjs');
+const IDEA = (over = {}) => ({ id: 'A-1', opportunity: 'A', title: 'Do it', status: 'in', effort: 'S', inTime: true,
+  estimate: { cases: 100, reach: 0.5, effect: 0.5, source: 's', on: '2026-11-01' },
+  metric: { name: 'm', baseline: { value: '1', source: 's', on: '2026-11-01' }, target: '2', readAfterDays: 28 }, ...over });
+const TREE = (ideas, extra = {}) => ({ outcome: { title: 'O', metric: 'M' }, unit: 'users', minReach: 0.1, thresholds: { S: 20, M: 60, L: 150 },
+  opportunities: [{ id: 'A', title: 'Opp', evidence: [{ text: 't', source: 's', on: '2026-11-01' }] }], ideas, ...extra });
+
+test('filter: an idea passes F1–F4, or says what to measure or why it is below the bar', () => {
+  const ost = TREE([]);
+  assert.deepEqual(ostMod.filter(IDEA(), ost), { passes: true });
+  assert.equal(ostMod.value(IDEA()), 25);
+  const missing = ostMod.filter(IDEA({ estimate: { reach: 0.5 }, metric: undefined, effort: undefined }), ost);
+  assert.equal(missing.verdict, 'measure first');
+  assert.match(missing.why, /effort \(S, M or L\), estimate\.cases, estimate\.effect, metric name/);
+  const unsourced = ostMod.filter(IDEA({ estimate: { cases: 100, reach: 0.5, effect: 0.5 } }), ost);
+  assert.deepEqual([unsourced.verdict, unsourced.filter], ['measure first', 'F4']);
+  assert.match(ostMod.filter(IDEA({ metric: { ...IDEA().metric, baseline: { value: '1' } } }), ost).why, /no baseline with source and date/);
+  assert.deepEqual([ostMod.filter(IDEA({ inTime: false }), ost).filter, ostMod.filter(IDEA({ inTime: false }), ost).verdict], ['F1', 'below the bar']);
+  const reach = ostMod.filter(IDEA({ estimate: { ...IDEA().estimate, reach: 0.05 } }), ost);
+  assert.equal(reach.filter, 'F2');
+  assert.match(reach.why, /only 5 % of the cases reach the outcome, under 10 %/);
+  const small = ostMod.filter(IDEA({ effort: 'M' }), ost);
+  assert.equal(small.filter, 'F3');
+  assert.match(small.why, /25 users is under the 60 an effort M has to pay/);
+  assert.equal(ostMod.filter(IDEA({ effort: 'XL' }), ost).filter, 'F3');
+  assert.equal(ostMod.filter(IDEA({ estimate: { ...IDEA().estimate, reach: 0.1 } }), { ...ost, minReach: undefined, thresholds: { S: 5 } }).passes, true);
+});
+
+test('checkOst: every slice says why, every idea hangs from an opportunity, the plan passes the filters', () => {
+  const m = model();
+  assert.deepEqual(ostMod.checkOst(m), []);
+  m.ost = TREE([IDEA(), IDEA({ id: 'A-2', opportunity: 'Z', status: 'maybe' }), IDEA({ id: 'A-3', effort: 'L' }),
+    IDEA({ id: 'A-4', status: 'done' }), IDEA({ id: 'A-5', result: { verdict: 'meh' } })]);
+  m.ost.opportunities.push({ id: 'B', title: 'No evidence', evidence: [{ text: 't' }] });
+  m.slices[0].for = ['A-1'];
+  m.slices[1].for = ['NOPE'];
+  const p = ostMod.checkOst(m, { today: '2026-12-12' });
+  assert.deepEqual(p, [
+    'opportunity B: a behaviour of the person needs evidence with a source and a date',
+    'idea A-2: hangs from no opportunity ("Z"); every idea answers one',
+    'idea A-2: status is one of proposed, in, done, out',
+    'idea A-3: in the plan without passing the filters (below the bar: 25 users is under the 150 an effort L has to pay)',
+    'idea A-4: done ideas say when they shipped (YYYY-MM-DD), so the metric can be read on time',
+    'idea A-5: a result says moved or no-effect',
+    'slice show: for names NOPE, which is not an idea of the tree',
+  ]);
+  delete m.slices[1].for;
+  assert.ok(ostMod.checkOst(m, { today: '2026-12-12' }).includes('slice show: no idea says why it is built; give it for: [idea]'));
+  assert.deepEqual(ostMod.checkOst({ ...m, ost: { ...m.ost, outcome: {} } }, { today: '2026-12-12' })[0], 'outcome: the tree starts from one outcome with its metric');
+});
+
+test('a shipped idea is read on its date: unread when due, and its slices are removal candidates if it moved nothing', () => {
+  const shipped = IDEA({ status: 'done', shipped: '2026-11-01' });
+  assert.equal(ostMod.readOn(shipped), '2026-11-29');
+  assert.equal(ostMod.readOn(IDEA()), null);
+  const ost = TREE([shipped]);
+  assert.deepEqual(ostMod.unread(ost, '2026-11-28'), []);
+  assert.deepEqual(ostMod.unread(ost, '2026-11-29').map((i) => i.id), ['A-1']);
+  const m = { slices: [{ id: 's', for: ['A-1'] }], ost };
+  assert.match(ostMod.checkOst(m, { today: '2026-12-01' }).at(-1), /^UNREAD A-1: its metric was due on 2026-11-29 and nobody read it/);
+  shipped.result = { value: 'same', on: '2026-11-29', verdict: 'no-effect' };
+  assert.deepEqual(ostMod.checkOst(m, { today: '2026-12-01' }), []);
+  ost.ideas.push(IDEA({ id: 'A-2' }));
+  m.slices.push({ id: 't', for: ['A-1', 'A-2'] }, { id: 'u' });
+  assert.deepEqual(ostMod.noEffectSlices(m), ['s']);
+  assert.deepEqual(ostMod.noEffectSlices({ slices: [{ id: 's', for: ['X'] }] }), []);
+});
+
+test('approvalBlock: a promise is approved only when its slice serves an idea in the plan', () => {
+  const m = model();
+  assert.equal(ostMod.approvalBlock(m, 'save'), null);
+  m.ost = TREE([IDEA({ status: 'proposed' }), IDEA({ id: 'A-2', effort: 'L' }), IDEA({ id: 'A-3' })]);
+  m.slices[0].for = ['A-1', 'A-2'];
+  assert.equal(ostMod.approvalBlock(m, 'save'), 'its slice serves A-1 (proposed), A-2 (in), none in the plan');
+  assert.equal(ostMod.approvalBlock(m, 'show'), 'its slice serves no idea of the tree');
+  m.slices[0].for.push('A-3');
+  assert.equal(ostMod.approvalBlock(m, 'save'), null);
+});
+
+test('treeText draws the tree with each idea\'s verdict, state and slices', () => {
+  const m = model();
+  m.ost = TREE([IDEA({ status: 'done', shipped: '2026-11-01' }), IDEA({ id: 'A-2', status: 'proposed', effort: undefined, result: { value: '3', verdict: 'no-effect' } })]);
+  m.ost.opportunities[0].question = 'Why?';
+  m.slices[0].for = ['A-1'];
+  const t = ostMod.treeText(m, '2026-12-01');
+  assert.match(t, /^Outcome: O · M\n\n {2}\[A\] Opp\n {6}\? Why\?\n/);
+  assert.match(t, /A-1 {7}done {6}Do it\n {14}passes · 25 users · read on 2026-11-29 · due · slices save/);
+  assert.match(t, /A-2 {7}proposed {2}Do it\n {14}measure first: missing effort \(S, M or L\) · no-effect \(3\)$/);
+  assert.match(ostMod.treeText(m, '2026-11-02'), /read on 2026-11-29 · slices save/);
+});
+
+test('ohc event-model: the tree in the check, --ost, and --approve refuses a promise with no idea in the plan', async () => {
+  const m = model();
+  m.ost = TREE([IDEA({ status: 'proposed' })]);
+  m.slices[0].for = ['A-1'];
+  const { config } = tempProject({ 'model.js': `window.EVENT_MODEL = ${JSON.stringify(m)};`, 'scenarios/looks.json': '{}' },
+    { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json' } });
+  await run(['--pin', '--grandfather'], { config, out: sink().out });
+  const c = sink();
+  assert.equal(await run([], { config, out: c.out }), 1);
+  assert.match(c.text(), /WHY slice show: no idea says why it is built/);
+  assert.match(c.text(), /1 ideas, 1 tree problems/);
+  const blocked = sink();
+  assert.equal(await run(['--approve', 'save.ok', '--by', 'Ana'], { config, out: blocked.out }), 1);
+  assert.match(blocked.text(), /NO WHY save\.ok · its slice serves A-1 \(proposed\), none in the plan/);
+  const tree = sink();
+  assert.equal(await run(['--ost'], { config, out: tree.out }), 0);
+  assert.match(tree.text(), /A-1 {7}proposed/);
+  const none = tempProject({ 'model.js': `window.EVENT_MODEL = ${JSON.stringify(model())};`, 'scenarios/looks.json': '{}' },
+    { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json' } });
+  assert.equal(await run(['--ost'], { config: none.config, out: sink().out }), 2);
+  process.env.OHC_TODAY = '2027-01-01';
+  m.ost.ideas[0] = IDEA({ status: 'done', shipped: '2026-11-01' });
+  m.slices[1].for = ['A-1'];
+  const late = tempProject({ 'model.js': `window.EVENT_MODEL = ${JSON.stringify(m)};`, 'scenarios/looks.json': '{}' },
+    { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json' } });
+  await run(['--pin', '--grandfather'], { config: late.config, out: sink().out });
+  const unreadOut = sink();
+  assert.equal(await run([], { config: late.config, out: unreadOut.out }), 1);
+  assert.match(unreadOut.text(), /^UNREAD A-1: its metric was due on 2026-11-29/m);
+  delete process.env.OHC_TODAY;
+});
+
+test('the Gherkin says why each rule exists: its idea and the metric it should move', async () => {
+  const { whyLine } = await import('../src/event-model/gherkin.mjs');
+  assert.equal(whyLine({ id: 'A-1', title: 'Do it', metric: { name: 'm', baseline: { value: '1' }, target: '2' } }), 'A-1: Do it · m: 1 → 2');
+  assert.equal(whyLine({ id: 'A-1', title: 'Do it', metric: { name: 'm' } }), 'A-1: Do it · m: ? → ?');
+  assert.equal(whyLine({ id: 'A-1', title: 'Do it' }), 'A-1: Do it');
+  const m = model();
+  m.ost = { ideas: [{ id: 'A-1', title: 'Do it' }, { id: 'B-1', title: 'Other' }] };
+  m.slices[0].for = ['A-1'];
+  const text = toFeatures(m)['01-one.feature'];
+  assert.match(text, /Rule: save\n {4}# A-1: Do it\n/);
+  assert.doesNotMatch(text, /B-1/);
+});

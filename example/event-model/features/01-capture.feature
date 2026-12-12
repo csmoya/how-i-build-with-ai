@@ -3,6 +3,7 @@
 Feature: Capture
 
   Rule: Jot something down
+    # LOST-1: A note can be found the moment it is saved · Searches with a result: 60 % → 75 %
     A note is a title, a text and optional tags. It is there the moment it is saved.
 
     @golden @adopted
@@ -18,6 +19,7 @@ Feature: Capture
       Then Nothing is saved and they are told the title is required
 
   Rule: Add a to-do
+    # FORGET-1: Due dates in one fixed format · Tasks done by their due date: 41 % → 50 %
     A to-do with an optional due date.
 
     @golden @adopted

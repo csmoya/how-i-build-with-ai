@@ -16,6 +16,7 @@ In short, each layer answers one question:
 | Does search bring back everything it should? | 6 |
 | Can the model find the right tool at all? | 7 |
 | Does the product keep the promises the business makes, and where should the code be cut? | 8 |
+| Why is each part built, and did it move what it was meant to move? | 8, the tree |
 
 ![ci](https://github.com/csmoya/open-harness-code/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
@@ -58,7 +59,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
-| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --risk` (where to split) | Checks and golden tests on every push; the examiner and the risk report on demand |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
 
 Every command exits with one of three codes:
 
@@ -77,7 +78,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 152 tests: the harness itself and the example server
+npm test                         # 159 tests: the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
 open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
@@ -333,6 +334,7 @@ events as business facts ("Note deleted"), not as tools: tools only appear under
 |---|---|
 | `events[].if` | the event happens only in some cases (drawn striped, with a dashed arrow) |
 | `risk` | what can half-happen, and how the person finds out |
+| `for` | the ideas of the tree this slice builds |
 | `question` | an open product decision: `{ ask, why, recommend }`, in plain words with the answer you recommend. The code does not change until someone decides |
 | `decision` | a decision taken: `what`, `by`, `on` (a date) and whether it is `done` in the code yet |
 | `specs[].golden` | the promise runs as a test |
@@ -393,6 +395,38 @@ lane or a tool does not exist, a cited scenario or test is gone, or a decision l
 fingerprint of every golden promise's text: reword a promise and the check fails until someone reviews its case and
 runs `--pin`. Without that, a promise can change while its test keeps checking the old one.
 
+**Why each slice is built: the opportunity solution tree.** The event model says what the product promises. It does
+not say why: a slice can keep every promise and still move nothing. So the model can carry an `ost`, the tree from
+one outcome down to what is built:
+
+```text
+outcome            People find again what they wrote down · weekly users who open a 7-day-old note
+└ opportunity      [FORGET] I forget what I had to do          (a behaviour of the person, with evidence)
+  └ idea           FORGET-1 Due dates in one fixed format      (with its estimate, metric and date to read it)
+    └ slice        todo, for: ['FORGET-1']                     (the event model)
+      └ promise    todo.bad-date, golden                       (a test, approved, seen red)
+```
+
+Every slice names the idea it builds (`for`), and every idea the opportunity it answers. An idea enters the plan only
+if it passes the same four filters as every other one: it acts before the value is lost (F1); enough of the cases
+reach the outcome (F2, `minReach`); cases × reach × effect pays for its effort (F3, `thresholds` by S, M or L); and
+every number has a source and a date (F4). A missing number is not a guess: the verdict is "measure first", and that
+measurement is the task. `ohc event-model --ost` prints the tree with each verdict.
+
+The tree closes the loop on both ends:
+
+- **Before the code.** `--approve` refuses a golden promise whose slice serves no idea in the plan, so a person
+  approves what the code promises and what it should move at once; the `.feature` file names the idea and its metric
+  above each rule.
+- **After the code.** A shipped idea has the date it shipped and how many days until its metric is read. When that
+  date passes and no `result` is written, the check fails with `UNREAD`. A result says `moved` or `no-effect`, and
+  `--risk` lists the code behind ideas that moved nothing: candidates to remove rather than to split, which is the
+  cheapest way to lower CRAP.
+
+The board shows the tree above the slices (**Why: the tree**): click an idea and only the slices that build it stay
+lit. Quill's tree is an example with invented numbers, labelled as such in the model; in a real project each number
+comes from a measurement.
+
 **Where to split the code.** CRAP drops with any split, even a bad one by line count. The model gives the good one:
 one function per slice, or per outcome of a slice. `ohc event-model --risk` runs the suite with a tracer that records
 which functions each tool call really executes (V8 precise coverage around the dispatcher; the product code is not
@@ -407,6 +441,8 @@ $ ohc event-model --risk
   none
 3. Tools in the model that no test calls
   none
+4. Code behind ideas whose metric moved nothing: candidates to remove, not to split
+  todo                 1 fn · max cc 4 · max CRAP 4 · for FORGET-1
 ```
 
 Quill is too small to have a function that mixes slices. On the private server, the same report named a review-queue
@@ -465,6 +501,9 @@ Most of these are negative results: a check that looked right and was not measur
   "nothing is applied without a yes" while the test only called the preview step. The name certified the rule; the
   assertions never tried to break it. Each case now attempts what the promise forbids, and fingerprints make a
   reworded promise reopen its case.
+- **A slice can keep every promise and move nothing.** The promises said what the code does; nothing said why it was
+  built or whether it worked. Tying each slice to an idea with a metric and a date to read it turns "it passes" into
+  "it passes, and it moved what it was for", and names the code that can go when it did not.
 - **The promise was approved after the code that kept it.** The harness checked that the code kept its promises, but a
   person read those promises only once the code existed, so a wrong promise passed every gate. Approving the promise
   first, then seeing its case fail, then writing the code, puts the person's judgment before the work instead of after.

@@ -3,6 +3,7 @@
 Feature: Tidy up
 
   Rule: Delete a note
+    # FEAR-1: Delete in two steps, after a clear yes · Messages about a note deleted by mistake: 3 a month → 0
     Two steps: first it only shows what would go; the note goes after a clear yes.
 
     @golden @adopted

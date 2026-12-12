@@ -20,8 +20,12 @@ export function tagsOf(spec, pinned, fingerprint) {
   return tags.join(' ');
 }
 
+// Why the rule exists: the idea it builds and the metric it should move, as a Gherkin comment.
+export const whyLine = (i) => `${i.id}: ${i.title}${i.metric?.name ? ` · ${i.metric.name}: ${i.metric.baseline?.value ?? '?'} → ${i.metric.target ?? '?'}` : ''}`;
+
 function sliceBlock(s, k, ctx) {
   const lines = ['', `  ${k.rule}: ${s.title || s.id}`];
+  for (const i of ctx.ideas.filter((x) => (s.for || []).includes(x.id))) lines.push(`    # ${whyLine(i)}`);
   if (s.description) lines.push(`    ${s.description}`);
   for (const spec of s.specs || []) {
     lines.push('', `    ${tagsOf(spec, ctx.pinned, ctx.fingerprints[spec.id])}`, `    ${k.scenario}: ${spec.id}`,
@@ -38,7 +42,7 @@ export function toFeatures(model, { language = 'en', pinned = {}, fingerprints =
     const slices = model.slices.filter((s) => s.chapter === i && (s.specs || []).length);
     if (!slices.length) return;
     const head = [`# language: ${KEYWORDS[language] ? language : 'en'}`, '# Generated from the event model by ohc event-model --gherkin. Do not edit: change the model.', `${k.feature}: ${chapter}`];
-    files[`${String(i + 1).padStart(2, '0')}-${slug(chapter)}.feature`] = [...head, ...slices.flatMap((s) => sliceBlock(s, k, { pinned, fingerprints }))].join('\n') + '\n';
+    files[`${String(i + 1).padStart(2, '0')}-${slug(chapter)}.feature`] = [...head, ...slices.flatMap((s) => sliceBlock(s, k, { pinned, fingerprints, ideas: model.ost?.ideas || [] }))].join('\n') + '\n';
   });
   return files;
 }

@@ -12,6 +12,11 @@
 //   ohc event-model --pin      pin the fingerprints, after reviewing the case of every reworded promise
 //                              (--grandfather also accepts today's golden promises as approved and seen red, once, to
 //                              adopt the layer on a codebase that already has cases)
+//   ohc event-model --ost      the opportunity solution tree: outcome, opportunities and ideas, each idea with its
+//                              filter verdict (in the plan, measure first or below the bar), its slices and its result.
+//                              The check refuses a slice that serves no idea, an idea in the plan that fails the
+//                              filters, and a metric that was due and nobody read. --approve refuses a promise whose
+//                              slice serves no idea in the plan.
 //   ohc event-model --questions
 //                              the open questions of the model, in plain words with the recommended answer. With
 //                              eventModel.questions.send set, the ones not sent yet go to that command as JSON on stdin,
@@ -36,10 +41,14 @@ import { examineSpec, askAgent } from '../event-model/examine.mjs';
 import { goldenSpecs } from '../event-model/model.mjs';
 import { toFeatures, staleFeatures } from '../event-model/gherkin.mjs';
 import { openQuestions, unsent, plainText, withoutRecommendation } from '../event-model/questions.mjs';
+import { checkOst, approvalBlock, treeText, noEffectSlices } from '../event-model/ost.mjs';
+
+// OHC_TODAY fixes the date the metric reads are checked against (tests); otherwise today.
+const today = () => process.env.OHC_TODAY || new Date().toISOString().slice(0, 10);
 import { measureCrap } from './crap.mjs';
 
 const OPTIONS = { pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, gherkin: { type: 'boolean' },
-  approve: { type: 'string' }, by: { type: 'string' }, questions: { type: 'boolean' }, examine: { type: 'boolean' }, only: { type: 'string' },
+  approve: { type: 'string' }, by: { type: 'string' }, questions: { type: 'boolean' }, ost: { type: 'boolean' }, examine: { type: 'boolean' }, only: { type: 'string' },
   risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
 const SCENARIO_EXTENSIONS = ['.json', '.yaml', '.yml'];
 
@@ -84,11 +93,12 @@ async function check(model, config, out) {
   const notSeen = unobserved(pinned.red, current).filter((id) => !changed.includes(id) && !notApproved.includes(id));
   const stale = config.eventModel.features ? staleFeatures(expectedFeatures(model, config, pinned), readFeatures(config.at(config.eventModel.features))) : [];
   const vague = withoutRecommendation(openQuestions(model));
-  const lines = [...problems.map((p) => `MODEL ${p}`), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
+  const why = checkOst(model, { today: today() });
+  const lines = [...problems.map((p) => `MODEL ${p}`), ...why.map((p) => (p.startsWith('UNREAD') ? p : `WHY ${p}`)), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
     ...notSeen.map(REFUSE.unobserved), ...stale.map(REFUSE.stale), ...vague.map(REFUSE.noRecommendation)];
   for (const line of lines) out.log(line);
   const specs = model.slices.flatMap((s) => s.specs || []);
-  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notApproved.length} not approved · ${notSeen.length} never seen red · ${stale.length} stale .feature · ${openQuestions(model).length} open questions`);
+  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notApproved.length} not approved · ${notSeen.length} never seen red · ${stale.length} stale .feature · ${openQuestions(model).length} open questions${model.ost ? ` · ${model.ost.ideas.length} ideas, ${why.length} tree problems` : ''}`);
   return lines.length ? EXIT.failed : EXIT.ok;
 }
 
@@ -143,6 +153,9 @@ function gherkin(model, config, out) {
 function approve(model, flags, config, out) {
   const fingerprint = fingerprints(model)[flags.approve];
   if (!fingerprint) { out.error(`NO GOLDEN ${flags.approve} · only golden promises are approved · check the id, or mark the promise golden`); return EXIT.failed; }
+  const spec = goldenSpecs(model).find((x) => x.id === flags.approve);
+  const block = approvalBlock(model, spec.slice);
+  if (block) { out.error(`NO WHY ${flags.approve} · ${block} · put the idea through the filters (ohc event-model --ost) before approving what builds it`); return EXIT.failed; }
   if (!flags.by) { out.error(`WHO ${flags.approve} · an approval says who approved · add --by "Your Name"`); return EXIT.failed; }
   const file = pinnedFile(config);
   const pinned = readPinned(file);
@@ -212,6 +225,9 @@ function report(result, top, out) {
   const untraced = result.atRisk.filter((s) => s.untraced.length);
   out.log('\n3. Tools in the model that no test calls\n');
   out.log(untraced.length ? untraced.map((s) => `  ${s.id}: ${s.untraced.join(', ')}`).join('\n') : '  none');
+  if (!result.noEffect) return;
+  out.log('\n4. Code behind ideas whose metric moved nothing: candidates to remove, not to split\n');
+  out.log(result.noEffect.length ? result.noEffect.map((s) => `  ${s.id.padEnd(20)} ${s.functions.length} fn · max cc ${s.maxComplexity} · max CRAP ${s.maxCrap.toFixed(0)} · for ${s.for.join(', ')}`).join('\n') : '  none');
 }
 
 function risk(model, flags, config, out) {
@@ -221,21 +237,32 @@ function risk(model, flags, config, out) {
   if (!measured || !dir) return EXIT.notMeasured;
   const traces = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
   const tools = toolFunctions(traces, measured.rows, (file) => readFileSync(config.at(file), 'utf8'));
-  report(sliceRisk(model, tools, config.eventModel), toNumber(flags.top, 10), out);
+  const result = sliceRisk(model, tools, config.eventModel);
+  if (model.ost) {
+    const ids = new Set(noEffectSlices(model));
+    result.noEffect = result.atRisk.filter((s) => ids.has(s.id)).map((s) => ({ ...s, for: model.slices.find((x) => x.id === s.id).for }));
+  }
+  report(result, toNumber(flags.top, 10), out);
   return EXIT.ok;
 }
+
+function tree(model, flags, config, out) {
+  if (!model.ost) { out.error('The model has no ost: add the outcome, opportunities and ideas (see the README).'); return EXIT.notMeasured; }
+  out.log(treeText(model, today()));
+  return EXIT.ok;
+}
+
+// The first flag present picks the mode; with none, the check.
+const MODES = [
+  ['gherkin', (m, f, c, o) => gherkin(m, c, o)], ['approve', approve], ['questions', (m, f, c, o) => questions(m, c, o)],
+  ['ost', tree], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk],
+];
 
 export async function run(argv, { config, out }) {
   const { flags } = parseFlags(argv, OPTIONS);
   const file = config.at(config.eventModel.model);
   if (!existsSync(file)) { out.error(`No event model at ${config.eventModel.model}.`); return EXIT.notMeasured; }
   const model = loadModel(file);
-  if (flags.gherkin) return gherkin(model, config, out);
-  if (flags.approve) return approve(model, flags, config, out);
-  if (flags.questions) return questions(model, config, out);
-  if (flags.pin) return pin(model, flags, config, out);
-  if (flags.red) return red(model, flags.red, config, out);
-  if (flags.examine) return examine(model, flags, config, out);
-  if (flags.risk) return risk(model, flags, config, out);
-  return check(model, config, out);
+  const mode = MODES.find(([flag]) => flags[flag]);
+  return mode ? mode[1](model, flags, config, out) : check(model, config, out);
 }

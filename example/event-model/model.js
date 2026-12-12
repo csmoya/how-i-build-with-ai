@@ -21,9 +21,52 @@ window.EVENT_MODEL = {
 
   chapters: ['Capture', 'Find', 'Act', 'Tidy up'],
 
+  // Why each slice is built: the opportunity solution tree. EXAMPLE: Quill has no users, so the numbers below are
+  // invented to show the shape; in a real project each one comes from a measurement, with its source and date.
+  ost: {
+    outcome: { title: 'People find again what they wrote down', metric: 'Weekly users who open a note they saved 7+ days before' },
+    unit: 'weekly users',
+    minReach: 0.1,
+    thresholds: { S: 20, M: 60, L: 150 },
+    opportunities: [
+      { id: 'LOST', title: 'I wrote it down and cannot find it',
+        evidence: [{ text: '4 in 10 searches return nothing', source: 'example: search log', on: '2026-11-02' }],
+        question: 'Do they search with words that are not in the note?' },
+      { id: 'FORGET', title: 'I forget what I had to do',
+        evidence: [{ text: '1 in 3 tasks is never looked at again', source: 'example: task log', on: '2026-11-02' }],
+        question: 'Do they come back to the list, or only to a single task?' },
+      { id: 'FEAR', title: 'I am afraid of deleting the wrong note',
+        evidence: [{ text: '3 support messages in a month about a note deleted by mistake', source: 'example: support inbox', on: '2026-11-02' }] },
+    ],
+    ideas: [
+      { id: 'LOST-1', opportunity: 'LOST', title: 'A note can be found the moment it is saved', kind: 'initiative', status: 'done', effort: 'M', inTime: true,
+        estimate: { cases: 400, reach: 0.6, effect: 0.5, source: 'example: search log', on: '2026-11-02' },
+        metric: { name: 'Searches with a result', baseline: { value: '60 %', source: 'example: search log', on: '2026-11-02' }, target: '75 %', readAfterDays: 28 },
+        shipped: '2026-11-03', result: { value: '78 %', on: '2026-12-01', verdict: 'moved' } },
+      { id: 'LOST-2', opportunity: 'LOST', title: 'A word in the title counts more than one in the text', kind: 'quickwin', status: 'done', effort: 'S', inTime: true,
+        estimate: { cases: 400, reach: 0.3, effect: 0.25, source: 'example: retrieval set', on: '2026-11-02' },
+        metric: { name: 'Right note in the top 3', baseline: { value: '58 %', source: 'example: retrieval set', on: '2026-11-02' }, target: '70 %', readAfterDays: 21 },
+        shipped: '2026-11-10', result: { value: '71 %', on: '2026-12-01', verdict: 'moved' } },
+      { id: 'FORGET-1', opportunity: 'FORGET', title: 'Due dates in one fixed format', kind: 'quickwin', status: 'done', effort: 'S', inTime: true,
+        estimate: { cases: 150, reach: 0.5, effect: 0.3, source: 'example: task log', on: '2026-11-02' },
+        metric: { name: 'Tasks done by their due date', baseline: { value: '41 %', source: 'example: task log', on: '2026-11-02' }, target: '50 %', readAfterDays: 28 },
+        shipped: '2026-11-03', result: { value: '42 %', on: '2026-12-01', verdict: 'no-effect' } },
+      { id: 'FORGET-2', opportunity: 'FORGET', title: 'Open tasks first, and ticked off in one step', kind: 'initiative', status: 'done', effort: 'M', inTime: true,
+        estimate: { cases: 300, reach: 0.5, effect: 0.4, source: 'example: task log', on: '2026-11-02' },
+        metric: { name: 'Users who come back to their open tasks in a week', baseline: { value: '30 %', source: 'example: task log', on: '2026-11-02' }, target: '40 %', readAfterDays: 28 },
+        shipped: '2026-11-03', result: { value: '44 %', on: '2026-12-01', verdict: 'moved' } },
+      { id: 'FEAR-1', opportunity: 'FEAR', title: 'Delete in two steps, after a clear yes', kind: 'quickwin', status: 'done', effort: 'S', inTime: true,
+        estimate: { cases: 60, reach: 0.9, effect: 0.8, source: 'example: support inbox', on: '2026-11-02' },
+        metric: { name: 'Messages about a note deleted by mistake', baseline: { value: '3 a month', source: 'example: support inbox', on: '2026-11-02' }, target: '0', readAfterDays: 30 },
+        shipped: '2026-11-03', result: { value: '0 a month', on: '2026-12-03', verdict: 'moved' } },
+      { id: 'FEAR-2', opportunity: 'FEAR', title: 'A bin that keeps deleted notes for 7 days', kind: 'idea', status: 'proposed', effort: 'M', inTime: true,
+        estimate: { reach: 0.9, effect: 0.8 } },
+    ],
+  },
+
   slices: [
     // ── Capture ──
-    { id: 'jot', chapter: 0, title: 'Jot something down', kind: 'change',
+    { id: 'jot', for: ['LOST-1'], chapter: 0, title: 'Jot something down', kind: 'change',
       actors: [{ lane: 'person', name: '"Write this down"' }],
       command: { name: 'Save a note' },
       events: [{ id: 'noteSaved', lane: 'notes', name: 'Note saved' }],
@@ -33,7 +76,7 @@ window.EVENT_MODEL = {
         { id: 'jot.found-again', golden: true, given: 'An empty notebook', when: 'They save a note', then: 'A word of its title finds it and it opens in full' },
         { id: 'jot.blank', golden: true, given: 'An empty notebook', when: 'They save a note with a blank title', then: 'Nothing is saved and they are told the title is required' },
       ] },
-    { id: 'todo', chapter: 0, title: 'Add a to-do', kind: 'change',
+    { id: 'todo', for: ['FORGET-1'], chapter: 0, title: 'Add a to-do', kind: 'change',
       actors: [{ lane: 'person', name: '"Remind me to…"' }],
       command: { name: 'Add a task' },
       events: [{ id: 'taskAdded', lane: 'tasks', name: 'Task added' }],
@@ -44,7 +87,7 @@ window.EVENT_MODEL = {
       ] },
 
     // ── Find ──
-    { id: 'overview', chapter: 1, title: 'Where am I', kind: 'view',
+    { id: 'overview', for: ['FORGET-2', 'LOST-1'], chapter: 1, title: 'Where am I', kind: 'view',
       actors: [{ lane: 'assistant', name: 'Starts a conversation' }],
       view: { name: 'Overview' }, reads: ['noteSaved', 'taskAdded', 'taskDone'],
       description: 'How many notes and open tasks there are, and the latest notes.',
@@ -52,7 +95,7 @@ window.EVENT_MODEL = {
       specs: [
         { id: 'overview.counts', golden: true, given: 'Two notes, one open task and one done', when: 'The AI asks for the overview', then: 'It says 2 notes and 1 open task' },
       ] },
-    { id: 'search', chapter: 1, title: 'Find a note', kind: 'view',
+    { id: 'search', for: ['LOST-2'], chapter: 1, title: 'Find a note', kind: 'view',
       actors: [{ lane: 'person', name: '"What did I write about…"' }],
       view: { name: 'Notes that match' }, reads: ['noteSaved'],
       description: 'Lexical search: a word in the title counts more than one in the text.',
@@ -63,13 +106,13 @@ window.EVENT_MODEL = {
       ] },
 
     // ── Act ──
-    { id: 'tasks', chapter: 2, title: 'See what to do', kind: 'view',
+    { id: 'tasks', for: ['FORGET-2'], chapter: 2, title: 'See what to do', kind: 'view',
       actors: [{ lane: 'person', name: '"What is left?"' }],
       view: { name: 'Open tasks' }, reads: ['taskAdded', 'taskDone'],
       description: 'Open tasks by default; done or all on request.',
       built: { tools: ['list_tasks'] },
       specs: [] },
-    { id: 'done', chapter: 2, title: 'Tick it off', kind: 'change',
+    { id: 'done', for: ['FORGET-2'], chapter: 2, title: 'Tick it off', kind: 'change',
       actors: [{ lane: 'person', name: '"Done!"' }],
       command: { name: 'Complete a task' }, reads: ['taskAdded'],
       events: [{ id: 'taskDone', lane: 'tasks', name: 'Task done' }],
@@ -81,7 +124,7 @@ window.EVENT_MODEL = {
       ] },
 
     // ── Tidy up ──
-    { id: 'remove', chapter: 3, title: 'Delete a note', kind: 'change',
+    { id: 'remove', for: ['FEAR-1'], chapter: 3, title: 'Delete a note', kind: 'change',
       actors: [{ lane: 'person', name: '"Delete that note"' }, { lane: 'assistant', name: 'Shows it and asks' }],
       command: { name: 'Delete a note' }, reads: ['noteSaved'],
       events: [{ id: 'deletionProposed', lane: 'notes', name: 'Deletion proposed', if: 'without confirm' }, { id: 'noteDeleted', lane: 'notes', name: 'Note deleted', if: 'only with confirm: true' }],

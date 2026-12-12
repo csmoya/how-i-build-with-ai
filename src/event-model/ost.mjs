@@ -1,0 +1,142 @@
+// The opportunity solution tree: why each slice is built. The event model says what the product promises; the tree
+// says which outcome that should move. The chain is outcome → opportunity (a behaviour of the person, with evidence) →
+// idea → the slices that build it (`for` on a slice) → their golden promises → the metric, read on its date.
+//
+// An idea goes into the plan only if it passes four filters, the same for every idea:
+//   F1 it acts in time: before the value is lost (`inTime: true`)
+//   F2 enough of the cases reach the outcome (`estimate.reach` ≥ ost.minReach)
+//   F3 it is worth its effort: cases × reach × effect ≥ ost.thresholds[effort]
+//   F4 every number has a source and a date (the estimate and the metric's baseline)
+// A missing number means "measure first", and that measurement is the task.
+const FILTERS = [
+  ['F4', (i) => sourced(i)],
+  ['F1', (i) => (i.inTime === true ? null : 'it does not act before the value is lost (inTime is not true)')],
+  ['F2', (i, ost) => (i.estimate.reach >= (ost.minReach ?? 0.1) ? null : `only ${pct(i.estimate.reach)} of the cases reach the outcome, under ${pct(ost.minReach ?? 0.1)}`)],
+  ['F3', (i, ost) => (value(i) >= (ost.thresholds?.[i.effort] ?? Infinity) ? null : `${Math.round(value(i))} ${ost.unit || ''} is under the ${ost.thresholds?.[i.effort] ?? '?'} an effort ${i.effort} has to pay`.replace(/ {2}/, ' '))],
+];
+const pct = (x) => `${Math.round(100 * x)} %`;
+const NUMBERS = ['cases', 'reach', 'effect'];
+
+export const value = (idea) => NUMBERS.reduce((v, k) => v * idea.estimate[k], 1);
+
+function sourced(i) {
+  const missing = [];
+  if (!i.estimate?.source || !i.estimate?.on) missing.push('the estimate has no source and date');
+  if (!i.metric?.baseline?.source || !i.metric?.baseline?.on) missing.push('the metric has no baseline with source and date');
+  return missing.length ? missing.join('; ') : null;
+}
+
+function missingNumbers(i) {
+  const m = [];
+  if (!i.effort) m.push('effort (S, M or L)');
+  for (const k of NUMBERS) if (typeof i.estimate?.[k] !== 'number') m.push(`estimate.${k}`);
+  if (!i.metric?.name || !i.metric?.target || !i.metric?.readAfterDays) m.push('metric name, target and readAfterDays');
+  return m;
+}
+
+// { passes: true } or { passes: false, verdict: 'measure first' | 'below the bar', why }.
+export function filter(idea, ost) {
+  const missing = missingNumbers(idea);
+  if (missing.length) return { passes: false, verdict: 'measure first', why: `missing ${missing.join(', ')}` };
+  for (const [name, test] of FILTERS) {
+    const why = test(idea, ost);
+    if (why) return { passes: false, verdict: name === 'F4' ? 'measure first' : 'below the bar', filter: name, why };
+  }
+  return { passes: true };
+}
+
+const addDays = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+export const readOn = (idea) => (idea.shipped && idea.metric?.readAfterDays ? addDays(idea.shipped, idea.metric.readAfterDays) : null);
+
+// Shipped ideas whose metric was due and nobody read it.
+export const unread = (ost, today) => (ost.ideas || []).filter((i) => i.status === 'done' && !i.result && readOn(i) && readOn(i) <= today);
+
+// Slices that only serve ideas whose metric moved nothing: code to remove rather than to split.
+export function noEffectSlices(model) {
+  const ideas = new Map((model.ost?.ideas || []).map((i) => [i.id, i]));
+  return model.slices.filter((s) => s.for?.length && s.for.every((id) => ideas.get(id)?.result?.verdict === 'no-effect')).map((s) => s.id);
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const STATUS = ['proposed', 'in', 'done', 'out'];
+
+const inPlan = (i) => i.status === 'in' || i.status === 'done';
+
+function planProblems(i, ost) {
+  const out = [];
+  const f = inPlan(i) ? filter(i, ost) : { passes: true };
+  if (!f.passes) out.push(`in the plan without passing the filters (${f.verdict}: ${f.why})`);
+  if (i.status === 'done' && !DATE.test(i.shipped || '')) out.push('done ideas say when they shipped (YYYY-MM-DD), so the metric can be read on time');
+  if (i.result && !['moved', 'no-effect'].includes(i.result.verdict)) out.push('a result says moved or no-effect');
+  return out;
+}
+
+function checkIdea(i, { ost, opportunities, problems }) {
+  const out = [];
+  if (!opportunities.has(i.opportunity)) out.push(`hangs from no opportunity ("${i.opportunity}"); every idea answers one`);
+  if (!STATUS.includes(i.status)) out.push(`status is one of ${STATUS.join(', ')}`);
+  for (const p of [...out, ...planProblems(i, ost)]) problems.push(`idea ${i.id}: ${p}`);
+}
+
+function checkOpportunities(ost, problems) {
+  const ids = new Set();
+  for (const o of ost.opportunities || []) {
+    ids.add(o.id);
+    if (!(o.evidence || []).some((e) => e.source && DATE.test(e.on || ''))) problems.push(`opportunity ${o.id}: a behaviour of the person needs evidence with a source and a date`);
+  }
+  return ids;
+}
+
+function checkSlices(model, problems) {
+  const ideas = new Set((model.ost.ideas || []).map((i) => i.id));
+  for (const s of model.slices) {
+    if (!s.for?.length) problems.push(`slice ${s.id}: no idea says why it is built; give it for: [idea]`);
+    for (const id of s.for || []) if (!ideas.has(id)) problems.push(`slice ${s.id}: for names ${id}, which is not an idea of the tree`);
+  }
+}
+
+// Problems with the tree and with the links from the slices to it. Empty when the model has no tree.
+export function checkOst(model, { today = new Date().toISOString().slice(0, 10) } = {}) {
+  const ost = model.ost;
+  if (!ost) return [];
+  const problems = [];
+  if (!ost.outcome?.metric) problems.push('outcome: the tree starts from one outcome with its metric');
+  const opportunities = checkOpportunities(ost, problems);
+  for (const i of ost.ideas || []) checkIdea(i, { ost, opportunities, problems });
+  checkSlices(model, problems);
+  for (const i of unread(ost, today)) problems.push(`UNREAD ${i.id}: its metric was due on ${readOn(i)} and nobody read it; add result { value, on, verdict }`);
+  return problems;
+}
+
+// Why a golden promise may be approved: its slice serves an idea in the plan. Null when it may, the reason otherwise.
+export function approvalBlock(model, sliceId) {
+  if (!model.ost) return null;
+  const slice = model.slices.find((s) => s.id === sliceId);
+  const ideas = (slice?.for || []).map((id) => model.ost.ideas.find((i) => i.id === id)).filter(Boolean);
+  if (ideas.some((i) => inPlan(i) && filter(i, model.ost).passes)) return null;
+  return ideas.length ? `its slice serves ${ideas.map((i) => `${i.id} (${i.status})`).join(', ')}, none in the plan` : 'its slice serves no idea of the tree';
+}
+
+function stateOf(i, today) {
+  if (i.result) return `${i.result.verdict} (${i.result.value})`;
+  const on = readOn(i);
+  return on ? `read on ${on}${on <= today ? ' · due' : ''}` : '';
+}
+
+function ideaLines(i, model, today) {
+  const f = filter(i, model.ost);
+  const slices = model.slices.filter((s) => (s.for || []).includes(i.id)).map((s) => s.id);
+  const parts = [f.passes ? `passes · ${Math.round(value(i))} ${model.ost.unit || ''}`.trim() : `${f.verdict}: ${f.why}`, stateOf(i, today), slices.length ? `slices ${slices.join(', ')}` : ''];
+  return [`    ${i.id.padEnd(9)} ${i.status.padEnd(9)} ${i.title}`, `              ${parts.filter(Boolean).join(' · ')}`];
+}
+
+// The tree as text, for ohc event-model --ost.
+export function treeText(model, today) {
+  const ost = model.ost;
+  const lines = [`Outcome: ${ost.outcome.title} · ${ost.outcome.metric}`];
+  for (const o of ost.opportunities) {
+    lines.push('', `  [${o.id}] ${o.title}`, ...(o.question ? [`      ? ${o.question}`] : []));
+    for (const i of ost.ideas.filter((x) => x.opportunity === o.id)) lines.push(...ideaLines(i, model, today));
+  }
+  return lines.join('\n');
+}

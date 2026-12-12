@@ -3,6 +3,8 @@
 Feature: Find
 
   Rule: Where am I
+    # LOST-1: A note can be found the moment it is saved · Searches with a result: 60 % → 75 %
+    # FORGET-2: Open tasks first, and ticked off in one step · Users who come back to their open tasks in a week: 30 % → 40 %
     How many notes and open tasks there are, and the latest notes.
 
     @golden @adopted
@@ -12,6 +14,7 @@ Feature: Find
       Then It says 2 notes and 1 open task
 
   Rule: Find a note
+    # LOST-2: A word in the title counts more than one in the text · Right note in the top 3: 58 % → 70 %
     Lexical search: a word in the title counts more than one in the text.
 
     @golden @adopted

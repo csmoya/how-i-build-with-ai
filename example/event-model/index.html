@@ -79,6 +79,22 @@
   .spec code{font-size:12px}
   .impl code{background:#f1f1f3;border-radius:4px;padding:2px 7px;font-size:13px;display:inline-block;margin:2px}
   aside .close{position:absolute;right:16px;top:14px;border:0;background:none;font-size:28px;cursor:pointer;color:var(--muted)}
+  #why{background:#fff;border-bottom:1px solid var(--line);padding:14px 28px 16px;display:none}
+  body.why #why{display:block}
+  body.why #wrap{height:calc(100vh - 150px - var(--why-h,0px))}
+  .outcome{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:8px 14px;font-weight:700;margin-bottom:12px}
+  .outcome small{display:block;font-weight:400;color:#c9c5c0;font-size:13px}
+  .opps{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  .opp{width:300px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+  .opp > b{display:block;font-size:15px}
+  .opp .ev{font-size:13px;color:var(--muted);margin:3px 0 6px}
+  .opp .q{font-size:13px;color:var(--ask);font-style:italic;margin-bottom:6px}
+  .idea{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 9px;margin-top:6px;cursor:pointer;font:14px/1.3 system-ui;color:var(--ink)}
+  .idea:hover,.idea.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(242,165,122,.35)}
+  .idea .st{font:700 11px system-ui;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
+  .idea .st.moved{color:var(--ok)} .idea .st.none{color:var(--risk)} .idea .st.plan{color:#0d4a8a} .idea .st.prop{color:var(--muted)}
+  .idea small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .box.w{background:#eef4fb;border-left:4px solid #3b82c4}
   footer{padding:14px 28px;color:var(--muted);font-size:14px}
   @media print{nav,aside{display:none}#wrap{height:auto;overflow:visible}}
 </style>
@@ -105,6 +121,7 @@
   <span><span class="badge q">? question</span>open decision</span>
   <span><span class="badge q">✓ decided</span>decided, not built yet</span>
 </div>
+<section id="why"></section>
 <div id="wrap"><div id="board"><svg id="links"></svg></div></div>
 <aside id="panel"><button class="close" aria-label="Close">×</button><div id="pbody"></div></aside>
 <footer id="foot"></footer>
@@ -196,8 +213,31 @@ function drawLinks() {
 }
 requestAnimationFrame(drawLinks); addEventListener('resize', drawLinks);
 
+// ── why: the opportunity solution tree above the board ──
+const OST = M.ost, why = document.getElementById('why');
+const IDEAS = OST ? OST.ideas : [];
+const ideaState = (i) => i.result ? (i.result.verdict === 'moved' ? ['moved', `moved · ${i.result.value}`] : ['none', `moved nothing · ${i.result.value}`])
+  : i.status === 'in' || i.status === 'done' ? ['plan', i.status === 'done' ? 'shipped, not read yet' : 'in the plan'] : ['prop', i.status];
+function showIdea(id, btn) {
+  const on = btn && !btn.classList.contains('on');
+  why.querySelectorAll('.idea').forEach((x) => x.classList.toggle('on', x === btn && on));
+  document.body.classList.toggle('focus', on);
+  SLICES.forEach((s, i) => document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.toggle('dim', on && !(s.for || []).includes(id))));
+}
+if (OST) {
+  why.innerHTML = `<div class="outcome">${esc(OST.outcome.title)}<small>${esc(OST.outcome.metric)}</small></div><div class="opps">${OST.opportunities.map((o) =>
+    `<div class="opp"><b>${esc(o.title)}</b><div class="ev">${(o.evidence || []).map((e) => `${esc(e.text)} (${esc(e.source)}, ${esc(e.on)})`).join('<br>')}</div>${o.question ? `<div class="q">${esc(o.question)}</div>` : ''}${
+      IDEAS.filter((i) => i.opportunity === o.id).map((i) => { const [c, t] = ideaState(i); return `<button class="idea" data-id="${esc(i.id)}"><span class="st ${c}">${esc(t)}</span>${esc(i.title)}<small>${esc(i.id)}${i.metric?.name ? ` · ${esc(i.metric.name)}: ${esc(i.metric.baseline?.value ?? '?')} → ${esc(i.metric.target ?? '?')}` : ' · measure first'}</small></button>`; }).join('')}</div>`).join('')}</div>`;
+  why.addEventListener('click', (e) => { const b = e.target.closest('.idea'); if (b) showIdea(b.dataset.id, b); });
+}
+
 // ── navigation and filter ──
 const nav = document.getElementById('nav'), wrap = document.getElementById('wrap');
+if (OST) {
+  const w = el('button', '', 'Why: the tree');
+  w.onclick = () => { const open = document.body.classList.toggle('why'); w.classList.toggle('on', open); document.documentElement.style.setProperty('--why-h', open ? why.offsetHeight + 'px' : '0px'); if (!open) showIdea(null, null); requestAnimationFrame(drawLinks); };
+  nav.appendChild(w);
+}
 CHAPTERS.forEach((c, ci) => {
   const btn = el('button', '', esc(c));
   btn.onclick = () => { const t = document.getElementById('ch' + ci); if (t) wrap.scrollTo({ left: t.offsetLeft - 160, behavior: 'smooth' }); nav.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === btn)); };
@@ -232,7 +272,8 @@ function open(i) {
   const d = s.decision;
   pbody.innerHTML = `<div class="chapn">${esc(CHAPTERS[s.chapter])}</div><h2>${esc(s.title)}</h2><p>${esc(s.description || '')}</p>
     ${s.risk ? `<div class="box r"><b>What can half-happen</b>${esc(s.risk)}</div>` : ''}
-    ${s.question ? `<div class="box q"><b>Open question</b>${esc(s.question)}</div>` : ''}
+    ${(s.for || []).map((id) => { const i = IDEAS.find((x) => x.id === id); const o = i && OST.opportunities.find((x) => x.id === i.opportunity); return i ? `<div class="box w"><b>Why: ${esc(i.id)} · ${esc(ideaState(i)[1])}</b>${esc(i.title)}${o ? `<br><span style="color:var(--muted)">for «${esc(o.title)}»</span>` : ''}${i.metric?.name ? `<br>${esc(i.metric.name)}: ${esc(i.metric.baseline?.value ?? '?')} → ${esc(i.metric.target ?? '?')}` : ''}</div>` : ''; }).join('')}
+    ${s.question ? `<div class="box q"><b>Open question</b>${esc(s.question.ask || s.question)}${s.question.why ? `<br><span style="color:var(--muted)">${esc(s.question.why)}</span>` : ''}${s.question.recommend ? `<br><b style="margin-top:6px">Recommended</b>${esc(s.question.recommend)}` : ''}</div>` : ''}
     ${d ? `<div class="box q"><b>Decided by ${esc(d.by)} on ${esc(d.on)}${d.done ? '' : ' · not built yet'}</b>${esc(d.what)}</div>` : ''}
     <h3>Promises</h3>
     ${(s.specs || []).length ? s.specs.map((x) => `<div class="spec"><div class="row"><span class="k">Given</span><span>${esc(x.given)}</span></div><div class="row"><span class="k">When</span><span>${esc(x.when)}</span></div><div class="row"><span class="k">Then</span><span>${esc(x.then)}</span></div><div class="ev">${evidence(x)}</div></div>`).join('') : '<p>None written yet.</p>'}

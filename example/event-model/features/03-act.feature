@@ -3,6 +3,7 @@
 Feature: Act
 
   Rule: Tick it off
+    # FORGET-2: Open tasks first, and ticked off in one step · Users who come back to their open tasks in a week: 30 % → 40 %
     A done task leaves the open list and stays in the done one.
 
     @golden @adopted
