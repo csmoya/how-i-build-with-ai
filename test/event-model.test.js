@@ -141,7 +141,7 @@ test('ohc event-model: unpinned promises fail until --pin; a reworded one fails 
   const s = sink();
   assert.equal(await run([], { config, out: s.out }), 1);
   assert.match(s.text(), /REWORDED save\.ok/);
-  assert.equal(await run(['--pin'], { config, out: sink().out }), 0);
+  assert.equal(await run(['--pin', '--grandfather'], { config, out: sink().out }), 0);
   const ok = sink();
   assert.equal(await run([], { config, out: ok.out }), 0);
   assert.match(ok.text(), /2 slices · 2 promises · 1 golden · 0 problems · 0 reworded/);
@@ -179,4 +179,122 @@ test('ohc event-model --risk --reuse: crosses a trace with CRAP and lists risky 
   assert.ok(text.indexOf('  show ') < text.indexOf('  save '), 'a slice with no golden promise ranks above one with a golden promise');
   assert.match(text, /cc 6 · test\/fixtures\/sample\.mjs:9 looped\n\s+save, show, count/);
   assert.match(text, /count: never/);
+});
+
+// ── observed red ──
+const { runGolden, unobserved, escapeRegExp } = await import('../src/event-model/red.mjs');
+
+test('runGolden tells a failing golden case from a passing one and from one that does not exist', () => {
+  const { root } = tempProject({ 'golden.test.js': [
+    "import { test } from 'node:test';",
+    "test('golden a.fails: given x, when y, then z', () => { throw new Error('no'); });",
+    "test('golden a.passes: given x, when y, then z', () => {});",
+    "test('golden a.fails.too: given x, when y, then z', () => {});"].join('\n') }, {});
+  assert.equal(runGolden({ root, file: 'golden.test.js', id: 'a.fails' }).state, 'red');
+  assert.equal(runGolden({ root, file: 'golden.test.js', id: 'a.passes' }).state, 'green');
+  assert.equal(runGolden({ root, file: 'golden.test.js', id: 'a.ghost' }).state, 'missing');
+  assert.equal(escapeRegExp('a.b(c)'), 'a\\.b\\(c\\)');
+});
+
+test('unobserved: a golden promise needs a red recorded for its current wording', () => {
+  assert.deepEqual(unobserved({ a: { fingerprint: '1' }, b: { fingerprint: 'old' } }, { a: '1', b: '2', c: '3' }), ['b', 'c']);
+});
+
+test('ohc event-model --red records a failing case, refuses a passing one, and the check then lets it through', async () => {
+  const m = model();
+  const { config } = tempProject({ 'model.js': `window.EVENT_MODEL = ${JSON.stringify(m)};`, 'scenarios/looks.json': '{}',
+    'golden.test.js': "import { test } from 'node:test';\ntest('golden save.ok: given nothing', () => { throw new Error('red'); });\n" },
+  { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json', goldenTests: 'golden.test.js' } });
+  assert.equal(await run(['--pin'], { config, out: sink().out }), 0);
+  const before = sink();
+  assert.equal(await run([], { config, out: before.out }), 1);
+  assert.match(before.text(), /UNOBSERVED save\.ok · a golden case never seen failing may assert nothing · break the code/);
+  assert.equal(await run(['--red', 'nope'], { config, out: sink().out }), 1);
+  assert.equal(await run(['--red', 'save.ok'], { config, out: sink().out }), 0);
+  assert.equal(await run([], { config, out: sink().out }), 0);
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(config.at('golden.test.js'), "import { test } from 'node:test';\ntest('golden save.ok: given nothing', () => {});\n");
+  const green = sink();
+  assert.equal(await run(['--red', 'save.ok'], { config, out: green.out }), 1);
+  assert.match(green.text(), /STILL GREEN save\.ok/);
+  writeFileSync(config.at('golden.test.js'), "import { test } from 'node:test';\n");
+  const missing = sink();
+  assert.equal(await run(['--red', 'save.ok'], { config, out: missing.out }), 1);
+  assert.match(missing.text(), /NOT RUN save\.ok/);
+});
+
+test('ohc event-model --pin --grandfather accepts today\'s golden promises as seen red', async () => {
+  const { config } = project();
+  assert.equal(await run(['--pin', '--grandfather'], { config, out: sink().out }), 0);
+  assert.equal(await run([], { config, out: sink().out }), 0);
+});
+
+// ── the blind examiner ──
+const { examinerPrompt, extractCode, agentCommand, examineSpec } = await import('../src/event-model/examine.mjs');
+const QUILL_ADAPTER = new URL('../example/harness/event-model-adapter.mjs', import.meta.url).pathname;
+const SPEC = { id: 'jot.x', given: 'An empty notebook', when: 'They save a note', then: 'It can be opened' };
+
+test('examinerPrompt gives the promise and the public contract, and no source', () => {
+  const p = examinerPrompt(SPEC, [{ name: 'add_note', description: 'Save a note', inputSchema: { type: 'object' }, _meta: { secret: 1 } }]);
+  assert.match(p, /Promise jot\.x:\n {2}Given An empty notebook\n {2}When They save a note\n {2}Then It can be opened/);
+  assert.match(p, /"name": "add_note"/);
+  assert.doesNotMatch(p, /secret/);
+});
+
+test('extractCode takes the first js block, or nothing', () => {
+  assert.equal(extractCode('Here:\n```js\nassert.ok(1);\n```\nbye'), 'assert.ok(1);');
+  assert.equal(extractCode('```\nx();\n```'), 'x();');
+  assert.equal(extractCode('no code'), null);
+});
+
+test('agentCommand: claude without tools or MCP servers; codex read-only, answer read from its output file', () => {
+  const c = agentCommand({ cli: 'claude', model: 'sonnet' }, 'p', '/tmp/o');
+  assert.ok(c.args.includes('--strict-mcp-config') && c.args.includes('--disallowedTools') && c.args.includes('sonnet'));
+  assert.equal(c.readOut, false);
+  const x = agentCommand({ cli: 'codex' }, 'p', '/tmp/o');
+  assert.deepEqual(x.args.slice(0, 4), ['exec', '-s', 'read-only', '--skip-git-repo-check']);
+  assert.equal(x.readOut, true);
+});
+
+test('examineSpec runs the blind check on a fresh server: holds, broken, or not examined', () => {
+  const answer = (code) => () => ({ answer: '```js\n' + code + '\n```' });
+  const opts = { tools: [], adapter: QUILL_ADAPTER };
+  const ok = "const r = await tool('add_note', { title: 'Kettle', body: 'Descale' });\nassert.match((await tool('open_note', { id: r.structuredContent.id })).content[0].text, /Descale/);";
+  assert.equal(examineSpec(SPEC, { ...opts, ask: answer(ok) }).verdict, 'holds');
+  const bad = examineSpec(SPEC, { ...opts, ask: answer("assert.equal((await tool('get_overview')).structuredContent.notes, 1, 'one note expected');") });
+  assert.equal(bad.verdict, 'broken');
+  assert.match(bad.detail, /one note expected/);
+  assert.equal(examineSpec(SPEC, { ...opts, ask: () => ({ answer: 'I cannot' }) }).verdict, 'not-examined');
+  assert.equal(examineSpec(SPEC, { ...opts, ask: () => ({ error: 'no key' }) }).detail, 'no key');
+});
+
+test('ohc event-model --examine with a scripted agent: claude prints the check, codex writes it to its output file', async () => {
+  const { writeFileSync, chmodSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(`${tmpdir()}/ohc-fake-agent-`);
+  const fake = `${dir}/agent.mjs`;
+  writeFileSync(fake, [
+    '#!/usr/bin/env node',
+    "import { writeFileSync } from 'node:fs';",
+    "const code = '```js\\nassert.equal((await tool(\"get_overview\")).structuredContent.notes, 0);\\n```';",
+    "const i = process.argv.indexOf('-o');",
+    'if (i > 0) writeFileSync(process.argv[i + 1], code); else process.stdout.write(code);'].join('\n'));
+  chmodSync(fake, 0o755);
+  const { loadConfig } = await import('../src/config.mjs');
+  const config = loadConfig({ cwd: new URL('..', import.meta.url).pathname });
+  for (const cli of ['claude', 'codex']) {
+    config.eventModel.examiner = { cli };
+    process.env.OHC_CLAUDE_BIN = fake;
+    process.env.OHC_CODEX_BIN = fake;
+    const s = sink();
+    assert.equal(await run(['--examine', '--only', 'overview.counts'], { config, out: s.out }), 0, s.text());
+    assert.match(s.text(), new RegExp(`Blind examination \\(${cli}\\) · 1 promises · 1 hold · 0 broken`));
+  }
+  process.env.OHC_CLAUDE_BIN = `${dir}/missing`;
+  config.eventModel.examiner = { cli: 'claude' };
+  assert.equal(await run(['--examine', '--only', 'overview.counts'], { config, out: sink().out }), 2);
+  delete process.env.OHC_CLAUDE_BIN;
+  delete process.env.OHC_CODEX_BIN;
+  config.eventModel.examiner = null;
+  assert.equal(await run(['--examine'], { config, out: sink().out }), 2);
 });

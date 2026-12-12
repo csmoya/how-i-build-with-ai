@@ -8,5 +8,39 @@
     "remove.two-steps": "a590f6f7d70d",
     "search.title-first": "4add5a3ba2c0",
     "todo.bad-date": "0387061dc4e3"
+  },
+  "red": {
+    "jot.found-again": {
+      "fingerprint": "5b0d4eb824f5",
+      "at": "2026-12-12T17:48:55.732Z"
+    },
+    "jot.blank": {
+      "fingerprint": "b4c8ed678940",
+      "at": "2026-12-12T17:48:55.842Z"
+    },
+    "todo.bad-date": {
+      "fingerprint": "0387061dc4e3",
+      "at": "2026-12-12T17:48:55.939Z"
+    },
+    "overview.counts": {
+      "fingerprint": "0fcd75e7bfc4",
+      "at": "2026-12-12T17:48:56.034Z"
+    },
+    "search.title-first": {
+      "fingerprint": "4add5a3ba2c0",
+      "at": "2026-12-12T17:48:56.130Z"
+    },
+    "done.leaves-open-list": {
+      "fingerprint": "7c414bf214d5",
+      "at": "2026-12-12T17:48:56.224Z"
+    },
+    "remove.two-steps": {
+      "fingerprint": "a590f6f7d70d",
+      "at": "2026-12-12T17:48:56.321Z"
+    },
+    "remove.truthy-is-no": {
+      "fingerprint": "5175e30efd5b",
+      "at": "2026-12-12T17:48:56.430Z"
+    }
   }
 }

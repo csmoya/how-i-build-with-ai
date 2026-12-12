@@ -58,7 +58,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
-| 8. Event model | That the promises of the business hold: each golden promise runs as a test, and the model cannot drift from the code | `ohc event-model` (checks and fingerprints), golden tests in `npm test`, `ohc event-model --risk` (where to split) | Checks and golden tests on every push; the risk report on demand |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --risk` (where to split) | Checks and golden tests on every push; the examiner and the risk report on demand |
 
 Every command exits with one of three codes:
 
@@ -77,7 +77,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 138 tests: the harness itself and the example server
+npm test                         # 147 tests: the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
 open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
@@ -347,6 +347,25 @@ the promise, so a failure reads as a broken business rule:
 ✔ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
 ```
 
+**Every golden case has been seen failing.** A case that has never failed may assert nothing: its name certifies the
+promise while its body never tries to break it. So the check refuses a golden promise until its case has been seen red
+for its current wording. Write the case before the code, or break the code it protects, and run
+`ohc event-model --red <id>` while it fails; the failure is recorded next to the promise's fingerprint. Reword the
+promise and it needs a new red. Each of Quill's eight cases was seen red by breaking the rule it protects. To adopt the
+layer on a codebase that already has cases, `--pin --grandfather` accepts today's cases once.
+
+**A source-blind examiner.** The session that writes the code also writes the cases, so a green case may only prove
+that the session agrees with itself. `ohc event-model --examine` gives each golden promise and the public tool contract
+(names, descriptions, input schemas) to a coding agent, and nothing else: no source, no existing case, no review. The
+agent writes a check; the harness runs it against a fresh server through a small adapter
+([`example/harness/event-model-adapter.mjs`](example/harness/event-model-adapter.mjs)). A blind check that fails means
+the code breaks the promise, or the contract does not say enough for a client to rely on it. Either way it is a finding.
+
+The examiner is the coding agent you already use, run locally: Claude Code (`claude -p` with no tools and no MCP
+servers) or Codex (`codex exec` read-only), set in `eventModel.examiner`. Nothing goes to any other service. On Quill,
+Claude Code's blind checks held for all eight promises. With the rule behind `remove.truthy-is-no` broken on purpose,
+Codex's blind check failed with "The saved note should still be findable", without ever having seen the code.
+
 Only promises the server decides on its own can be golden. "It asks before deleting" depends on the model, so it goes
 to a layer 5 scenario and the slice cites it.
 
@@ -427,6 +446,9 @@ Most of these are negative results: a check that looked right and was not measur
   "nothing is applied without a yes" while the test only called the preview step. The name certified the rule; the
   assertions never tried to break it. Each case now attempts what the promise forbids, and fingerprints make a
   reworded promise reopen its case.
+- **A green case nobody saw fail proves little.** Breaking the code behind each golden case by hand was the only way to
+  know it asserted anything, and a step done by hand gets skipped. The check now refuses a golden promise until its case
+  has been recorded failing, for its current wording.
 - **A cited scenario is not a passing scenario.** The first board marked a promise "observed" as soon as a scenario
   was named, even one known to pass only some of the time. It now says "cited" and points to the layer's own report.
 - **A warning that never fails is a warning nobody reads.** Complexity used to run as a report that never blocked

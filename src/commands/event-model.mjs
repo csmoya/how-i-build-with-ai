@@ -3,6 +3,12 @@
 //   ohc event-model            check the model: ids, lanes, reads, decisions, cited scenarios and tests, tool names,
 //                              and that no golden promise was reworded since its fingerprint was pinned
 //   ohc event-model --pin      pin the fingerprints, after reviewing the case of every reworded promise
+//                              (--grandfather also accepts today's golden promises as seen red, to adopt the layer)
+//   ohc event-model --red ID   run that golden case and record that it fails: write the case before the code, or break
+//                              the code it protects. A golden promise never seen failing does not pass the check.
+//   ohc event-model --examine  a source-blind examiner (Claude Code or Codex, run locally) writes a check of each golden
+//                              promise from the promise and the tool contract alone; the harness runs it on the server.
+//                              --only ID examines one promise.
 //   ohc event-model --risk     which slices have complex code and few golden promises, and which functions mix
 //                              several slices (where to split). Runs the suite twice: coverage, then a traced run.
 //                              --reuse takes the last runs from reports/ instead. --top N limits each list.
@@ -15,9 +21,13 @@ import { pathToFileURL } from 'node:url';
 import { parseFlags, toNumber, EXIT } from '../args.mjs';
 import { loadModel, checkModel, fingerprints, changedFingerprints } from '../event-model/model.mjs';
 import { toolFunctions, sliceRisk } from '../event-model/risk.mjs';
+import { runGolden, unobserved } from '../event-model/red.mjs';
+import { examineSpec, askAgent } from '../event-model/examine.mjs';
+import { goldenSpecs } from '../event-model/model.mjs';
 import { measureCrap } from './crap.mjs';
 
-const OPTIONS = { pin: { type: 'boolean' }, risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
+const OPTIONS = { pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, examine: { type: 'boolean' }, only: { type: 'string' },
+  risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
 const SCENARIO_EXTENSIONS = ['.json', '.yaml', '.yml'];
 
 function citedExists(config) {
@@ -25,30 +35,78 @@ function citedExists(config) {
   return (o) => (o.scenario ? SCENARIO_EXTENSIONS.some((ext) => existsSync(join(dir, o.scenario + ext))) : existsSync(config.at(o.test)));
 }
 
-async function toolNames(config) {
+async function toolList(config) {
   const t = config.eventModel.tools;
-  if (!t) return null;
-  const list = (await import(pathToFileURL(config.at(t.module)).href))[t.export];
-  return new Set(list.map((x) => x.name));
+  return t ? (await import(pathToFileURL(config.at(t.module)).href))[t.export] : null;
 }
 
-const readPinned = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).fingerprints : {});
+// The pinned file: { fingerprints: { id: hash }, red: { id: { fingerprint, at } } }.
+const readPinned = (file) => ({ fingerprints: {}, red: {}, ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) });
+const writePinned = (file, pinned) => writeFileSync(file, JSON.stringify({ fingerprints: pinned.fingerprints, red: pinned.red }, null, 2) + '\n');
+
+// Every refusal says what is wrong, why it matters and how to fix it.
+const REFUSE = {
+  reworded: (id) => `REWORDED ${id} · its golden case may still check the old wording · review the case, run ohc event-model --red ${id} while it fails, then --pin`,
+  unobserved: (id) => `UNOBSERVED ${id} · a golden case never seen failing may assert nothing · break the code it protects (or write the case first) and run ohc event-model --red ${id}`,
+};
 
 async function check(model, config, out) {
-  const problems = checkModel(model, { exists: citedExists(config), tools: await toolNames(config) });
-  const changed = changedFingerprints(readPinned(config.at(config.eventModel.fingerprints)), fingerprints(model));
+  const tools = await toolList(config);
+  const problems = checkModel(model, { exists: citedExists(config), tools: tools && new Set(tools.map((x) => x.name)) });
+  const pinned = readPinned(config.at(config.eventModel.fingerprints));
+  const current = fingerprints(model);
+  const changed = changedFingerprints(pinned.fingerprints, current);
+  const notSeen = unobserved(pinned.red, current).filter((id) => !changed.includes(id));
   for (const p of problems) out.log(`MODEL ${p}`);
-  for (const id of changed) out.log(`REWORDED ${id}: review its golden case, then run ohc event-model --pin`);
+  for (const id of changed) out.log(REFUSE.reworded(id));
+  for (const id of notSeen) out.log(REFUSE.unobserved(id));
   const specs = model.slices.flatMap((s) => s.specs || []);
-  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded`);
-  return problems.length || changed.length ? EXIT.failed : EXIT.ok;
+  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notSeen.length} never seen red`);
+  return problems.length || changed.length || notSeen.length ? EXIT.failed : EXIT.ok;
 }
 
-function pin(model, config, out) {
-  const fp = fingerprints(model);
-  writeFileSync(config.at(config.eventModel.fingerprints), JSON.stringify({ fingerprints: fp }, null, 2) + '\n');
-  out.log(`Pinned ${Object.keys(fp).length} golden promises.`);
+function pin(model, flags, config, out) {
+  const file = config.at(config.eventModel.fingerprints);
+  const pinned = readPinned(file);
+  pinned.fingerprints = fingerprints(model);
+  if (flags.grandfather) for (const [id, fingerprint] of Object.entries(pinned.fingerprints)) pinned.red[id] ||= { fingerprint, at: 'grandfathered' };
+  writePinned(file, pinned);
+  out.log(`Pinned ${Object.keys(pinned.fingerprints).length} golden promises.`);
   return EXIT.ok;
+}
+
+function red(model, id, config, out) {
+  const fingerprint = fingerprints(model)[id];
+  if (!fingerprint) { out.error(`NO GOLDEN ${id} · there is no golden promise with that id · check the id in the model`); return EXIT.failed; }
+  const run = runGolden({ root: config.root, file: config.at(config.eventModel.goldenTests), id });
+  if (run.state !== 'red') {
+    out.error(run.state === 'green'
+      ? `STILL GREEN ${id} · a case that passes now proves nothing about whether it can fail · break the code it protects, or write the case before the code, and run --red again`
+      : `NOT RUN ${id} · no test named "golden ${id}:" ran in ${config.eventModel.goldenTests} · register it with goldenTests and check eventModel.goldenTests`);
+    return EXIT.failed;
+  }
+  const file = config.at(config.eventModel.fingerprints);
+  const pinned = readPinned(file);
+  pinned.red[id] = { fingerprint, at: new Date().toISOString() };
+  writePinned(file, pinned);
+  out.log(`Seen red: ${id}. Now make it pass.`);
+  return EXIT.ok;
+}
+
+async function examine(model, flags, config, out) {
+  const examiner = config.eventModel.examiner;
+  const tools = await toolList(config);
+  if (!examiner?.cli || !tools || !config.eventModel.adapter) {
+    out.error('The examiner needs eventModel.examiner.cli (claude or codex), eventModel.tools and eventModel.adapter.');
+    return EXIT.notMeasured;
+  }
+  const specs = goldenSpecs(model).filter((s) => !flags.only || s.id === flags.only);
+  const results = specs.map((spec) => examineSpec(spec, { tools, adapter: config.at(config.eventModel.adapter), ask: (prompt) => askAgent(examiner, prompt) }));
+  for (const r of results) out.log(`${r.verdict.toUpperCase().padEnd(12)} ${r.id}${r.verdict === 'holds' ? '' : `\n  ${(r.detail || '').replace(/\n/g, '\n  ')}${r.file ? `\n  blind check: ${r.file}` : ''}`}`);
+  const count = (v) => results.filter((r) => r.verdict === v).length;
+  out.log(`Blind examination (${examiner.cli}) · ${results.length} promises · ${count('holds')} hold · ${count('broken')} broken · ${count('not-examined')} not examined`);
+  if (count('broken')) return EXIT.failed;
+  return count('not-examined') === results.length ? EXIT.notMeasured : EXIT.ok;
 }
 
 function tracedRun(config, out) {
@@ -95,7 +153,9 @@ export async function run(argv, { config, out }) {
   const file = config.at(config.eventModel.model);
   if (!existsSync(file)) { out.error(`No event model at ${config.eventModel.model}.`); return EXIT.notMeasured; }
   const model = loadModel(file);
-  if (flags.pin) return pin(model, config, out);
+  if (flags.pin) return pin(model, flags, config, out);
+  if (flags.red) return red(model, flags.red, config, out);
+  if (flags.examine) return examine(model, flags, config, out);
   if (flags.risk) return risk(model, flags, config, out);
   return check(model, config, out);
 }

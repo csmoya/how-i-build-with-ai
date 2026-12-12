@@ -30,7 +30,10 @@
     "model": "example/event-model/model.js",
     "fingerprints": "example/event-model/fingerprints.json",
     "tools": { "module": "example/src/tools.mjs", "export": "TOOLS" },
-    "trace": { "module": "example/src/quill.mjs", "export": "callTool", "nameArg": 1 }
+    "trace": { "module": "example/src/quill.mjs", "export": "callTool", "nameArg": 1 },
+    "goldenTests": "example/test/event-model.test.js",
+    "adapter": "example/harness/event-model-adapter.mjs",
+    "examiner": { "cli": "claude", "model": "sonnet" }
   },
   "scenarios": {
     "dir": "example/harness/scenarios",
