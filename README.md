@@ -77,7 +77,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 147 tests: the harness itself and the example server
+npm test                         # 152 tests: the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
 open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
@@ -333,7 +333,7 @@ events as business facts ("Note deleted"), not as tools: tools only appear under
 |---|---|
 | `events[].if` | the event happens only in some cases (drawn striped, with a dashed arrow) |
 | `risk` | what can half-happen, and how the person finds out |
-| `question` | an open product decision: the code does not change until someone decides |
+| `question` | an open product decision: `{ ask, why, recommend }`, in plain words with the answer you recommend. The code does not change until someone decides |
 | `decision` | a decision taken: `what`, `by`, `on` (a date) and whether it is `done` in the code yet |
 | `specs[].golden` | the promise runs as a test |
 | `specs[].observedBy` | another layer proves it: `{ layer: 5, scenario }` or `{ layer: 6, test }` |
@@ -347,12 +347,31 @@ the promise, so a failure reads as a broken business rule:
 ✔ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
 ```
 
-**Every golden case has been seen failing.** A case that has never failed may assert nothing: its name certifies the
-promise while its body never tries to break it. So the check refuses a golden promise until its case has been seen red
-for its current wording. Write the case before the code, or break the code it protects, and run
-`ohc event-model --red <id>` while it fails; the failure is recorded next to the promise's fingerprint. Reword the
-promise and it needs a new red. Each of Quill's eight cases was seen red by breaking the rule it protects. To adopt the
-layer on a codebase that already has cases, `--pin --grandfather` accepts today's cases once.
+**A person approves the promise before the code: approve → red → green.** When one session writes the promise, the
+case and the code, you only see the result, and the code may answer a question nobody asked. So a new golden promise
+goes through three steps, and the check refuses it until all three have happened for its current wording:
+
+1. **Approve.** `ohc event-model --gherkin` writes the promises as Gherkin `.feature` files, one per chapter, in the
+   language of the business (`eventModel.language: "es"` gives *Característica / Escenario / Dado / Cuando / Entonces*).
+   Anyone can read them without opening code, like Quill's
+   [Tidy up](example/event-model/features/04-tidy-up.feature) chapter. The person who decides runs `ohc event-model --approve <id> --by "Name"`; the promise is
+   tagged `@approved`, and until then `@proposed`. The files are generated, never edited, so the model stays the only
+   source; the check fails when they are stale.
+2. **Red.** Write the case and run `ohc event-model --red <id>` while it fails. A case that has never failed may assert
+   nothing: its name certifies the promise while its body never tries to break it. `--red` refuses a promise not
+   approved yet, and a case that already passes.
+3. **Green.** Write the code until the case passes.
+
+Reword a promise and it goes back to step 1. Each of Quill's eight cases was seen red by breaking the rule it protects.
+To adopt the layer on a codebase that already has cases, `--pin --grandfather` accepts today's promises once; they are
+tagged `@adopted`, not `@approved`, because nobody read them for this.
+
+**Open questions reach whoever decides.** A `question` sitting in a file waits until someone happens to read it.
+`ohc event-model --questions` lists them in plain words, with why they matter and the recommended answer, and the check
+refuses a question without a recommendation. With `eventModel.questions.send` set to a command, the questions not sent
+yet go to it as JSON on stdin, once per wording: a chat bot, a task tracker, an email. Quill's
+[sender](example/harness/send-questions.mjs) just appends them to a file. The answer comes back into the model as a
+`decision`, with who and when, and changes the promise, which goes back to step 1.
 
 **A source-blind examiner.** The session that writes the code also writes the cases, so a green case may only prove
 that the session agrees with itself. `ohc event-model --examine` gives each golden promise and the public tool contract
@@ -446,6 +465,9 @@ Most of these are negative results: a check that looked right and was not measur
   "nothing is applied without a yes" while the test only called the preview step. The name certified the rule; the
   assertions never tried to break it. Each case now attempts what the promise forbids, and fingerprints make a
   reworded promise reopen its case.
+- **The promise was approved after the code that kept it.** The harness checked that the code kept its promises, but a
+  person read those promises only once the code existed, so a wrong promise passed every gate. Approving the promise
+  first, then seeing its case fail, then writing the code, puts the person's judgment before the work instead of after.
 - **A green case nobody saw fail proves little.** Breaking the code behind each golden case by hand was the only way to
   know it asserted anything, and a step done by hand gets skipped. The check now refuses a golden promise until its case
   has been recorded failing, for its current wording.
@@ -464,7 +486,7 @@ src/
   coverage/                 lcov parsing and the coverage run
   ratchet.mjs               baselines: new, worse, improved
   commands/                 one module per command
-  event-model/              the model, golden tests, the tracer and the risk report
+  event-model/              the model, golden tests, Gherkin, questions, observed red, the examiner, tracer, risk
   discovery/                tool-search model, evaluation, real-run stream parsing
   retrieval/metrics.mjs     hit, recall, MRR, P@1 and the gate
   scenarios/                checks, loading, runner, history, report
@@ -475,7 +497,7 @@ example/                    Quill, a fictional notes-and-tasks MCP server
   test/                     its unit, property and acceptance tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
   harness/                  discovery queries, retrieval golden set, scenarios and their baselines
-  event-model/              Quill's event model, its board and the pinned fingerprints
+  event-model/              Quill's event model, its board, its .feature files and the pinned fingerprints, approvals and reds
   stryker.config.json       mutation config with _ranges
 harness/                    this repo's own complexity and CRAP baselines (and metrics.jsonl once you run ohc metrics)
 test/                       the harness's own tests, with a scripted fake `claude`

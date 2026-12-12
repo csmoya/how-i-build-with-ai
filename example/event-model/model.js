@@ -87,7 +87,11 @@ window.EVENT_MODEL = {
       events: [{ id: 'deletionProposed', lane: 'notes', name: 'Deletion proposed', if: 'without confirm' }, { id: 'noteDeleted', lane: 'notes', name: 'Note deleted', if: 'only with confirm: true' }],
       description: 'Two steps: first it only shows what would go; the note goes after a clear yes.',
       risk: 'The server deletes whenever confirm is true: the "only after a yes" part is up to the model, so a scenario with real Claude watches it.',
-      question: 'Should a deleted note be recoverable for a few days?',
+      question: {
+        ask: 'Should a deleted note be recoverable for a few days?',
+        why: 'Today the confirmation is the only safety net: a mistaken "yes" loses the note for good.',
+        recommend: 'Yes: keep it 7 days in a bin that remove_note empties only after a second confirmation.',
+      },
       built: { tools: ['remove_note'] },
       specs: [
         { id: 'remove.two-steps', golden: true, given: 'A saved note', when: 'They ask to delete it without confirm', then: 'It is still there and they are shown exactly which note would go' },

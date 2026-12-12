@@ -22,6 +22,9 @@ export const DEFAULTS = {
   // examiner: { cli: 'claude' | 'codex', model, timeoutSeconds } is the coding agent you already use, run locally.
   eventModel: { model: 'harness/event-model/model.js', fingerprints: 'harness/event-model/fingerprints.json', tools: null, trace: null,
     goldenTests: 'test/event-model.test.js', adapter: null, examiner: null,
+    // features: where --gherkin writes the .feature files (null: no Gherkin, nothing checked); language: 'en' or 'es' for their keywords;
+    // questions.send: a shell command that gets the unsent open questions as JSON on stdin.
+    features: null, language: 'en', questions: null,
     traceDir: 'reports/event-model-trace', plumbing: 0.3, mixed: { complexity: 8, slices: 3 } },
 };
 

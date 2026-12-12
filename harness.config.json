@@ -33,7 +33,9 @@
     "trace": { "module": "example/src/quill.mjs", "export": "callTool", "nameArg": 1 },
     "goldenTests": "example/test/event-model.test.js",
     "adapter": "example/harness/event-model-adapter.mjs",
-    "examiner": { "cli": "claude", "model": "sonnet" }
+    "examiner": { "cli": "claude", "model": "sonnet" },
+    "features": "example/event-model/features",
+    "questions": { "send": "node example/harness/send-questions.mjs" }
   },
   "scenarios": {
     "dir": "example/harness/scenarios",

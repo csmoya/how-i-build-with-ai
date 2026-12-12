@@ -2,10 +2,20 @@
 //
 //   ohc event-model            check the model: ids, lanes, reads, decisions, cited scenarios and tests, tool names,
 //                              and that no golden promise was reworded since its fingerprint was pinned
+//   ohc event-model --gherkin  write the promises as Gherkin .feature files, in the language of the business, for a
+//                              person to read and approve without opening code. The check fails while they are stale.
+//   ohc event-model --approve ID [--by NAME]
+//                              a person approves a golden promise as worded, before any code is written for it.
+//   ohc event-model --red ID   run that golden case and record that it fails: write the case after approval and before
+//                              the code. Order: approve → red → green. A golden promise not approved, or never seen
+//                              failing, does not pass the check.
 //   ohc event-model --pin      pin the fingerprints, after reviewing the case of every reworded promise
-//                              (--grandfather also accepts today's golden promises as seen red, to adopt the layer)
-//   ohc event-model --red ID   run that golden case and record that it fails: write the case before the code, or break
-//                              the code it protects. A golden promise never seen failing does not pass the check.
+//                              (--grandfather also accepts today's golden promises as approved and seen red, once, to
+//                              adopt the layer on a codebase that already has cases)
+//   ohc event-model --questions
+//                              the open questions of the model, in plain words with the recommended answer. With
+//                              eventModel.questions.send set, the ones not sent yet go to that command as JSON on stdin,
+//                              once per wording, so they reach whoever decides on their own.
 //   ohc event-model --examine  a source-blind examiner (Claude Code or Codex, run locally) writes a check of each golden
 //                              promise from the promise and the tool contract alone; the harness runs it on the server.
 //                              --only ID examines one promise.
@@ -24,9 +34,12 @@ import { toolFunctions, sliceRisk } from '../event-model/risk.mjs';
 import { runGolden, unobserved } from '../event-model/red.mjs';
 import { examineSpec, askAgent } from '../event-model/examine.mjs';
 import { goldenSpecs } from '../event-model/model.mjs';
+import { toFeatures, staleFeatures } from '../event-model/gherkin.mjs';
+import { openQuestions, unsent, plainText, withoutRecommendation } from '../event-model/questions.mjs';
 import { measureCrap } from './crap.mjs';
 
-const OPTIONS = { pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, examine: { type: 'boolean' }, only: { type: 'string' },
+const OPTIONS = { pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, gherkin: { type: 'boolean' },
+  approve: { type: 'string' }, by: { type: 'string' }, questions: { type: 'boolean' }, examine: { type: 'boolean' }, only: { type: 'string' },
   risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
 const SCENARIO_EXTENSIONS = ['.json', '.yaml', '.yml'];
 
@@ -40,13 +53,24 @@ async function toolList(config) {
   return t ? (await import(pathToFileURL(config.at(t.module)).href))[t.export] : null;
 }
 
-// The pinned file: { fingerprints: { id: hash }, red: { id: { fingerprint, at } } }.
-const readPinned = (file) => ({ fingerprints: {}, red: {}, ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) });
-const writePinned = (file, pinned) => writeFileSync(file, JSON.stringify({ fingerprints: pinned.fingerprints, red: pinned.red }, null, 2) + '\n');
+// The pinned file: { fingerprints: { id: hash }, approved: { id: { fingerprint, by, at } }, red: { id: { fingerprint, at } },
+// asked: { slice: questionHash } }.
+const readPinned = (file) => ({ fingerprints: {}, approved: {}, red: {}, asked: {}, ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) });
+const writePinned = (file, { fingerprints: f, approved, red: r, asked }) => writeFileSync(file, JSON.stringify({ fingerprints: f, approved, red: r, asked }, null, 2) + '\n');
+const pinnedFile = (config) => config.at(config.eventModel.fingerprints);
+
+function readFeatures(dir) {
+  if (!existsSync(dir)) return {};
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.feature')).map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+}
+const expectedFeatures = (model, config, pinned) => toFeatures(model, { language: config.eventModel.language, pinned, fingerprints: fingerprints(model) });
 
 // Every refusal says what is wrong, why it matters and how to fix it.
 const REFUSE = {
   reworded: (id) => `REWORDED ${id} · its golden case may still check the old wording · review the case, run ohc event-model --red ${id} while it fails, then --pin`,
+  unapproved: (id) => `PROPOSED ${id} · nobody approved this promise as worded, so the code may answer a question nobody asked · read it in the .feature files and run ohc event-model --approve ${id}`,
+  stale: (f) => `STALE ${f} · the Gherkin a person reads no longer matches the model · run ohc event-model --gherkin`,
+  noRecommendation: (slice) => `QUESTION ${slice} · a question without a recommended answer is hard to decide · give it { ask, why, recommend }`,
   unobserved: (id) => `UNOBSERVED ${id} · a golden case never seen failing may assert nothing · break the code it protects (or write the case first) and run ohc event-model --red ${id}`,
 };
 
@@ -56,20 +80,28 @@ async function check(model, config, out) {
   const pinned = readPinned(config.at(config.eventModel.fingerprints));
   const current = fingerprints(model);
   const changed = changedFingerprints(pinned.fingerprints, current);
-  const notSeen = unobserved(pinned.red, current).filter((id) => !changed.includes(id));
-  for (const p of problems) out.log(`MODEL ${p}`);
-  for (const id of changed) out.log(REFUSE.reworded(id));
-  for (const id of notSeen) out.log(REFUSE.unobserved(id));
+  const notApproved = unobserved(pinned.approved, current).filter((id) => !changed.includes(id));
+  const notSeen = unobserved(pinned.red, current).filter((id) => !changed.includes(id) && !notApproved.includes(id));
+  const stale = config.eventModel.features ? staleFeatures(expectedFeatures(model, config, pinned), readFeatures(config.at(config.eventModel.features))) : [];
+  const vague = withoutRecommendation(openQuestions(model));
+  const lines = [...problems.map((p) => `MODEL ${p}`), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
+    ...notSeen.map(REFUSE.unobserved), ...stale.map(REFUSE.stale), ...vague.map(REFUSE.noRecommendation)];
+  for (const line of lines) out.log(line);
   const specs = model.slices.flatMap((s) => s.specs || []);
-  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notSeen.length} never seen red`);
-  return problems.length || changed.length || notSeen.length ? EXIT.failed : EXIT.ok;
+  out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notApproved.length} not approved · ${notSeen.length} never seen red · ${stale.length} stale .feature · ${openQuestions(model).length} open questions`);
+  return lines.length ? EXIT.failed : EXIT.ok;
 }
 
 function pin(model, flags, config, out) {
-  const file = config.at(config.eventModel.fingerprints);
+  const file = pinnedFile(config);
   const pinned = readPinned(file);
   pinned.fingerprints = fingerprints(model);
-  if (flags.grandfather) for (const [id, fingerprint] of Object.entries(pinned.fingerprints)) pinned.red[id] ||= { fingerprint, at: 'grandfathered' };
+  if (flags.grandfather) {
+    for (const [id, fingerprint] of Object.entries(pinned.fingerprints)) {
+      pinned.approved[id] ||= { fingerprint, by: 'grandfathered', at: 'grandfathered' };
+      pinned.red[id] ||= { fingerprint, at: 'grandfathered' };
+    }
+  }
   writePinned(file, pinned);
   out.log(`Pinned ${Object.keys(pinned.fingerprints).length} golden promises.`);
   return EXIT.ok;
@@ -78,6 +110,10 @@ function pin(model, flags, config, out) {
 function red(model, id, config, out) {
   const fingerprint = fingerprints(model)[id];
   if (!fingerprint) { out.error(`NO GOLDEN ${id} · there is no golden promise with that id · check the id in the model`); return EXIT.failed; }
+  if (readPinned(pinnedFile(config)).approved[id]?.fingerprint !== fingerprint) {
+    out.error(`NOT APPROVED ${id} · a red case for a promise nobody approved tests a guess · approve it first: ohc event-model --approve ${id}`);
+    return EXIT.failed;
+  }
   const run = runGolden({ root: config.root, file: config.at(config.eventModel.goldenTests), id });
   if (run.state !== 'red') {
     out.error(run.state === 'green'
@@ -85,11 +121,52 @@ function red(model, id, config, out) {
       : `NOT RUN ${id} · no test named "golden ${id}:" ran in ${config.eventModel.goldenTests} · register it with goldenTests and check eventModel.goldenTests`);
     return EXIT.failed;
   }
-  const file = config.at(config.eventModel.fingerprints);
+  const file = pinnedFile(config);
   const pinned = readPinned(file);
   pinned.red[id] = { fingerprint, at: new Date().toISOString() };
   writePinned(file, pinned);
   out.log(`Seen red: ${id}. Now make it pass.`);
+  return EXIT.ok;
+}
+
+function gherkin(model, config, out) {
+  if (!config.eventModel.features) { out.error('Set eventModel.features to the folder for the .feature files.'); return EXIT.notMeasured; }
+  const dir = config.at(config.eventModel.features);
+  const expected = expectedFeatures(model, config, readPinned(pinnedFile(config)));
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  for (const [f, text] of Object.entries(expected)) writeFileSync(join(dir, f), text);
+  out.log(`Wrote ${Object.keys(expected).length} .feature files to ${config.eventModel.features}.`);
+  return EXIT.ok;
+}
+
+function approve(model, flags, config, out) {
+  const fingerprint = fingerprints(model)[flags.approve];
+  if (!fingerprint) { out.error(`NO GOLDEN ${flags.approve} · only golden promises are approved · check the id, or mark the promise golden`); return EXIT.failed; }
+  if (!flags.by) { out.error(`WHO ${flags.approve} · an approval says who approved · add --by "Your Name"`); return EXIT.failed; }
+  const file = pinnedFile(config);
+  const pinned = readPinned(file);
+  pinned.approved[flags.approve] = { fingerprint, by: flags.by, at: new Date().toISOString().slice(0, 10) };
+  writePinned(file, pinned);
+  if (config.eventModel.features) gherkin(model, config, out.quiet || { log: () => {}, error: () => {} });
+  out.log(`Approved ${flags.approve} by ${flags.by}. Next: write its case, see it fail with --red, then make it pass.`);
+  return EXIT.ok;
+}
+
+function questions(model, config, out) {
+  const open = openQuestions(model);
+  for (const q of open) out.log(plainText(q));
+  const send = config.eventModel.questions?.send;
+  if (!send) { out.log(`${open.length} open questions. Set eventModel.questions.send to have them sent.`); return EXIT.ok; }
+  const file = pinnedFile(config);
+  const pinned = readPinned(file);
+  const fresh = unsent(open, pinned.asked);
+  if (!fresh.length) { out.log(`${open.length} open questions · none new to send.`); return EXIT.ok; }
+  const r = spawnSync(send, { shell: true, cwd: config.root, input: JSON.stringify(fresh), encoding: 'utf8' });
+  if (r.status !== 0) { out.error(`NOT SENT · ${send} exited with ${r.status} · ${(r.stderr || '').trim().slice(-300)}`); return EXIT.failed; }
+  for (const q of fresh) pinned.asked[q.slice] = q.hash;
+  writePinned(file, pinned);
+  out.log(`Sent ${fresh.length} of ${open.length} open questions.`);
   return EXIT.ok;
 }
 
@@ -153,6 +230,9 @@ export async function run(argv, { config, out }) {
   const file = config.at(config.eventModel.model);
   if (!existsSync(file)) { out.error(`No event model at ${config.eventModel.model}.`); return EXIT.notMeasured; }
   const model = loadModel(file);
+  if (flags.gherkin) return gherkin(model, config, out);
+  if (flags.approve) return approve(model, flags, config, out);
+  if (flags.questions) return questions(model, config, out);
   if (flags.pin) return pin(model, flags, config, out);
   if (flags.red) return red(model, flags.red, config, out);
   if (flags.examine) return examine(model, flags, config, out);

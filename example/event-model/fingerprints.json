@@ -9,6 +9,48 @@
     "search.title-first": "4add5a3ba2c0",
     "todo.bad-date": "0387061dc4e3"
   },
+  "approved": {
+    "done.leaves-open-list": {
+      "fingerprint": "7c414bf214d5",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "jot.blank": {
+      "fingerprint": "b4c8ed678940",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "jot.found-again": {
+      "fingerprint": "5b0d4eb824f5",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "overview.counts": {
+      "fingerprint": "0fcd75e7bfc4",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "remove.truthy-is-no": {
+      "fingerprint": "5175e30efd5b",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "remove.two-steps": {
+      "fingerprint": "a590f6f7d70d",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "search.title-first": {
+      "fingerprint": "4add5a3ba2c0",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    },
+    "todo.bad-date": {
+      "fingerprint": "0387061dc4e3",
+      "by": "grandfathered",
+      "at": "grandfathered"
+    }
+  },
   "red": {
     "jot.found-again": {
       "fingerprint": "5b0d4eb824f5",
@@ -42,5 +84,8 @@
       "fingerprint": "5175e30efd5b",
       "at": "2026-12-12T17:48:56.430Z"
     }
+  },
+  "asked": {
+    "remove": "874917d2f181"
   }
 }

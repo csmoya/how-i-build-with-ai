@@ -208,7 +208,11 @@ test('ohc event-model --red records a failing case, refuses a passing one, and t
   assert.equal(await run(['--pin'], { config, out: sink().out }), 0);
   const before = sink();
   assert.equal(await run([], { config, out: before.out }), 1);
-  assert.match(before.text(), /UNOBSERVED save\.ok · a golden case never seen failing may assert nothing · break the code/);
+  assert.match(before.text(), /PROPOSED save\.ok/);
+  assert.equal(await run(['--approve', 'save.ok', '--by', 'Ana'], { config, out: sink().out }), 0);
+  const unseen = sink();
+  assert.equal(await run([], { config, out: unseen.out }), 1);
+  assert.match(unseen.text(), /UNOBSERVED save\.ok · a golden case never seen failing may assert nothing · break the code/);
   assert.equal(await run(['--red', 'nope'], { config, out: sink().out }), 1);
   assert.equal(await run(['--red', 'save.ok'], { config, out: sink().out }), 0);
   assert.equal(await run([], { config, out: sink().out }), 0);
@@ -297,4 +301,108 @@ test('ohc event-model --examine with a scripted agent: claude prints the check, 
   delete process.env.OHC_CODEX_BIN;
   config.eventModel.examiner = null;
   assert.equal(await run(['--examine'], { config, out: sink().out }), 2);
+});
+
+// ── approve before code, Gherkin for people, questions that reach whoever decides ──
+const { toFeatures, staleFeatures, tagsOf } = await import('../src/event-model/gherkin.mjs');
+const { openQuestions, unsent, plainText, withoutRecommendation, questionHash } = await import('../src/event-model/questions.mjs');
+
+test('toFeatures writes one Gherkin file per chapter, with Spanish keywords when asked, and the approval state', () => {
+  const m = model();
+  const fp = fingerprints(m);
+  const en = toFeatures(m, { fingerprints: fp });
+  assert.deepEqual(Object.keys(en), ['01-one.feature']);
+  assert.match(en['01-one.feature'], /^# language: en\n.*\nFeature: One\n/);
+  assert.match(en['01-one.feature'], /@golden @proposed\n {4}Scenario: save\.ok\n {6}Given Nothing\n {6}When They save\n {6}Then It is there/);
+  assert.match(en['01-one.feature'], /@not-golden @layer-5\n {4}Scenario: show\.ok/);
+  const es = toFeatures({ ...m, chapters: ['Guardar ñ'] }, { language: 'es', fingerprints: fp, pinned: { approved: { 'save.ok': { fingerprint: fp['save.ok'], by: 'Ana' } } } });
+  const text = es['01-guardar-n.feature'];
+  assert.match(text, /# language: es\n.*\nCaracterística: Guardar ñ/);
+  assert.match(text, /@golden @approved\n {4}Escenario: save\.ok\n {6}Dado Nothing\n {6}Cuando They save\n {6}Entonces It is there/);
+  assert.match(text, /Regla: save/);
+  assert.equal(toFeatures(m, { language: 'xx' })['01-one.feature'].split('\n')[0], '# language: en');
+  assert.equal(tagsOf({ id: 'a', golden: true }, { approved: { a: { fingerprint: 'f', by: 'grandfathered' } } }, 'f'), '@golden @adopted');
+  assert.equal(tagsOf({ id: 'a', golden: true }, { approved: { a: { fingerprint: 'old', by: 'Ana' } } }, 'f'), '@golden @proposed');
+});
+
+test('staleFeatures names missing, changed and leftover files', () => {
+  assert.deepEqual(staleFeatures({ a: '1', b: '2' }, { a: '1', b: 'x', c: '3' }), ['b', 'c']);
+  assert.deepEqual(staleFeatures({ a: '1' }, { a: '1' }), []);
+});
+
+test('open questions: plain words, a recommendation, sent once per wording', () => {
+  const m = { slices: [{ id: 'a', title: 'A', question: 'Keep it?' }, { id: 'b', title: 'B', question: { ask: 'Bin?', why: 'Loss', recommend: 'Yes, 7 days' } }, { id: 'c', title: 'C' }] };
+  const qs = openQuestions(m);
+  assert.deepEqual(qs.map((q) => q.slice), ['a', 'b']);
+  assert.deepEqual(withoutRecommendation(qs), ['a']);
+  assert.equal(plainText(qs[1]), 'B: Bin?\n  Why it matters: Loss\n  Recommended: Yes, 7 days');
+  assert.equal(plainText(qs[0]), 'A: Keep it?\n  Recommended: (none yet)');
+  assert.deepEqual(unsent(qs, { a: questionHash('Keep it?') }).map((q) => q.slice), ['b']);
+  assert.deepEqual(unsent(qs, { a: questionHash('Keep it, really?') }).map((q) => q.slice), ['a', 'b']);
+});
+
+test('ohc event-model: proposed → --approve → --red → green, with Gherkin kept in step', async () => {
+  const { writeFileSync, readFileSync, existsSync } = await import('node:fs');
+  const m = model();
+  const { config } = tempProject({ 'model.js': `window.EVENT_MODEL = ${JSON.stringify(m)};`, 'scenarios/looks.json': '{}',
+    'golden.test.js': "import { test } from 'node:test';\ntest('golden save.ok: given nothing', () => { throw new Error('red'); });\n" },
+  { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json', goldenTests: 'golden.test.js', features: 'features' } });
+  assert.equal(await run(['--pin'], { config, out: sink().out }), 0);
+  assert.equal(await run(['--gherkin'], { config, out: sink().out }), 0);
+  const proposed = sink();
+  assert.equal(await run([], { config, out: proposed.out }), 1);
+  assert.match(proposed.text(), /PROPOSED save\.ok · nobody approved this promise as worded/);
+  assert.doesNotMatch(proposed.text(), /UNOBSERVED save\.ok/);
+  const early = sink();
+  assert.equal(await run(['--red', 'save.ok'], { config, out: early.out }), 1);
+  assert.match(early.text(), /NOT APPROVED save\.ok/);
+  const nobody = sink();
+  assert.equal(await run(['--approve', 'save.ok'], { config, out: nobody.out }), 1);
+  assert.match(nobody.text(), /add --by/);
+  assert.equal(await run(['--approve', 'show.ok', '--by', 'Ana'], { config, out: sink().out }), 1);
+  assert.equal(await run(['--approve', 'save.ok', '--by', 'Ana'], { config, out: sink().out }), 0);
+  assert.equal(JSON.parse(readFileSync(config.at('fp.json'), 'utf8')).approved['save.ok'].by, 'Ana');
+  assert.match(readFileSync(config.at('features/01-one.feature'), 'utf8'), /@golden @approved/);
+  const unseen = sink();
+  assert.equal(await run([], { config, out: unseen.out }), 1);
+  assert.match(unseen.text(), /UNOBSERVED save\.ok/);
+  assert.equal(await run(['--red', 'save.ok'], { config, out: sink().out }), 0);
+  assert.equal(await run([], { config, out: sink().out }), 0);
+  writeFileSync(config.at('features/01-one.feature'), 'edited by hand');
+  const stale = sink();
+  assert.equal(await run([], { config, out: stale.out }), 1);
+  assert.match(stale.text(), /STALE 01-one\.feature/);
+  assert.ok(existsSync(config.at('features')));
+});
+
+test('ohc event-model --questions lists them, sends the new ones once, and reports a failing sender', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = model();
+  m.slices[1].question = { ask: 'Show drafts too?', why: 'People lose drafts', recommend: 'Yes' };
+  m.slices[0].question = 'Keep it?';
+  const files = { 'model.js': `window.EVENT_MODEL = ${JSON.stringify(m)};`, 'scenarios/looks.json': '{}',
+    'send.mjs': "import { readFileSync, appendFileSync } from 'node:fs';\nappendFileSync('sent.json', readFileSync(0, 'utf8') + '\\n');\n" };
+  const base = { scenarios: { dir: 'scenarios' }, eventModel: { model: 'model.js', fingerprints: 'fp.json', features: 'features' } };
+  const quiet = tempProject(files, base);
+  const listed = sink();
+  assert.equal(await run(['--questions'], { config: quiet.config, out: listed.out }), 0);
+  assert.match(listed.text(), /show: Show drafts too\?\n {2}Why it matters: People lose drafts\n {2}Recommended: Yes/);
+  assert.match(listed.text(), /Set eventModel\.questions\.send/);
+  const check = sink();
+  await run([], { config: quiet.config, out: check.out });
+  assert.match(check.text(), /QUESTION save · a question without a recommended answer/);
+  const { config } = tempProject(files, { ...base, eventModel: { ...base.eventModel, questions: { send: 'node send.mjs' } } });
+  const first = sink();
+  assert.equal(await run(['--questions'], { config, out: first.out }), 0);
+  assert.match(first.text(), /Sent 2 of 2 open questions/);
+  const again = sink();
+  assert.equal(await run(['--questions'], { config, out: again.out }), 0);
+  assert.match(again.text(), /none new to send/);
+  const sent = readFileSync(config.at('sent.json'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].map((q) => q.slice), ['save', 'show']);
+  const broken = tempProject(files, { ...base, eventModel: { ...base.eventModel, questions: { send: 'node -e "process.exit(3)"' } } });
+  const failed = sink();
+  assert.equal(await run(['--questions'], { config: broken.config, out: failed.out }), 1);
+  assert.match(failed.text(), /NOT SENT · .* exited with 3/);
 });
