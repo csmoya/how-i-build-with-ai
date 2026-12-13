@@ -4,7 +4,8 @@
 ratchets on complexity and CRAP, mutation testing on what changed, and a self-check that keeps the mutation config
 honest. It also has retrieval and tool-discovery gates with baselines, and QA scenarios that run against real Claude
 and are judged by deterministic checks, not by another model. On top sits an event model of the business: its promises
-run as tests, and it tells you where the code should be split.
+run as tests, and it tells you where the code should be split. A permissions matrix calls every tool as every kind
+of caller and checks that nobody gets, or changes, what is not theirs.
 
 In short, each layer answers one question:
 
@@ -18,6 +19,7 @@ In short, each layer answers one question:
 | Does the product keep the promises the business makes, and where should the code be cut? | 8 |
 | Why is each part built, and did it move what it was meant to move? | 8, the tree |
 | Is the tree decided on today's usage, or on a number someone wrote down once? | 8, the tree read from usage |
+| Can anyone see or change what is not theirs? | 9 |
 
 ![ci](https://github.com/csmoya/open-harness-code/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
@@ -61,6 +63,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
 | 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
+| 9. Permissions | That nobody can see or change what is not theirs: each tool, called by each kind of caller, with arguments that point at the owner's data | `ohc permissions` (the matrix, secret seals, a baseline with each tool's permission class) | Every push |
 
 Every command exits with one of three codes:
 
@@ -79,8 +82,8 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 164 tests: the harness itself and the example server
-npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery and the event model
+npm test                         # 183 tests: the harness itself and the example server
+npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
 open example/event-model/index.html   # the example's event model, drawn
 node bin/ohc.mjs                 # the list of commands
 ```
@@ -156,7 +159,8 @@ A full Stryker run on the example (`npx -p @stryker-mutator/core stryker run exa
 
 The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio. Layer 8
 needs a model file (start from [`example/event-model/model.js`](example/event-model/model.js)); its risk report also
-needs the name of the function that dispatches tool calls (`eventModel.trace` in the config).
+needs the name of the function that dispatches tool calls (`eventModel.trace` in the config). Layer 9 needs an adapter that builds the server with one owner and a few other
+identities (`permissions.adapter`).
 
 ## How each gate works
 
@@ -489,6 +493,58 @@ Quill is too small to have a function that mixes slices. On the private server, 
 function run by eleven slices and the generic project-update path run by twelve: those are where to cut, and in what
 order. Functions that most tools run (dispatch, small helpers) count as plumbing and belong to no slice.
 
+### Permissions matrix: nobody sees or changes what is not theirs
+
+Layers 1 to 3 check what a tool does for the person it is meant for. They say nothing about everyone else. `ohc
+permissions` calls every tool of the server as each identity you list (a member of a shared space, someone who connected
+with a code, a stranger, an anonymous account), with arguments that point at the owner's data: the owner's ids, the
+owner's space, an invite code already spent. It asserts three things.
+
+- **Secret seals.** The adapter plants, in the owner's notes, tasks and shared spaces, made-up words that exist nowhere
+  else (a seal per kind of data). Each identity is told which seals it may see. A seal in any other identity's response
+  is a leak. Searching with the matching canary words makes the tools name the owner's data, and the seal, which nobody
+  but the owner ever writes, proves it came from there and is not an echo of what was sent.
+- **The probe reaches.** What an identity may see has to show up for it at least once. If it never does, the probe does
+  not get to the owner's data and a zero leaks would mean nothing.
+- **The owner does not change.** A snapshot of the owner's data before and after must be equal, whatever the others did.
+
+Each tool is called with every combination of its fields (an id together with the space it lives in), then with each
+optional field alone, reads first and deletions last. A tool that checks the first field and never looks at the rest
+only fails that way.
+
+The baseline file keeps what each tool answers to each identity (`responds` or `refuses`) and one declared permission
+class per tool: `read`, `write`, `destructive` or `sharing`. The gate fails on a tool with no class, a class that does
+not exist, an outcome that changed, and an anonymous identity that can answer a tool that changes things. To accept
+a change on purpose, run `--write-baseline`; new tools are written with the class `?`, and the gate fails until you
+replace it with a real one, so someone has to look at each new tool.
+
+The example for this is Quill Team ([`example/src/team.mjs`](example/src/team.mjs)): Quill's own handlers behind
+personal spaces, invite codes and roles. Quill itself stays single-user. The adapter
+([`example/harness/permissions-adapter.mjs`](example/harness/permissions-adapter.mjs)) exports `setup({ secrets })` and
+returns the tool list, `as(identity)` (a function that calls a tool as that identity), `refs` (the values that point at
+the owner's data) and `snapshot()`. Identities, secrets and which argument names take which values are in the
+`permissions` section of the config. Real output:
+
+```text
+$ ohc permissions
+member      10 tools · respond 7 · refuse 3
+guest       10 tools · respond 5 · refuse 5
+stranger    10 tools · respond 4 · refuse 6
+demo        10 tools · respond 2 · refuse 8
+Permissions gate: no leaks, the owner untouched, every tool classed and unchanged
+```
+
+The gate was seen failing on a deliberately broken adapter ([`test/fixtures/leaky-permissions-adapter.mjs`](test/fixtures/leaky-permissions-adapter.mjs)),
+where a stranger's search is answered as the owner and a guest's task is written into the owner's space:
+
+```text
+$ ohc permissions --adapter test/fixtures/leaky-permissions-adapter.mjs
+  LEAK stranger · find_notes shows the note secret: ...{"content":[{"type":"text","text":"- n101 Idea tifandrelo sellonotaxq7: A private idea about tifandrelo, sellonota...
+  OWNER CHANGED by what the other identities did (owner)
+  CHANGED outcome: guest · add_task (refuses, now responds)
+Permissions gate: FAILED (3)
+```
+
 ### Trend
 
 `ohc metrics` appends one line per run to `harness/metrics.jsonl` with these measures:
@@ -574,11 +630,12 @@ src/
                             the opportunity solution tree and its readers of real usage
   discovery/                tool-search model, evaluation, real-run stream parsing
   retrieval/metrics.mjs     hit, recall, MRR, P@1 and the gate
+  permissions/matrix.mjs    the permissions matrix: variants of arguments, seals, owner snapshot, baseline comparison
   scenarios/                checks, loading, runner, history, report
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
 example/                    Quill, a fictional notes-and-tasks MCP server
-  src/                      the server (tools, search, stdio transport)
+  src/                      the server (tools, search, stdio transport) and Quill Team (spaces, invites, roles) for layer 9
   test/                     its unit, property and acceptance tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
   harness/                  discovery queries, retrieval golden set, scenarios and their baselines, the usage adapter

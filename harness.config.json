@@ -40,6 +40,22 @@
     "readings": "example/event-model/readings.js",
     "asOf": "2026-12-12"
   },
+  "permissions": {
+    "adapter": "example/harness/permissions-adapter.mjs",
+    "baseline": "example/harness/permissions/baseline.json",
+    "owner": "owner",
+    "identities": {
+      "member": { "sees": ["shared"] },
+      "guest": { "sees": ["note"] },
+      "stranger": { "sees": [] },
+      "demo": { "sees": [], "anonymous": true }
+    },
+    "secrets": {
+      "note": { "canary": "tifandrelo", "seal": "sellonotaxq7" },
+      "task": { "canary": "gulmeradox", "seal": "selloplantzv4" },
+      "shared": { "canary": "brasmolute", "seal": "sellocompjr2" }
+    }
+  },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",

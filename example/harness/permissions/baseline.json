@@ -1,0 +1,65 @@
+{
+  "_comment": "ohc permissions: the permission class of each tool and what it answers to each identity but the owner. Changing it says the change is fine.",
+  "classes": {
+    "get_overview": "read",
+    "add_note": "write",
+    "find_notes": "read",
+    "open_note": "read",
+    "remove_note": "destructive",
+    "add_task": "write",
+    "list_tasks": "read",
+    "complete_task": "write",
+    "create_invite": "sharing",
+    "join": "sharing"
+  },
+  "matrix": {
+    "member": {
+      "find_notes": "responds",
+      "get_overview": "responds",
+      "list_tasks": "responds",
+      "open_note": "responds",
+      "add_note": "responds",
+      "add_task": "responds",
+      "complete_task": "refuses",
+      "create_invite": "refuses",
+      "join": "refuses",
+      "remove_note": "responds"
+    },
+    "guest": {
+      "find_notes": "responds",
+      "get_overview": "responds",
+      "list_tasks": "responds",
+      "open_note": "responds",
+      "add_note": "responds",
+      "add_task": "refuses",
+      "complete_task": "refuses",
+      "create_invite": "refuses",
+      "join": "refuses",
+      "remove_note": "refuses"
+    },
+    "stranger": {
+      "find_notes": "responds",
+      "get_overview": "responds",
+      "list_tasks": "responds",
+      "open_note": "refuses",
+      "add_note": "responds",
+      "add_task": "refuses",
+      "complete_task": "refuses",
+      "create_invite": "refuses",
+      "join": "refuses",
+      "remove_note": "refuses"
+    },
+    "demo": {
+      "find_notes": "responds",
+      "get_overview": "responds",
+      "list_tasks": "refuses",
+      "open_note": "refuses",
+      "add_note": "refuses",
+      "add_task": "refuses",
+      "complete_task": "refuses",
+      "create_invite": "refuses",
+      "join": "refuses",
+      "remove_note": "refuses"
+    }
+  }
+}

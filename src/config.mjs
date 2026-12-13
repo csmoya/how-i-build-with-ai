@@ -15,6 +15,12 @@ export const DEFAULTS = {
   discovery: { queries: 'harness/discovery/queries.jsonl', baseline: 'harness/discovery/baseline.json', toolsFile: null,
     realQueries: 'harness/discovery/real-queries.jsonl', realBaseline: 'harness/discovery/real-baseline.json', model: 'sonnet' },
   retrieval: { golden: 'harness/retrieval/golden.jsonl', baseline: 'harness/retrieval/baseline.json', adapter: null, k: 10, tolerance: 0.02 },
+  // permissions: adapter exports setup({ secrets }) (see src/permissions/matrix.mjs). owner: the identity whose data is protected.
+  // identities: { name: { sees: [secret names it may see], anonymous?: true } }. secrets: { name: { canary, seal } }: the canary is
+  // a made-up word others search for, the seal is planted only in the owner's data and may show up only for who `sees` it.
+  // fields: which tool arguments take which group of values that point at the owner's data (regular expressions).
+  permissions: { adapter: null, baseline: 'harness/permissions/baseline.json', owner: 'owner', identities: {}, secrets: {},
+    fields: { id: '^(id|ids|ref|note_id|task_id|target)$', space: '^(space|workspace|project|folder)$', text: '^(query|q|text|title|body|topic)$', code: '^code$' } },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
   // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.
