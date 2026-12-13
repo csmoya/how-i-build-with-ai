@@ -40,6 +40,7 @@
     "retrieval": "node bin/ohc.mjs retrieval",
     "discovery": "node bin/ohc.mjs discovery",
     "permissions": "node bin/ohc.mjs permissions",
+    "delta": "node bin/ohc.mjs event-model --delta",
     "discovery:real": "node bin/ohc.mjs discovery --real --if-changed",
     "scenarios": "node bin/ohc.mjs scenarios",
     "metrics": "node bin/ohc.mjs metrics",

@@ -40,6 +40,9 @@ export const DEFAULTS = {
     // usage: { module, export, timeZone } is your adapter to real usage (see src/event-model/usage.mjs); readings: where
     // --read-usage keeps one reading a day; asOf: a fixed date for the checks (an example whose numbers are frozen), or null.
     usage: null, readings: 'harness/event-model/readings.js', asOf: null,
+    // delta: where --delta writes its report (outside version control) and keeps one line of counts per run; requireFired
+    // lists the slice ids that --delta --gate refuses to see silent.
+    delta: { out: 'reports/event-model-delta.md', history: 'harness/event-model/delta-history.jsonl', requireFired: [] },
     traceDir: 'reports/event-model-trace', plumbing: 0.3, mixed: { complexity: 8, slices: 3 } },
 };
 

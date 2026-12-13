@@ -62,7 +62,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
-| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove), `ohc event-model --delta` (the model against real usage: what is promised and never fired, what happens that the model does not know) | Checks and golden tests on every push; the examiner and the risk report on demand |
 | 9. Permissions | That nobody can see or change what is not theirs: each tool, called by each kind of caller, with arguments that point at the owner's data | `ohc permissions` (the matrix, secret seals, a baseline with each tool's permission class) | Every push |
 | 10. Usage to cases | Which cases the harness is missing, according to what real agents did in production | `ohc cases` (an adapter reads feedback, per-account traces and 5xx alerts; it proposes, ranked and classified, and writes no tests) | On demand; `--gate` fails on unresolved defects |
 
@@ -513,6 +513,49 @@ $ ohc event-model --risk
 Quill is too small to have a function that mixes slices. On the private server, the same report named a review-queue
 function run by eleven slices and the generic project-update path run by twelve: those are where to cut, and in what
 order. Functions that most tools run (dispatch, small helpers) count as plumbing and belong to no slice.
+
+#### Delta against real usage
+
+The model says what should happen; the traces say what does. `ohc event-model --delta` crosses them, with the same usage
+adapter as `--read-usage` and no model calls. It reports, for a window (the adapter's `windowDays`, or `--days N`):
+
+1. **Never fired.** Tools listed under `built` with no calls, and so the events of their slice that are promised and not
+   fired. Slices with golden promises (tested, yet nobody triggers them) and slices with a `risk` (a risk that cannot even
+   be observed) come first.
+2. **Unmodelled.** Tools called that no slice lists, with calls and accounts, and pairs of calls ("A then B within ten
+   minutes") that repeat across accounts and are not one slice.
+3. **Drift.** Events that fired in the previous delta and not now, and the ones that started. The history is one line of
+   counts per run in `eventModel.delta.history` (no emails, no content); a run on the same day replaces its line.
+4. **One account only.** Events that rest on a single account: fragile evidence, not counted as alive.
+5. **What to do.** For each finding, three things a person could write: an opportunity for the tree, a promise for the
+   model and a regression scenario for layer 5. They are suggestions: the command never edits the model.
+
+Accounts appear as aliases (`c1`, `c2`...) whatever the adapter calls them. The markdown report goes to
+`eventModel.delta.out` (keep it out of version control) and a summary to the terminal. With `--gate` it exits 1 when a
+tool is unmodelled or when a slice named in `eventModel.delta.requireFired` never fired, and 2 when there is no usage
+adapter. It is not part of `npm run gates`, because it needs telemetry; `npm run delta` runs it.
+
+```text
+$ ohc event-model --delta --gate
+Delta · 2026-12-12 · 14 days · 152 calls by 18 accounts
+  slices never fired: 1 (1 with golden promises, 1 with a risk) · slices used only in part: 1
+  unmodelled tools: export_notes · uncovered sequences: 3
+  against 2026-11-28: 1 events stopped firing, 1 started
+  fired by one account only: taskDone
+  report: reports/event-model-delta.md
+UNMODELLED export_notes · called 18 times and no slice lists it · add it to a slice, or find out why it is called
+NEVER FIRED remove · a slice that must fire got no calls in the window · find out why nobody triggers it
+```
+
+Quill's invented usage never deletes or opens a note, so the delete slice (golden promises and a risk) shows as never
+fired; one tool is called that no slice lists; and the task is completed by a single account.
+
+The routine, every couple of weeks:
+
+- Run `ohc event-model --delta` together with `ohc event-model --read-usage` and `ohc cases`.
+- Read the report: promised and never fired, unmodelled, drift, and what rests on one account.
+- Each finding becomes an opportunity in the tree, a promise in the model and a scenario for layer 5, written by a person.
+- Commit the history line, so the next delta can say what stopped firing.
 
 ### Permissions matrix: nobody sees or changes what is not theirs
 

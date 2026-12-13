@@ -38,6 +38,7 @@
     "questions": { "send": "node example/harness/send-questions.mjs" },
     "usage": { "module": "example/harness/usage.mjs", "export": "readUsage", "timeZone": "Europe/London" },
     "readings": "example/event-model/readings.js",
+    "delta": { "out": "reports/event-model-delta.md", "history": "example/event-model/delta-history.jsonl", "requireFired": ["remove"] },
     "asOf": "2026-12-12"
   },
   "permissions": {

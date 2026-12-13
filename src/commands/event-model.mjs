@@ -32,10 +32,16 @@
 //                              several slices (where to split). Runs the suite twice: coverage, then a traced run.
 //                              --reuse takes the last runs from reports/ instead. --top N limits each list.
 //
+//   ohc event-model --delta   the model against what really happened, from the traces of the usage adapter: events promised and
+//                              never fired, tools called that no slice lists, drift against the previous delta, events that
+//                              rest on one account. Writes eventModel.delta.out, keeps counts in eventModel.delta.history.
+//                              --days N sets the window. --gate exits 1 on an unmodelled tool or when a slice in
+//                              eventModel.delta.requireFired never fired; 2 with no usage adapter. Suggests, never edits.
+//
 // The golden promises themselves run as ordinary tests (see src/event-model/golden.mjs).
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseFlags, toNumber, EXIT } from '../args.mjs';
 import { loadModel, checkModel, fingerprints, changedFingerprints } from '../event-model/model.mjs';
@@ -60,11 +66,13 @@ function loadReadings(config) {
   new Function('window', readFileSync(file, 'utf8'))(window);
   return window.READINGS || [];
 }
+import { delta, parseHistory, addHistory, historyText } from '../event-model/delta.mjs';
+import { report as deltaReport, summary as deltaSummary } from '../event-model/delta-report.mjs';
 import { measureCrap } from './crap.mjs';
 
 const OPTIONS = { 'read-usage': { type: 'boolean' }, pin: { type: 'boolean' }, grandfather: { type: 'boolean' }, red: { type: 'string' }, gherkin: { type: 'boolean' },
   approve: { type: 'string' }, by: { type: 'string' }, questions: { type: 'boolean' }, ost: { type: 'boolean' }, examine: { type: 'boolean' }, only: { type: 'string' },
-  risk: { type: 'boolean' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
+  risk: { type: 'boolean' }, delta: { type: 'boolean' }, gate: { type: 'boolean' }, days: { type: 'string' }, reuse: { type: 'boolean' }, top: { type: 'string' } };
 const SCENARIO_EXTENSIONS = ['.json', '.yaml', '.yml'];
 
 function citedExists(config) {
@@ -279,10 +287,36 @@ async function readUsage(model, flags, config, out) {
   return EXIT.ok;
 }
 
+async function loadUsage(config) {
+  const u = config.eventModel.usage;
+  return (await import(pathToFileURL(config.at(u.module)).href))[u.export || 'readUsage']();
+}
+
+function saveDelta(result, history, config) {
+  const d = config.eventModel.delta;
+  for (const file of [d.out, d.history]) mkdirSync(dirname(config.at(file)), { recursive: true });
+  writeFileSync(config.at(d.out), deltaReport(result));
+  writeFileSync(config.at(d.history), historyText(addHistory(history, result.entry)));
+}
+
+async function deltaReview(model, flags, config, out) {
+  if (!config.eventModel.usage?.module) { out.error('No usage adapter: set eventModel.usage { module, export, timeZone } (see the README).'); return EXIT.notMeasured; }
+  const d = config.eventModel.delta;
+  const historyFile = config.at(d.history);
+  const history = existsSync(historyFile) ? parseHistory(readFileSync(historyFile, 'utf8')) : [];
+  const days = flags.days === undefined ? null : toNumber(flags.days, null);
+  const result = delta({ model, usage: await loadUsage(config), history, on: today(), days, requireFired: d.requireFired || [] });
+  saveDelta(result, history, config);
+  for (const line of deltaSummary(result, d.out)) out.log(line);
+  if (!flags.gate || !result.gate.length) return EXIT.ok;
+  for (const line of result.gate) out.log(line);
+  return EXIT.failed;
+}
+
 // The first flag present picks the mode; with none, the check.
 const MODES = [
   ['gherkin', (m, f, c, o) => gherkin(m, c, o)], ['approve', approve], ['questions', (m, f, c, o) => questions(m, c, o)],
-  ['ost', tree], ['read-usage', readUsage], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk],
+  ['ost', tree], ['read-usage', readUsage], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk], ['delta', deltaReview],
 ];
 
 export async function run(argv, { config, out }) {

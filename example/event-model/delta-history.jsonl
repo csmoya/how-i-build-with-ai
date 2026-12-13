@@ -1,0 +1,2 @@
+{"on":"2026-11-28","windowDays":14,"events":{"noteSaved":{"calls":60,"accounts":15},"taskAdded":{"calls":12,"accounts":3},"deletionProposed":{"calls":2,"accounts":1}},"unmodelled":[]}
+{"on":"2026-12-12","windowDays":14,"events":{"noteSaved":{"calls":50,"accounts":15},"taskAdded":{"calls":24,"accounts":4},"taskDone":{"calls":6,"accounts":1}},"unmodelled":["export_notes"]}

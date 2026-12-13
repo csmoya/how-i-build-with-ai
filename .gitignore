@@ -3,3 +3,4 @@ reports/
 .stryker-tmp/
 *.log
 reports/cases/
+reports/event-model-delta.md
