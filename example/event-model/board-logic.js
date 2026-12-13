@@ -1,7 +1,7 @@
 // The board's logic, with no DOM: what the three views show, computed from the model (model.js) and the readings
 // (readings.js, written by `ohc event-model --read-usage`). A classic script so index.html works opened from disk; the
 // tests load the same file in Node (test/board.test.js).
-/* global window, globalThis */
+/* global window */
 (function () {
   const pct = (n, of) => (of ? Math.round((100 * n) / of) : 0);
   const BAND_HOURS = { night: '0-6', morning: '6-12', midday: '12-15', afternoon: '15-20', evening: '20-24' };
