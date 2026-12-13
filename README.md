@@ -83,9 +83,9 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 ```bash
 git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
 npm install
-npm test                         # 183 tests: the harness itself and the example server
+npm test                         # the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
-open example/event-model/index.html   # the example's event model, drawn
+open example/event-model/index.html   # the example's board: dashboards, tree and event model
 node bin/ohc.mjs                 # the list of commands
 ```
 
@@ -338,7 +338,7 @@ events as business facts ("Note deleted"), not as tools: tools only appear under
 
 | Field | Meaning |
 |---|---|
-| `events[].if` | the event happens only in some cases (drawn striped, with a dashed arrow) |
+| `events[].if` | the event happens only in some cases (drawn dashed, with its condition) |
 | `risk` | what can half-happen, and how the person finds out |
 | `for` | the ideas of the tree this slice builds |
 | `question` | an open product decision: `{ ask, why, recommend }`, in plain words with the answer you recommend. The code does not change until someone decides |
@@ -346,6 +346,26 @@ events as business facts ("Note deleted"), not as tools: tools only appear under
 | `specs[].golden` | the promise runs as a test |
 | `specs[].observedBy` | another layer proves it: `{ layer: 5, scenario }` or `{ layer: 6, test }` |
 | `specs[].missing` | why there is no proof yet |
+
+**The board.** Opened from disk (no server, no build, no network), the page has three views behind a top navigation:
+
+- **Dashboards** read the outcome from `readings.js` (what `ohc event-model --read-usage` writes): the outcome metric as a
+  hero card, then activation, the first note (who signed in and saved nothing, by the step they stopped at), frequency
+  and time of day. Each card links to the opportunity of the tree it informs, and the page says the date of the reading
+  and the command that wrote it.
+- **Tree** shows the outcome with its metric, the opportunities under it and, under each, its evidence (the ones you
+  wrote and the dated usage numbers), its open questions and its ideas, or a card saying no idea was proposed yet.
+  Picking an idea lights up the slices that build it in the event model.
+- **Event model** has a section per chapter and a column per slice: who acts (a person or an automation), the command
+  or view, and the events, the conditional ones dashed. Under each slice, "N promises · M without proof". The sub-header
+  carries the totals, a chapter selector, a slice filter and a search box that opens with `/`.
+
+![Dashboards: the outcome and four cards read from the usage readings](docs/img/board-dashboards.png)
+![Tree: the outcome, its opportunities, evidence, questions and ideas](docs/img/board-tree.png)
+![Event model: chapters and slices, with the promises that lack proof](docs/img/board-model.png)
+
+Quill's numbers are invented. What each view shows is computed in [`board-logic.js`](example/event-model/board-logic.js),
+a plain script that runs in the browser and in Node, and is tested in `test/board.test.js`.
 
 **Golden promises run as tests.** A test file passes the model and one small case per golden promise to
 `goldenTests` ([`example/test/event-model.test.js`](example/test/event-model.test.js)). Each becomes a test named after
