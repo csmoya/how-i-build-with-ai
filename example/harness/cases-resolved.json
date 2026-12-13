@@ -1,0 +1,4 @@
+[
+  { "case": "tool-error|add_task|due must be an ISO date such as 2026-12-31", "until": "2026-12-08", "by": "demo-fix-1", "note": "add_task now accepts a plain date or says the format in its description." },
+  { "case": "server-5xx|/mcp", "until": "2026-12-08", "by": "demo-fix-2", "note": "The transport answers a controlled error when the request is malformed." }
+]

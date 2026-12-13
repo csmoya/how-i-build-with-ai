@@ -61,6 +61,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 | 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Every push |
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | Every push; the real run only when the tools change |
 | 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove) | Checks and golden tests on every push; the examiner and the risk report on demand |
+| 9. Usage to cases | Which cases the harness is missing, according to what real agents did in production | `ohc cases` (an adapter reads feedback, per-account traces and 5xx alerts; it proposes, ranked and classified, and writes no tests) | On demand; `--gate` fails on unresolved defects |
 
 Every command exits with one of three codes:
 
@@ -489,6 +490,50 @@ Quill is too small to have a function that mixes slices. On the private server, 
 function run by eleven slices and the generic project-update path run by twelve: those are where to cut, and in what
 order. Functions that most tools run (dispatch, small helpers) count as plumbing and belong to no slice.
 
+### Usage to cases: what production says the harness is missing
+
+Every other layer starts from what you thought of. This one starts from what happened. `ohc cases` reads, through an
+adapter you write (`cases.adapter`, the same convention as `retrieval.adapter`), three things from your telemetry: the
+feedback agents left about the tools, the per-account trace (a tool name, a timestamp, an error message, never content)
+and the server's 5xx alerts. It proposes which cases are missing and writes none of them: whoever fixes a proposal turns
+it into a test or a scenario first.
+
+Each proposal says where it gets fixed:
+
+| Class | What it means | Fix it in |
+|---|---|---|
+| `defect` | The tool returned nothing, or the server answered 5xx | The code |
+| `missing-instruction` | The model called it wrong, read the error and got it right on the next call: what it needed was in the error, not in the description | The description or the skill |
+| `not-followed` | The instruction exists and the model skipped it; the server says so whenever it has to brake the model (the `cases.brakes` list) | The wording, pinned by a scenario |
+| `unclassified` | A person has to read the tool description to decide | Nobody yet |
+
+Four rules came from the first real pass, and each is a test: an error recorded before the trace kept messages is not a
+defect; a burst of calls to the same tool within two seconds is a batch read, not a model correcting itself; with no
+session id, only what happens within a time window after the error counts as "what happened next"; and slow calls are
+reported apart, they do not gate. The report never contains an email (accounts become `c1`, `c2`, and anything that
+looks like an address in free text is replaced) and goes to `cases.outDir`, outside version control. A
+`resolved.json` records the proposals already turned into a test, valid until a date: they are not proposed again, and
+if one comes back after its date it is listed first, flagged as reopened. With `--gate`, unresolved defects exit 1;
+without it the command only reports. No adapter, or one that cannot reach the telemetry, exits 2.
+
+On Quill the adapter returns invented telemetry (see [`example/harness/cases-adapter.mjs`](example/harness/cases-adapter.mjs)):
+
+```text
+$ ohc cases
+REOPENED  1. [defect] 5xx on /mcp · 2x, 0 accounts
+ 2. [not-followed] the brake remove_without_asking fires · 3x, 2 accounts
+ 3. [defect] get_overview fails with no message · 1x, 1 accounts
+ 4. [unclassified] agent feedback about find_notes · 1x, 1 accounts
+ 5. [unclassified] open_note fails: "no note with that id" · 1x, 1 accounts
+ 6. [unclassified] agent feedback about add_task · 1x, 1 accounts
+ 7. [unclassified] get_overview fails (message not recorded) · 1x, 1 accounts
+ 8. [unclassified] 5xx on (unknown route) · 1x, 0 accounts
+Already resolved and not back: 1.
+Slow calls reported apart: 1 tool.
+
+Report: reports/cases/cases-2026-12-13.md
+```
+
 ### Trend
 
 `ohc metrics` appends one line per run to `harness/metrics.jsonl` with these measures:
@@ -574,6 +619,7 @@ src/
                             the opportunity solution tree and its readers of real usage
   discovery/                tool-search model, evaluation, real-run stream parsing
   retrieval/metrics.mjs     hit, recall, MRR, P@1 and the gate
+  cases/                    usage to cases: classes, what-happened-next rules, the report and its aliases
   scenarios/                checks, loading, runner, history, report
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation

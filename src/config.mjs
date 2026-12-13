@@ -15,6 +15,12 @@ export const DEFAULTS = {
   discovery: { queries: 'harness/discovery/queries.jsonl', baseline: 'harness/discovery/baseline.json', toolsFile: null,
     realQueries: 'harness/discovery/real-queries.jsonl', realBaseline: 'harness/discovery/real-baseline.json', model: 'sonnet' },
   retrieval: { golden: 'harness/retrieval/golden.jsonl', baseline: 'harness/retrieval/baseline.json', adapter: null, k: 10, tolerance: 0.02 },
+  // cases: adapter exports readCases({ days, since }) (see src/commands/cases.mjs); outDir must be outside version control;
+  // resolved lists proposals already turned into a test; brakes: { name: what the model skipped } are the server's own
+  // 'I had to stop you' events; slowMs, burstMs, windowMs are the thresholds; messagesSince is the first day the trace
+  // kept error messages (an error without one before that day is not a defect), or null.
+  cases: { adapter: null, outDir: 'reports/cases', resolved: 'harness/cases-resolved.json', days: 28, brakes: {},
+    slowMs: 2000, burstMs: 2000, windowMs: 600000, messagesSince: null },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
   // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.
