@@ -6,305 +6,337 @@
 <title>Event Model</title>
 <style>
   :root{
-    --bg:#f7f7f8; --ink:#23211f; --muted:#6b645c; --line:#dcdcde;
-    --event:#ffb26b; --event-ink:#4a2a0a;
-    --cmd:#8fc1f2; --cmd-ink:#0d2c4a;
-    --view:#9fd89a; --view-ink:#123b12;
-    --auto:#d8c6f0; --auto-ink:#2f1a4d;
-    --accent:#f2a57a; --risk:#c2410c; --ask:#7c3aed; --ok:#2f7d32;
-    --col:204px; --lane-head:156px;
+    --bg:#f5f6f8; --card:#fff; --ink:#1d2229; --muted:#5f6772; --line:#dfe2e7; --line2:#eceef1;
+    --accent:#2d4a6b; --accent-soft:#e8eef5; --bar:#4b6f96;
+    --event:#ffb26b; --event-ink:#4a2a0a; --cmd:#8fc1f2; --cmd-ink:#0d2c4a;
+    --view:#9fd89a; --view-ink:#123b12; --auto:#d8c6f0; --auto-ink:#2f1a4d;
+    --risk:#b94a0e; --ask:#6d3fc0; --ok:#2f7d32; --warn:#9a6700;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-  header{background:var(--ink);color:#f7f7f8;padding:16px 28px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
-  header h1{margin:0;font-size:22px;font-weight:800;font-style:italic}
-  header p{margin:2px 0 0;color:#c9c5c0;font-size:15px}
-  .stats{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
-  .stats div{font-size:13px;color:#c9c5c0;text-transform:uppercase;letter-spacing:.05em}
-  .stats b{display:block;font-size:22px;color:#fff;letter-spacing:0;font-style:italic}
-  nav{display:flex;gap:8px;padding:10px 28px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
-  nav button{font:600 14px system-ui;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;color:var(--ink)}
-  nav button:hover,nav button.on{background:var(--accent);border-color:var(--accent)}
-  nav .sep{flex:1}
-  nav label{font-size:14px;display:flex;gap:6px;align-items:center;cursor:pointer}
-  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:8px 28px;border-bottom:1px solid var(--line);background:#fff}
-  .legend span{display:flex;align-items:center;gap:6px}
-  .legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
-  #wrap{overflow:auto;height:calc(100vh - 150px);position:relative;background-image:radial-gradient(#d6d6da 1px,transparent 1px);background-size:22px 22px}
-  #board{position:relative;display:grid;padding:0 40px 60px 0;width:max-content}
-  svg#links{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:1}
-  .cell .card{z-index:2}
-  .lane-head{position:sticky;left:0;z-index:5;background:var(--bg);border-right:1px solid var(--line);padding:10px 14px;font-weight:700;font-size:14px;display:flex;flex-direction:column;justify-content:center;gap:2px}
-  .lane-head small{font-weight:400;color:var(--muted);font-size:13px}
-  .lane-head.events{background:#fff1e3}
-  .chap{grid-row:1;padding:16px 10px 6px;font-weight:800;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-left:2px solid var(--line)}
-  .slice-head{grid-row:2;padding:6px 8px 10px;border-left:1px dashed var(--line);cursor:pointer}
-  .slice-head b{display:block;font-size:15px;line-height:1.25}
-  .slice-head .badges{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
-  .badge{font:700 12px system-ui;border-radius:999px;padding:1px 8px;border:1px solid}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent)}
+  button{font:inherit;color:inherit}
+  code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef0f3;border-radius:4px;padding:1px 6px}
+
+  /* top bar and navigation */
+  .top{background:#fff;border-bottom:1px solid var(--line);padding:12px 24px 0;position:sticky;top:0;z-index:20}
+  .top .row{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+  .top h1{margin:0;font-size:19px}
+  .top .base{color:var(--muted);font-size:13px}
+  .tabs{display:flex;gap:4px;margin-top:8px}
+  .tabs button{border:0;background:none;padding:8px 14px 10px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+  .tabs .n{background:var(--accent);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;margin-left:6px}
+  .sub{background:#fff;border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:12px 18px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
+  .sub b{color:var(--ink)}
+  .sub .grow{flex:1}
+  .sub select,.sub input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff;color:var(--ink)}
+  .sub input{width:220px}
+  main{padding:20px 24px 48px;max-width:1280px;margin:0 auto}
+  .empty{background:#fff;border:1px dashed var(--line);border-radius:10px;padding:24px;text-align:center;color:var(--muted)}
+
+  /* dashboards */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card h3{margin:0 0 2px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .card .big{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+  .card .big small{font-size:17px;color:var(--muted);font-weight:500;letter-spacing:0}
+  .card p{margin:4px 0 10px;color:var(--muted);font-size:14px}
+  .card .go{display:inline-block;margin-top:12px;font-size:13.5px;font-weight:600;text-decoration:none;border-bottom:1px solid transparent}
+  .card .go:hover{border-bottom-color:currentColor}
+  .hero{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:6px 32px;align-items:center}
+  .hero .big{font-size:56px}
+  .meter{height:12px;background:var(--line2);border-radius:999px;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .rows{display:grid;gap:9px;margin-top:8px}
+  .rows .r{display:grid;grid-template-columns:minmax(96px,38%) 1fr 74px;gap:10px;align-items:center;font-size:14px}
+  .rows .bar{height:10px;background:var(--line2);border-radius:3px;overflow:hidden}
+  .rows .bar i{display:block;height:100%;background:var(--bar);border-radius:0 3px 3px 0}
+  .rows .r.hi .bar i{background:var(--accent)}
+  .rows .v{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+  .rows small{display:block;color:var(--muted);font-size:12px}
+  .provenance{margin-top:22px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+  .invented{display:inline-block;font-size:12px;font-weight:600;color:var(--warn);background:#fff7e0;border:1px solid #ecd9a0;border-radius:999px;padding:0 9px;margin-left:6px}
+
+  /* tree */
+  .tree{display:flex;flex-direction:column;align-items:center}
+  .outcome{background:var(--accent);color:#fff;border-radius:12px;padding:16px 22px;text-align:center;max-width:620px;width:100%}
+  .outcome h2{margin:0;font-size:20px}
+  .outcome p{margin:4px 0 0;font-size:14px;color:#dbe5f0}
+  .outcome .now{display:inline-block;margin-top:8px;background:rgba(255,255,255,.16);border-radius:999px;padding:2px 12px;font-weight:600}
+  .stem{width:2px;height:22px;background:var(--line)}
+  .opps{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;width:100%;border-top:2px solid var(--line);padding-top:16px}
+  .opp{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .3s}
+  .opp.flash{box-shadow:0 0 0 3px var(--accent)}
+  .opp > h3{margin:0;font-size:15px;line-height:1.3}
+  .opp .id{font:700 11px ui-monospace,Menlo,monospace;color:var(--muted);letter-spacing:.04em}
+  .mini{border-radius:8px;padding:8px 10px;font-size:13.5px;line-height:1.35;border:1px solid var(--line2);background:#fafbfc}
+  .mini small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .mini .t{display:block;font:700 10.5px system-ui;text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px;color:var(--muted)}
+  .mini.usage{background:var(--accent-soft);border-color:#cfdbe8}
+  .mini.usage .t{color:var(--accent)}
+  .mini.ask{background:#f6f1ff;border-color:#e1d4fa}
+  .mini.ask .t{color:var(--ask)}
+  .mini.none{border-style:dashed;background:transparent;color:var(--muted);font-style:italic}
+  .idea{text-align:left;width:100%;cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13.5px}
+  .idea:hover{border-color:var(--bar)}
+  .idea[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px rgba(45,74,107,.25)}
+  .idea .t{display:block;font:700 10.5px system-ui;text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px}
+  .idea .moved{color:var(--ok)} .idea .none{color:var(--risk)} .idea .plan{color:#0d4a8a} .idea .prop{color:var(--muted)}
+  .idea small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+  .idea .show{display:inline-block;margin-top:6px;font-weight:600;font-size:12.5px;color:var(--accent);text-decoration:underline}
+
+  /* event model */
+  .chapter > h2{display:flex;align-items:center;gap:10px;font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:22px 0 10px}
+  .chapter > h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  .slices{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .slice{width:236px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;cursor:pointer;transition:opacity .15s}
+  .slice:hover{border-color:var(--bar)}
+  .slice.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(45,74,107,.25)}
+  .slice.dim{opacity:.45}
+  .slice.hl{border-color:var(--accent);box-shadow:0 0 0 3px rgba(45,74,107,.3)}
+  .slice h4{margin:0;font-size:15px;line-height:1.25}
+  .flow{display:flex;flex-direction:column;align-items:stretch;flex:1}
+  .node{border-radius:5px;padding:6px 9px;font-size:13px;font-weight:600;line-height:1.25}
+  .node small{display:block;font-weight:500;font-style:italic;font-size:11.5px;opacity:.85}
+  .node.actor{background:#fff;border:1px solid #cfd3d9;border-top:6px solid #e2e5e9;font-weight:500}
+  .node.actor i{display:block;font:700 10px system-ui;font-style:normal;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+  .node.auto{background:var(--auto);color:var(--auto-ink)}
+  .node.cmd{background:var(--cmd);color:var(--cmd-ink)}
+  .node.view{background:var(--view);color:var(--view-ink)}
+  .node.event{background:var(--event);color:var(--event-ink)}
+  .node.event.cond{background:#fff3e4;border:2px dashed #e08a3c}
+  .arrow{align-self:center;color:#98a0aa;line-height:1;font-size:15px;padding:2px 0}
+  .reads{font-size:11.5px;color:var(--muted);margin-top:4px}
+  .badges{display:flex;gap:5px;flex-wrap:wrap}
+  .badge{font:700 11.5px system-ui;border-radius:999px;padding:1px 8px;border:1px solid}
   .badge.g{color:var(--ok);border-color:#b7dcb9;background:#eef8ee}
-  .badge.o{color:var(--muted);border-color:var(--line);background:#fff}
-  .badge.r{color:var(--risk);border-color:#f5c7ae;background:#fff4ec}
+  .badge.r{color:var(--risk);border-color:#f2c7ae;background:#fff4ec}
   .badge.q{color:var(--ask);border-color:#d9c7fb;background:#f6f1ff}
-  .badge.d{color:#555;border-color:#bbb;border-style:dashed;background:#fff}
-  .slice-head:hover b{text-decoration:underline}
-  .cell{border-left:1px dashed var(--line);border-top:1px solid rgba(220,220,222,.7);padding:10px 8px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-height:64px}
-  .sel{background:rgba(242,165,122,.14)}
-  body.focus .dim{opacity:.25}
-  .card{width:180px;padding:9px 10px;border-radius:4px;font-size:14px;line-height:1.25;font-weight:600;box-shadow:0 1px 0 rgba(0,0,0,.08),0 3px 8px rgba(40,30,20,.10);position:relative}
-  .card.event{background:var(--event);color:var(--event-ink)}
-  .card.event.cond{background:repeating-linear-gradient(135deg,var(--event) 0 8px,#ffc28a 8px 16px)}
-  .card .si{display:block;font-weight:500;font-size:12px;font-style:italic;margin-top:3px;opacity:.85}
-  .card.cmd{background:var(--cmd);color:var(--cmd-ink)}
-  .card.view{background:var(--view);color:var(--view-ink)}
-  .card.auto{background:var(--auto);color:var(--auto-ink)}
-  .card.auto::before{content:"⚙ "}
-  .card.actor{background:#fff;color:var(--ink);border:1px solid #cfcfd3;border-top:10px solid #e6e6ea;font-weight:500}
-  .card.star::after{content:"★";position:absolute;right:8px;top:6px}
-  .card.undeployed{outline:2px dashed #999;outline-offset:2px}
-  aside{position:fixed;right:0;top:0;bottom:0;width:min(500px,100vw);background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(40,30,20,.14);transform:translateX(105%);transition:transform .25s ease;z-index:30;overflow:auto;padding:26px 28px}
+  .badge.o{color:var(--muted);border-color:var(--line);background:#fff}
+  .slice .count{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line2);padding-top:6px}
+  .slice .count b{color:var(--risk)}
+  .legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:2px 0 0}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:13px;height:13px;border-radius:3px;display:inline-block}
+  .banner{background:var(--accent-soft);border:1px solid #cfdbe8;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .banner button{border:1px solid #b6c6d8;background:#fff;border-radius:6px;padding:2px 10px;cursor:pointer}
+
+  /* slice panel */
+  aside{position:fixed;right:0;top:0;bottom:0;width:min(480px,100vw);background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,30,40,.14);transform:translateX(105%);transition:transform .22s ease;z-index:40;overflow:auto;padding:24px 26px}
   aside.open{transform:none}
-  aside h2{margin:0 0 4px;font-size:24px}
-  aside h3{margin:22px 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-  aside .chapn{color:var(--muted);font-size:14px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
-  aside p{margin:10px 0}
-  .box{border-radius:8px;padding:12px 14px;margin:12px 0}
+  aside h2{margin:0 0 4px;font-size:22px}
+  aside h3{margin:20px 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+  aside .chapn{color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+  aside .close{position:absolute;right:14px;top:10px;border:0;background:none;font-size:28px;cursor:pointer;color:var(--muted)}
+  .box{border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}
+  .box b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
   .box.r{background:#fff4ec;border-left:4px solid var(--risk)}
   .box.q{background:#f6f1ff;border-left:4px solid var(--ask)}
-  .box b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
-  .spec{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
-  .spec div.row{display:grid;grid-template-columns:84px 1fr;gap:8px;margin:3px 0}
-  .spec .k{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:2px}
-  .spec .ev{margin-top:8px;font-size:14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .spec code{font-size:12px}
-  .impl code{background:#f1f1f3;border-radius:4px;padding:2px 7px;font-size:13px;display:inline-block;margin:2px}
-  aside .close{position:absolute;right:16px;top:14px;border:0;background:none;font-size:28px;cursor:pointer;color:var(--muted)}
-  #why{background:#fff;border-bottom:1px solid var(--line);padding:14px 28px 16px;display:none}
-  body.why #why{display:block}
-  body.why #wrap{height:calc(100vh - 150px - var(--why-h,0px))}
-  .outcome{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:8px 14px;font-weight:700;margin-bottom:12px}
-  .outcome small{display:block;font-weight:400;color:#c9c5c0;font-size:13px}
-  .opps{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
-  .opp{width:300px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
-  .opp > b{display:block;font-size:15px}
-  .opp .ev{font-size:13px;color:var(--muted);margin:3px 0 6px}
-  .opp .q{font-size:13px;color:var(--ask);font-style:italic;margin-bottom:6px}
-  .idea{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 9px;margin-top:6px;cursor:pointer;font:14px/1.3 system-ui;color:var(--ink)}
-  .idea:hover,.idea.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(242,165,122,.35)}
-  .idea .st{font:700 11px system-ui;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
-  .idea .st.moved{color:var(--ok)} .idea .st.none{color:var(--risk)} .idea .st.plan{color:#0d4a8a} .idea .st.prop{color:var(--muted)}
-  .idea small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
-  .box.w{background:#eef4fb;border-left:4px solid #3b82c4}
-  .usage{font-size:13px;border-left:3px solid #3b82c4;padding:2px 0 2px 8px;margin:4px 0 6px}
-  .usage b{display:block;font:700 11px system-ui;text-transform:uppercase;letter-spacing:.05em;color:#0d4a8a}
-  .bars div{display:grid;grid-template-columns:minmax(110px,46%) 1fr 22px;gap:6px;align-items:center;margin:3px 0}
-  .bars i{display:block;height:7px;background:#3b82c4;border-radius:0 2px 2px 0}
-  footer{padding:14px 28px;color:var(--muted);font-size:14px}
-  @media print{nav,aside{display:none}#wrap{height:auto;overflow:visible}}
+  .box.w{background:var(--accent-soft);border-left:4px solid var(--accent)}
+  .spec{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px}
+  .spec .row{display:grid;grid-template-columns:58px 1fr;gap:8px;margin:2px 0}
+  .spec .k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding-top:2px}
+  .spec .ev{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+  .impl code{margin:2px;display:inline-block}
+
+  footer{padding:0 24px 28px;color:var(--muted);font-size:13px;max-width:1280px;margin:0 auto}
+  @media (max-width:640px){
+    .top,.sub,main{padding-left:14px;padding-right:14px}
+    .hero{grid-template-columns:1fr}.hero .big{font-size:44px}
+    .sub input{width:100%}
+    .slice{width:100%}
+    .tabs button{padding:8px 9px 10px;font-size:14px}
+  }
+  @media print{.top{position:static}aside{display:none}}
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1 id="title">Event Model</h1>
-    <p>The business, left to right. Click a slice to see its promises and what proves them.</p>
-  </div>
-  <div class="stats" id="stats"></div>
+<header class="top">
+  <div class="row"><h1 id="title">Event Model</h1><span class="base" id="base"></span></div>
+  <div class="tabs" role="tablist" id="tabs"></div>
 </header>
-<nav id="nav"></nav>
-<div class="legend">
-  <span><i style="background:#fff;border:1px solid #cfcfd3"></i>Who acts</span>
-  <span><i style="background:var(--auto)"></i>Automation</span>
-  <span><i style="background:var(--cmd)"></i>Command</span>
-  <span><i style="background:var(--view)"></i>View</span>
-  <span><i style="background:var(--event)"></i>Event</span>
-  <span><i style="background:repeating-linear-gradient(135deg,var(--event) 0 4px,#ffc28a 4px 8px)"></i>Conditional event</span>
-  <span><span class="badge g">● golden</span>runs as a test</span>
-  <span><span class="badge o">◐ other layer</span>a scenario or test is cited</span>
-  <span><span class="badge r">! risk</span>can half-happen</span>
-  <span><span class="badge q">? question</span>open decision</span>
-  <span><span class="badge q">✓ decided</span>decided, not built yet</span>
-</div>
-<section id="why"></section>
-<div id="wrap"><div id="board"><svg id="links"></svg></div></div>
-<aside id="panel"><button class="close" aria-label="Close">×</button><div id="pbody"></div></aside>
+<div class="sub" id="sub"></div>
+<main id="view"></main>
+<aside id="panel" aria-label="Slice details"><button class="close" aria-label="Close">×</button><div id="pbody"></div></aside>
 <footer id="foot"></footer>
 
-<!-- The model is a plain script next to this page, so the page works opened from disk, with no server. -->
+<!-- The model, the readings and the logic are plain scripts next to this page, so it works opened from disk, with no server and no network. -->
 <script src="model.js"></script>
 <script src="readings.js"></script>
+<script src="board-logic.js"></script>
 <script>
-const M = window.EVENT_MODEL;
-const { lanes: LANES, chapters: CHAPTERS, slices: SLICES } = M;
-const board = document.getElementById('board'), svg = document.getElementById('links');
-const el = (tag, cls, html) => { const x = document.createElement(tag); if (cls) x.className = cls; if (html != null) x.innerHTML = html; return x; };
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const FLOW = (LANES.find((l) => l.kind === 'commands') || LANES[0]).id;
-const AUTO = (LANES.find((l) => l.kind === 'automation') || { id: FLOW }).id;
-const pending = (s) => s.decision && !s.decision.done;
+const M = window.EVENT_MODEL, READINGS = window.READINGS || [], B = window.BoardLogic;
+const SLICES = M.slices, CHAPTERS = M.chapters, LANES = M.lanes;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const VIEWS = [['dashboards', 'Dashboards'], ['tree', 'Tree'], ['model', 'Event model']];
+const st = { view: 'dashboards', chapter: 'all', filter: 'all', query: '', idea: null, open: null, focus: null };
+const tree = B.tree(M, READINGS);
+const ideaById = (id) => (tree ? tree.opportunities.flatMap((o) => o.ideas) : []).find((i) => i.id === id);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// ── numbers ──
-const specs = SLICES.flatMap((s) => s.specs || []);
-const stat = (n, t) => `<div><b>${n}</b>${t}</div>`;
-document.getElementById('stats').innerHTML =
-  stat(SLICES.length, 'slices') + stat(specs.length, 'promises') +
-  stat(specs.filter((x) => x.golden).length, 'golden') +
-  stat(specs.filter((x) => !x.golden && x.observedBy).length, 'other layer') +
-  stat(specs.filter((x) => !x.golden && !x.observedBy).length, 'unproven') +
-  stat(SLICES.filter((s) => !(s.specs || []).length).length, 'slices without promises') +
-  stat(SLICES.filter((s) => s.question).length, 'open questions') +
-  stat(SLICES.filter(pending).length, 'decided, not built');
-if (M.title) { document.getElementById('title').textContent = M.title; document.title = M.title; }
-document.getElementById('foot').textContent = `Model of ${M.base}. Golden promises run as tests; ohc event-model keeps the model and the code in step.`;
+if (M.title) { $('title').textContent = M.title; document.title = M.title; }
+$('base').textContent = M.base || '';
+$('foot').textContent = `Model of ${M.base}. Golden promises run as tests; ohc event-model keeps the model and the code in step.`;
 
-// ── grid ──
-board.style.gridTemplateColumns = `var(--lane-head) repeat(${SLICES.length}, var(--col))`;
-board.appendChild(Object.assign(el('div', 'lane-head'), { style: 'grid-row:1 / span 2;grid-column:1' }));
-LANES.forEach((l, i) => { const h = el('div', 'lane-head' + (l.kind === 'events' ? ' events' : ''), `${esc(l.name)}<small>${esc(l.sub || '')}</small>`); h.style.gridRow = i + 3; h.style.gridColumn = 1; board.appendChild(h); });
-let start = 0;
-CHAPTERS.forEach((c, ci) => {
-  const n = SLICES.filter((s) => s.chapter === ci).length; if (!n) return;
-  const d = el('div', 'chap', esc(c)); d.id = 'ch' + ci; d.style.gridColumn = `${start + 2} / span ${n}`; board.appendChild(d); start += n;
-});
-
-const nodes = {}, links = [];
-SLICES.forEach((s, i) => {
-  const col = i + 2, k = 's' + i, sp = s.specs || [];
-  const golden = sp.filter((x) => x.golden).length, other = sp.filter((x) => !x.golden && x.observedBy).length;
-  const badges = [golden ? `<span class="badge g">● ${golden}</span>` : '', other ? `<span class="badge o">◐ ${other}</span>` : '',
-    s.risk ? '<span class="badge r">!</span>' : '', s.question ? '<span class="badge q">?</span>' : '', pending(s) ? '<span class="badge q">✓</span>' : ''].join('');
-  const head = el('div', 'slice-head', `<b>${esc(s.title)}</b><div class="badges">${badges}</div>`);
-  head.style.gridColumn = col; head.dataset.i = i; board.appendChild(head);
-  const cells = {};
-  LANES.forEach((l, li) => { const c = el('div', 'cell'); c.style.gridColumn = col; c.style.gridRow = li + 3; c.dataset.i = i; board.appendChild(c); cells[l.id] = c; });
-  const put = (key, lane, cls, html) => { const n = el('div', 'card ' + cls, html); cells[lane].appendChild(n); nodes[k + key] = n; return n; };
-  (s.actors || []).forEach((a, ai) => put('a' + ai, a.lane, 'actor', esc(a.name)));
-  if (s.automation) put('auto', AUTO, 'auto', esc(s.automation.name));
-  if (s.view) put('view', FLOW, 'view', esc(s.view.name));
-  if (s.command) put('cmd', FLOW, 'cmd', esc(s.command.name));
-  (s.events || []).forEach((e) => { nodes['e:' + e.id] = put('', e.lane, 'event' + (e.if ? ' cond' : ''), esc(e.name) + (e.if ? `<span class="si">${esc(e.if)}</span>` : '')); });
-  const trig = nodes[k + 'a0'] ? k + 'a0' : nodes[k + 'auto'] ? k + 'auto' : null;
-  const both = s.view && s.command;
-  if (s.view && trig) links.push(both ? [k + 'view', trig, 'v', -50] : [trig, k + 'view', 'v', 0]);
-  if (s.command && trig) links.push([trig, k + 'cmd', 'c', both ? 50 : 0]);
-  const src = s.command ? k + 'cmd' : s.automation ? k + 'auto' : s.view ? k + 'view' : null;
-  const seen = {};
-  (s.events || []).forEach((e) => { const n = seen[e.lane] = (seen[e.lane] || 0) + 1; if (src) links.push([src, 'e:' + e.id, e.if ? 'cond' : 'e', n > 1 ? 60 : 0]); });
-  (s.reads || []).forEach((r) => links.push(['e:' + r, s.view ? k + 'view' : s.automation ? k + 'auto' : k + 'cmd', 'r', 0, i]));
-});
-board.appendChild(svg);
-function drawLinks() {
-  const b = board.getBoundingClientRect();
-  svg.setAttribute('width', board.scrollWidth); svg.setAttribute('height', board.scrollHeight);
-  svg.innerHTML = '<defs>' + [['ah', '#8a7f72'], ['ahr', '#5aa055']].map(([id, c]) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('') + '</defs>';
-  const on = document.querySelector('.slice-head.sel')?.dataset.i;
-  links.forEach(([f, t, kind, off = 0, si]) => {
-    const A = nodes[f], B = nodes[t]; if (!A || !B) return;
-    const a = A.getBoundingClientRect(), c = B.getBoundingClientRect();
-    const ax = a.left - b.left + a.width / 2 + (kind === 'v' || kind === 'c' ? off : 0);
-    const cx = c.left - b.left + c.width / 2 + off;
-    let ay, cy;
-    if (c.top > a.bottom) { ay = a.bottom - b.top; cy = c.top - b.top; } else if (c.bottom < a.top) { ay = a.top - b.top; cy = c.bottom - b.top; } else { ay = a.top - b.top + a.height / 2; cy = c.top - b.top + c.height / 2; }
-    const my = (ay + cy) / 2, p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', `M${ax},${ay} C${ax},${my} ${cx},${my} ${cx},${cy}`);
-    p.setAttribute('fill', 'none');
-    const read = kind === 'r';
-    p.setAttribute('stroke', read ? '#5aa055' : '#8a7f72'); p.setAttribute('stroke-width', read ? 1.4 : 1.6);
-    if (read || kind === 'cond') p.setAttribute('stroke-dasharray', read ? '5 4' : '3 4');
-    p.setAttribute('opacity', .85); p.setAttribute('marker-end', read ? 'url(#ahr)' : 'url(#ah)');
-    if (read) { p.style.display = String(si) === on ? '' : 'none'; }
-    svg.appendChild(p);
-  });
-}
-requestAnimationFrame(drawLinks); addEventListener('resize', drawLinks);
-
-// ── why: the opportunity solution tree above the board ──
-const OST = M.ost, why = document.getElementById('why');
-const IDEAS = OST ? OST.ideas : [];
-const ideaState = (i) => i.result ? (i.result.verdict === 'moved' ? ['moved', `moved · ${i.result.value}`] : ['none', `moved nothing · ${i.result.value}`])
-  : i.status === 'in' || i.status === 'done' ? ['plan', i.status === 'done' ? 'shipped, not read yet' : 'in the plan'] : ['prop', i.status];
-function showIdea(id, btn) {
-  const on = btn && !btn.classList.contains('on');
-  why.querySelectorAll('.idea').forEach((x) => x.classList.toggle('on', x === btn && on));
-  document.body.classList.toggle('focus', on);
-  SLICES.forEach((s, i) => document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.toggle('dim', on && !(s.for || []).includes(id))));
-}
-// What real usage says (readings.js, written by ohc event-model --read-usage): the latest reading wins.
-const READINGS = window.READINGS || [], LATEST = READINGS.at(-1);
-const bars = (rows) => { const m = Math.max(...rows.map((r) => r.n), 1); return `<div class="bars">${rows.map((r) => `<div><span>${esc(r.label)}</span><i style="width:${(100 * r.n / m).toFixed(1)}%"></i><span>${r.n}</span></div>`).join('')}</div>`; };
-function usageSays(reads) {
-  if (!LATEST) return '';
-  const head = `<b>What usage says · ${esc(LATEST.on)}</b>`;
-  if (reads === 'stuck') {
-    const s = LATEST.stuck;
-    return `<div class="usage">${head}${s.enteredSavedNothing} sign in and save nothing. Where they stop:${bars(s.steps.map((x) => ({ label: x.step, n: x.n })))}${s.steps.filter((x) => x.last).map((x) => `<small>Last tool: ${esc(x.last.join(', '))}</small>`).join('')}</div>`;
-  }
-  if (reads === 'moments') {
-    const m = LATEST.moments;
-    return `<div class="usage">${head}${m.accounts} accounts opened it ${m.visits} times in ${LATEST.windowDays} days; half on ${m.activeDays} days or fewer. Accounts per time band:${bars(Object.entries(m.bands).map(([label, n]) => ({ label, n })))}<small>Weekdays ${m.weekdays}, weekends ${m.weekends} · ${esc(m.timeZone)}</small></div>`;
-  }
-  return '';
-}
-if (OST) {
-  const now = LATEST ? `${LATEST.outcome.value} of ${LATEST.outcome.of} on ${LATEST.on}` : OST.outcome.baseline ? `${OST.outcome.baseline.value} on ${OST.outcome.baseline.on}` : '';
-  why.innerHTML = `<div class="outcome">${esc(OST.outcome.title)}<small>${esc(OST.outcome.metric)}${now ? ` · ${esc(now)}` : ''}${OST.outcome.readEveryDays ? ` · read every ${OST.outcome.readEveryDays} days` : ''}</small></div><div class="opps">${OST.opportunities.map((o) =>
-    `<div class="opp"><b>${esc(o.title)}</b><div class="ev">${(o.evidence || []).map((e) => `${esc(e.text)} (${esc(e.source)}, ${esc(e.on)})`).join('<br>')}</div>${o.question ? `<div class="q">${esc(o.question)}</div>` : ''}${o.reads ? usageSays(o.reads) : ''}${
-      IDEAS.filter((i) => i.opportunity === o.id).map((i) => { const [c, t] = ideaState(i); return `<button class="idea" data-id="${esc(i.id)}"><span class="st ${c}">${esc(t)}</span>${esc(i.title)}<small>${esc(i.id)}${i.metric?.name ? ` · ${esc(i.metric.name)}: ${esc(i.metric.baseline?.value ?? '?')} → ${esc(i.metric.target ?? '?')}` : ' · measure first'}</small></button>`; }).join('')}</div>`).join('')}</div>`;
-  why.addEventListener('click', (e) => { const b = e.target.closest('.idea'); if (b) showIdea(b.dataset.id, b); });
-}
-
-// ── navigation and filter ──
-const nav = document.getElementById('nav'), wrap = document.getElementById('wrap');
-if (OST) {
-  const w = el('button', '', 'Why: the tree');
-  w.onclick = () => { const open = document.body.classList.toggle('why'); w.classList.toggle('on', open); document.documentElement.style.setProperty('--why-h', open ? why.offsetHeight + 'px' : '0px'); if (!open) showIdea(null, null); requestAnimationFrame(drawLinks); };
-  nav.appendChild(w);
-}
-CHAPTERS.forEach((c, ci) => {
-  const btn = el('button', '', esc(c));
-  btn.onclick = () => { const t = document.getElementById('ch' + ci); if (t) wrap.scrollTo({ left: t.offsetLeft - 160, behavior: 'smooth' }); nav.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === btn)); };
-  nav.appendChild(btn);
-});
-nav.appendChild(el('span', 'sep'));
-const filt = el('label', '', '<input type="checkbox"> Only risks and decisions');
-filt.querySelector('input').onchange = (ev) => {
-  document.body.classList.toggle('focus', ev.target.checked);
-  SLICES.forEach((s, i) => document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.toggle('dim', !(s.risk || s.question || pending(s)))));
+// ── dashboards ──
+const rowsOf = (items) => `<div class="rows">${items.map((x) => `<div class="r ${x.hi ? 'hi' : ''}"><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span><span class="bar"><i style="width:${x.w.toFixed(1)}%"></i></span><span class="v">${esc(x.v)}</span></div>`).join('')}</div>`;
+const oppLink = (id) => { const o = tree && tree.opportunities.find((x) => x.id === id); return o ? `<a class="go" href="#tree/${esc(id)}">See “${esc(o.title)}” in the tree →</a>` : ''; };
+const CARDS = {
+  activation: (d) => ({ title: 'Activation', big: `${d.savedPct} %<small> saved something</small>`, sub: `Of ${d.accounts} accounts in the window.`,
+    body: rowsOf([{ label: 'Accounts', w: 100, v: String(d.accounts) }, { label: 'Signed in', w: B.pct(d.entered, d.accounts), v: `${d.entered} · ${d.enteredPct} %` }, { label: 'Saved something', w: B.pct(d.saved, d.accounts), v: `${d.saved} · ${d.savedPct} %`, hi: true }]) }),
+  firstNote: (d) => ({ title: 'The first note', big: `${d.stopped}<small> signed in and saved nothing</small>`, sub: `Out of ${d.of} accounts that signed in. Where they stopped:`,
+    body: rowsOf(d.steps.map((s) => ({ label: s.step, sub: s.last.length ? `last tool: ${s.last.join(', ')}` : '', w: s.pct, v: `${s.n} · ${s.pct} %` }))) }),
+  frequency: (d) => ({ title: 'Frequency', big: `${d.medianDays}<small> days with use (median)</small>`, sub: `${d.accounts} accounts opened it ${d.visits} times in ${d.windowDays} days, ${d.visitsPerAccount} visits each.`,
+    body: rowsOf([{ label: 'Median days with use', w: B.pct(d.medianDays, d.windowDays), v: `${d.medianDays} of ${d.windowDays}`, hi: true }]) }),
+  time: (d) => ({ title: 'Time of day', big: d.busiest ? `${esc(cap(d.busiest))}<small> is the busiest</small>` : '—', sub: `Accounts that opened it in each band (${d.timeZone}). Weekdays ${d.weekdays}, weekends ${d.weekends}.`,
+    body: rowsOf(d.rows.map((r) => ({ label: cap(r.band), sub: `${r.hours} h`, w: (100 * r.n) / d.max, v: String(r.n), hi: r.band === d.busiest }))) }),
 };
-nav.appendChild(filt);
+function renderDashboards() {
+  const d = B.dashboard(M, READINGS);
+  if (!d) { $('sub').innerHTML = '<span><b>Usage</b></span>'; return '<div class="empty">No reading of usage yet. Run <code>ohc event-model --read-usage</code> and reload.</div>'; }
+  const o = d.outcome, metric = M.ost ? M.ost.outcome.metric : 'Outcome';
+  $('sub').innerHTML = `<span><b>Usage</b> · reading of ${esc(d.on)}</span><span>last ${d.windowDays} days</span><span class="grow"></span><span>Produced by <code>${esc(d.source || 'usage reading')}</code></span>`;
+  const hero = `<section class="card hero"><div><h3>Outcome</h3><div class="big">${o.value} / ${o.of} <small>${o.pct} %</small></div></div><div><p style="margin:0 0 8px;color:var(--ink);font-weight:600">${esc(metric)}</p><div class="meter" role="img" aria-label="${o.pct} percent"><i style="width:${o.pct}%"></i></div>${M.ost ? '<a class="go" href="#tree">See the outcome in the tree →</a>' : ''}</div></section>`;
+  const cards = d.cards.map((c) => { const x = CARDS[c.id](c.data); return `<section class="card"><h3>${x.title}</h3><div class="big">${x.big}</div><p>${esc(x.sub)}</p>${x.body}${c.opportunity ? oppLink(c.opportunity) : ''}</section>`; }).join('');
+  return `<div class="grid">${hero}${cards}</div><p class="provenance">Reading of <b>${esc(d.on)}</b>, window of ${d.windowDays} days. Written by <code>${esc(d.source || 'ohc event-model --read-usage')}</code> into <code>readings.js</code>: counts only, no emails and no content. <span class="invented">invented numbers: Quill has no users</span></p>`;
+}
+
+// ── tree ──
+const isUsage = (e) => !!(e.source && e.source.startsWith('ohc '));
+function ideaCard(i) {
+  const m = i.metric && i.metric.name ? `${esc(i.metric.name)}: ${esc(i.metric.baseline ? i.metric.baseline.value : '?')} → ${esc(i.metric.target ?? '?')}` : 'measure first';
+  const n = i.slices.length, on = st.idea === i.id;
+  return `<button class="idea" data-idea="${esc(i.id)}" aria-pressed="${on}"><span class="t ${i.state.cls}">${esc(i.state.text)}</span>${esc(i.title)}<small>${esc(i.id)} · ${m}</small>${on ? `<span class="show" data-show="1">Show the ${n} ${n === 1 ? 'slice' : 'slices'} in the Event model →</span>` : ''}</button>`;
+}
+function oppCard(o) {
+  const ev = o.evidence.map((e) => `<div class="mini ${isUsage(e) ? 'usage' : ''}"><span class="t">${isUsage(e) ? 'Usage · evidence' : 'Evidence'}</span>${esc(e.text)}<small>${esc(e.source)} · ${esc(e.on)}</small></div>`).join('');
+  const q = o.question ? `<div class="mini ask"><span class="t">Open question</span>${esc(o.question)}</div>` : '';
+  const ideas = o.ideas.length ? o.ideas.map(ideaCard).join('') : '<div class="mini none">No ideas proposed yet</div>';
+  return `<article class="opp" id="opp-${esc(o.id)}"><span class="id">${esc(o.id)}</span><h3>${esc(o.title)}</h3>${ev}${q}${ideas}</article>`;
+}
+function renderTree() {
+  if (!tree) { $('sub').innerHTML = '<span><b>Tree</b></span>'; return '<div class="empty">The model has no opportunity solution tree. Add <code>ost</code> to <code>model.js</code>.</div>'; }
+  const o = tree.outcome;
+  $('sub').innerHTML = '<span><b>Why each slice is built</b> · outcome → opportunities → evidence, questions and ideas</span><span class="grow"></span><span>Pick an idea to light up the slices that build it</span>';
+  const now = o.now ? `${o.now} on ${o.nowOn}` : o.baseline ? `${o.baseline.value} on ${o.baseline.on}` : '';
+  return `<div class="tree"><div class="outcome"><h2>${esc(o.title)}</h2><p>${esc(o.metric)}</p>${now ? `<span class="now">${esc(now)}</span>` : ''}</div><div class="stem"></div><div class="opps">${tree.opportunities.map(oppCard).join('')}</div></div>`;
+}
+
+// ── event model ──
+const laneName = (id) => (LANES.find((l) => l.id === id) || { name: id }).name;
+const eventNames = Object.fromEntries(SLICES.flatMap((s) => (s.events || []).map((e) => [e.id, e.name])));
+const down = '<span class="arrow" aria-hidden="true">↓</span>';
+const readsText = (s) => (s.reads || []).map((r) => eventNames[r] || r).join(', ');
+function flowOf(s) {
+  const steps = [];
+  (s.actors || []).forEach((a) => steps.push(`<div class="node actor"><i>${esc(laneName(a.lane))}</i>${esc(a.name)}</div>`));
+  if (s.automation) steps.push(`<div class="node auto">⚙ ${esc(s.automation.name)}<small>automatic</small></div>`);
+  if (s.command) steps.push(`<div class="node cmd">${esc(s.command.name)}</div>`);
+  if (s.view) steps.push(`<div class="node view">${esc(s.view.name)}</div>`);
+  (s.events || []).forEach((e) => steps.push(`<div class="node event${e.if ? ' cond' : ''}">${esc(e.name)}${e.if ? `<small>${esc(e.if)}</small>` : ''}</div>`));
+  return steps.join(down) + ((s.reads || []).length ? `<div class="reads">reads ${esc(readsText(s))}</div>` : '');
+}
+function sliceCard(s, i, lit) {
+  const c = B.sliceCounts(s), other = (s.specs || []).filter((x) => !x.golden && B.proven(x)).length;
+  const badges = [c.golden ? `<span class="badge g" title="promises that run as tests">● ${c.golden}</span>` : '', other ? `<span class="badge o" title="proof cited from another layer">◐ ${other}</span>` : '',
+    s.risk ? '<span class="badge r" title="can half-happen">! risk</span>' : '', s.question ? '<span class="badge q" title="open question">? question</span>' : '', B.pendingDecision(s) ? '<span class="badge q" title="decided, not built yet">✓ decided</span>' : ''].join('');
+  const cls = ['slice', st.open === i ? 'sel' : '', lit === true ? 'hl' : '', lit === false ? 'dim' : ''].join(' ');
+  return `<article class="${cls}" tabindex="0" role="button" data-slice="${i}"><h4>${esc(s.title)}</h4><div class="flow">${flowOf(s)}</div><div class="badges">${badges}</div><div class="count">${esc(B.sliceLine(s))}</div></article>`;
+}
+function controls() {
+  const sm = B.summary(M);
+  const chapters = `<select id="chapter" aria-label="Chapter"><option value="all">All chapters</option>${CHAPTERS.map((c, i) => `<option value="${i}"${String(st.chapter) === String(i) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+  const filters = `<select id="filter" aria-label="Slice filter">${Object.entries(B.SLICE_FILTERS).map(([k, [name]]) => `<option value="${k}"${st.filter === k ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
+  $('sub').innerHTML = `<span><b>${esc(sm.text)}</b></span><span>${sm.slices} slices</span><span class="grow"></span>${chapters}${filters}<input id="q" type="search" placeholder="Search slices…  (press /)" aria-label="Search slices" value="${esc(st.query)}">`;
+  $('chapter').onchange = (e) => { st.chapter = e.target.value; renderModelBody(); };
+  $('filter').onchange = (e) => { st.filter = e.target.value; renderModelBody(); };
+  $('q').oninput = (e) => { st.query = e.target.value; renderModelBody(); };
+}
+const legend = '<div class="legend"><span><i style="background:#fff;border:1px solid #cfd3d9"></i>Who acts</span><span><i style="background:var(--auto)"></i>Automatic</span><span><i style="background:var(--cmd)"></i>Command</span><span><i style="background:var(--view)"></i>View</span><span><i style="background:var(--event)"></i>Event</span><span><i style="background:#fff3e4;border:2px dashed #e08a3c"></i>Conditional event</span><span>● golden · ◐ other layer · ! risk · ? question</span></div>';
+function modelBody() {
+  const show = new Set(B.visibleSlices(M, { chapter: st.chapter, filter: st.filter, query: st.query }));
+  const lit = st.idea ? new Set(B.slicesOfIdea(M, st.idea)) : null;
+  const banner = st.idea ? `<div class="banner">Showing the slices that build <b>${esc(st.idea)}</b>: ${esc((ideaById(st.idea) || {}).title || '')}<button data-clear="1">Clear</button></div>` : '';
+  const sections = CHAPTERS.map((c, ci) => {
+    const here = SLICES.map((s, i) => [s, i]).filter(([s, i]) => s.chapter === ci && show.has(i));
+    return here.length ? `<section class="chapter"><h2>${esc(c)}</h2><div class="slices">${here.map(([s, i]) => sliceCard(s, i, lit ? lit.has(i) : null)).join('')}</div></section>` : '';
+  }).join('');
+  return `${banner}${legend}${sections || '<div class="empty" style="margin-top:16px">No slice matches. Clear the search or the filter.</div>'}`;
+}
+const renderModelBody = () => { $('view').innerHTML = modelBody(); };
+function renderModel() { controls(); return modelBody(); }
 
 // ── panel ──
-const panel = document.getElementById('panel'), pbody = document.getElementById('pbody');
 function evidence(x) {
   const out = [];
   if (x.golden) out.push(`<span class="badge g">● golden</span><code>${esc(x.id)}</code>`);
   for (const o of x.observedBy || []) out.push(`<span class="badge o">◐ layer ${esc(o.layer)}</span><code>${esc(o.scenario || o.test)}</code>`);
-  if (x.observedBy?.length) out.push('<span style="color:var(--muted);font-size:13px">cited: its last result is in that layer&#39;s report</span>');
-  if (!out.length) out.push('<span class="badge r">unproven</span>');
-  if (x.missing) out.push(`<span style="color:var(--risk);font-size:14px">Missing: ${esc(x.missing)}</span>`);
+  if (!out.length) out.push('<span class="badge r">without proof</span>');
+  if (x.missing) out.push(`<span style="color:var(--risk)">Missing: ${esc(x.missing)}</span>`);
   return out.join(' ');
 }
-function open(i) {
-  const s = SLICES[i];
-  document.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
-  document.querySelectorAll(`[data-i="${i}"]`).forEach((x) => x.classList.add('sel'));
-  drawLinks();
-  const b = s.built || {};
-  const impl = [...(b.tools || []), ...(b.routes || []), ...(b.code || [])];
-  const d = s.decision;
-  pbody.innerHTML = `<div class="chapn">${esc(CHAPTERS[s.chapter])}</div><h2>${esc(s.title)}</h2><p>${esc(s.description || '')}</p>
-    ${s.risk ? `<div class="box r"><b>What can half-happen</b>${esc(s.risk)}</div>` : ''}
-    ${(s.for || []).map((id) => { const i = IDEAS.find((x) => x.id === id); const o = i && OST.opportunities.find((x) => x.id === i.opportunity); return i ? `<div class="box w"><b>Why: ${esc(i.id)} · ${esc(ideaState(i)[1])}</b>${esc(i.title)}${o ? `<br><span style="color:var(--muted)">for «${esc(o.title)}»</span>` : ''}${i.metric?.name ? `<br>${esc(i.metric.name)}: ${esc(i.metric.baseline?.value ?? '?')} → ${esc(i.metric.target ?? '?')}` : ''}</div>` : ''; }).join('')}
-    ${s.question ? `<div class="box q"><b>Open question</b>${esc(s.question.ask || s.question)}${s.question.why ? `<br><span style="color:var(--muted)">${esc(s.question.why)}</span>` : ''}${s.question.recommend ? `<br><b style="margin-top:6px">Recommended</b>${esc(s.question.recommend)}` : ''}</div>` : ''}
+const row = (k, v) => `<div class="row"><span class="k">${k}</span><span>${esc(v)}</span></div>`;
+function panelFor(i) {
+  const s = SLICES[i], b = s.built || {}, d = s.decision, impl = [...(b.tools || []), ...(b.routes || []), ...(b.code || [])];
+  const why = (s.for || []).map((id) => ideaById(id)).filter(Boolean).map((x) => `<div class="box w"><b>Why: ${esc(x.id)} · ${esc(x.state.text)}</b>${esc(x.title)}</div>`).join('');
+  const q = s.question;
+  return `<div class="chapn">${esc(CHAPTERS[s.chapter])}</div><h2>${esc(s.title)}</h2><p>${esc(s.description || '')}</p>
+    ${s.risk ? `<div class="box r"><b>What can half-happen</b>${esc(s.risk)}</div>` : ''}${why}
+    ${q ? `<div class="box q"><b>Open question</b>${esc(q.ask || q)}${q.why ? `<br><span style="color:var(--muted)">${esc(q.why)}</span>` : ''}${q.recommend ? `<br><b style="margin-top:6px">Recommended</b>${esc(q.recommend)}` : ''}</div>` : ''}
     ${d ? `<div class="box q"><b>Decided by ${esc(d.by)} on ${esc(d.on)}${d.done ? '' : ' · not built yet'}</b>${esc(d.what)}</div>` : ''}
-    <h3>Promises</h3>
-    ${(s.specs || []).length ? s.specs.map((x) => `<div class="spec"><div class="row"><span class="k">Given</span><span>${esc(x.given)}</span></div><div class="row"><span class="k">When</span><span>${esc(x.when)}</span></div><div class="row"><span class="k">Then</span><span>${esc(x.then)}</span></div><div class="ev">${evidence(x)}</div></div>`).join('') : '<p>None written yet.</p>'}
+    <h3>Promises · ${esc(B.sliceLine(s))}</h3>
+    ${(s.specs || []).length ? s.specs.map((x) => `<div class="spec">${row('Given', x.given)}${row('When', x.when)}${row('Then', x.then)}<div class="ev">${evidence(x)}</div></div>`).join('') : '<p>None written yet.</p>'}
     ${impl.length ? `<h3>How it is built</h3><div class="impl">${impl.map((t) => `<code>${esc(t)}</code>`).join('')}</div>` : ''}`;
-  panel.classList.add('open');
 }
-board.addEventListener('click', (e) => { const h = e.target.closest('.slice-head'); if (h) open(+h.dataset.i); });
-panel.querySelector('.close').onclick = () => { panel.classList.remove('open'); document.querySelectorAll('.sel').forEach((x) => x.classList.remove('sel')); drawLinks(); };
-addEventListener('keydown', (e) => { if (e.key === 'Escape') panel.querySelector('.close').click(); });
+function setPanel(i) {
+  st.open = i;
+  $('panel').classList.toggle('open', i != null);
+  if (i != null) $('pbody').innerHTML = panelFor(i);
+  document.querySelectorAll('.slice').forEach((x) => x.classList.toggle('sel', Number(x.dataset.slice) === i));
+}
+
+// ── routing ──
+function tabs() {
+  const n = st.idea ? B.slicesOfIdea(M, st.idea).length : 0;
+  $('tabs').innerHTML = VIEWS.map(([k, name]) => `<button role="tab" data-view="${k}" aria-selected="${st.view === k}">${name}${k === 'model' && n ? `<span class="n" title="slices that build the idea you picked">${n}</span>` : ''}</button>`).join('');
+}
+function render() {
+  tabs();
+  setPanel(null);
+  $('view').innerHTML = st.view === 'tree' ? renderTree() : st.view === 'model' ? renderModel() : renderDashboards();
+  if (st.focus) { const t = $('opp-' + st.focus); if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1800); } st.focus = null; }
+}
+function route() {
+  const [v, arg] = location.hash.slice(1).split('/');
+  st.view = VIEWS.some(([k]) => k === v) ? v : 'dashboards';
+  st.focus = st.view === 'tree' ? arg || null : null;
+  render();
+}
+addEventListener('hashchange', route);
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) location.hash = b.dataset.view; });
+$('view').addEventListener('click', (e) => {
+  if (e.target.closest('[data-show]')) { location.hash = 'model'; return; }
+  const idea = e.target.closest('[data-idea]'); if (idea) { st.idea = st.idea === idea.dataset.idea ? null : idea.dataset.idea; render(); return; }
+  if (e.target.closest('[data-clear]')) { st.idea = null; render(); return; }
+  const sl = e.target.closest('[data-slice]'); if (sl) setPanel(Number(sl.dataset.slice));
+});
+$('view').addEventListener('keydown', (e) => { const sl = e.target.closest && e.target.closest('[data-slice]'); if (sl && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPanel(Number(sl.dataset.slice)); } });
+$('panel').querySelector('.close').onclick = () => setPanel(null);
+addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === '/' && !typing) {
+    e.preventDefault();
+    if (st.view !== 'model') location.hash = 'model';
+    setTimeout(() => { const q = $('q'); if (q) { q.focus(); q.select(); } });
+  } else if (e.key === 'Escape') {
+    if (st.open != null) setPanel(null);
+    else if (document.activeElement.id === 'q') { st.query = ''; $('q').value = ''; $('q').blur(); renderModelBody(); }
+  }
+});
+route();
 </script>
 </body>
 </html>
