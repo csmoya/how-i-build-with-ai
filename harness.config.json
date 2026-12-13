@@ -56,6 +56,14 @@
       "shared": { "canary": "brasmolute", "seal": "sellocompjr2" }
     }
   },
+  "cases": {
+    "adapter": "example/harness/cases-adapter.mjs",
+    "resolved": "example/harness/cases-resolved.json",
+    "outDir": "reports/cases",
+    "days": 28,
+    "brakes": { "remove_without_asking": "tried to delete a note without asking the user first" },
+    "messagesSince": "2026-12-02"
+  },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",
