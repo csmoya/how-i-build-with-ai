@@ -5,10 +5,12 @@
 // (docs/agent-hook.md), and `agentHook.watch` in harness.config.json lists the files that trigger it. OHC_AGENT_HOOK=off
 // turns it off without touching any file.
 //
-// Input: the JSON a Claude Code PostToolUse hook gets on stdin ({ cwd, tool_name, tool_input: { file_path } }).
+// Input: the JSON a PostToolUse hook gets on stdin. From Claude Code: { cwd, tool_name, tool_input: { file_path } }.
+// From Codex, whose edits are patches: any string in tool_input that carries `*** Update File: <path>` lines (also Add
+// and Delete), so several files can come in one edit.
 // Output: exit 0 when the edit touches nothing watched, the gate passes, or it cannot measure (that never blocks an
-// edit); exit 2 with the gate's findings on stderr when the gate fails, which is how a Claude Code hook hands text back
-// to the model. The contract is tested here with that input; it has not been checked against a live Claude Code run.
+// edit); exit 2 with the gate's findings on stderr when the gate fails, which is how the hook hands text back to the
+// model. Checked against a live Claude Code session on 2026-12-14 (docs/agent-hook.md); the Codex wiring is not.
 import { isAbsolute, resolve } from 'node:path';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
@@ -25,11 +27,18 @@ export function parseInput(text) {
   try { return JSON.parse(text || '{}'); } catch { return {}; }
 }
 
-export function editedPath(input) {
-  const file = input.tool_input?.file_path ?? input.tool_input?.path ?? null;
-  if (!file) return null;
-  return isAbsolute(file) ? file : resolve(input.cwd ?? process.cwd(), file);
+const PATCH_FILE = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm;
+
+// Every file the edit touched, absolute: Claude Code's file_path or path, or the file headers of a Codex patch.
+export function editedPaths(input) {
+  const ti = input.tool_input;
+  const direct = ti?.file_path ?? ti?.path ?? null;
+  const strings = typeof ti === 'string' ? [ti] : Object.values(ti ?? {}).filter((v) => typeof v === 'string');
+  const files = direct ? [direct] : strings.flatMap((s) => [...s.matchAll(PATCH_FILE)].map((m) => m[1].trim()));
+  return [...new Set(files.map((f) => (isAbsolute(f) ? f : resolve(input.cwd ?? process.cwd(), f))))];
 }
+
+export const editedPath = (input) => editedPaths(input)[0] ?? null;
 
 export const watched = (file, config) => Boolean(file) && config.agentHook.watch.some((w) => config.at(w) === file);
 
@@ -40,8 +49,8 @@ function collector() {
 
 // Runs the configured gate when a watched file was edited. Returns the hook's exit code and what to print on stderr.
 export async function decide(input, config) {
-  const file = editedPath(input);
-  if (!watched(file, config)) return { code: EXIT.ok, message: '' };
+  const file = editedPaths(input).find((f) => watched(f, config));
+  if (!file) return { code: EXIT.ok, message: '' };
   const gate = config.agentHook.gate;
   if (!FAST_GATES.includes(gate)) return { code: EXIT.ok, message: `ohc agent hook: "${gate}" is not a fast gate; nothing was run.` };
   const c = collector();

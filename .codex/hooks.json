@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          { "type": "command", "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\"", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

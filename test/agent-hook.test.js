@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runHook, decide, editedPath, disabled, FAST_GATES } from '../src/agent-hook.mjs';
+import { runHook, decide, editedPath, editedPaths, disabled, FAST_GATES } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { TOOLS } from '../example/src/tools.mjs';
 import { tempProject } from './helpers.mjs';
@@ -40,6 +40,18 @@ test('an edit to a watched file that loses a query exits 2 and hands the loss ba
   const said = [];
   assert.equal(await runHook({ stdin: edit('tools.json', root), env: {}, config, err: (m) => said.push(m) }), 2);
   assert.match(said.join('\n'), /ohc discovery failed after the edit to .*tools\.json/);
+  assert.match(said.join('\n'), /lost: "write this down" -> no tool at all/);
+});
+
+test('a Codex patch edit: the watched file is found among the patch headers and the loss is handed back', async () => {
+  const { config, root } = project(tidier);
+  const patch = (files) => JSON.stringify({ cwd: root, hook_event_name: 'PostToolUse', tool_name: 'apply_patch',
+    tool_input: { command: ['*** Begin Patch', ...files.map((f) => `*** Update File: ${f}\n@@\n-a\n+b`), '*** End Patch'].join('\n') } });
+  assert.deepEqual(editedPaths(JSON.parse(patch(['notes.md', 'tools.json']))), [`${root}/notes.md`, `${root}/tools.json`]);
+  assert.deepEqual(editedPaths({ cwd: '/a', tool_input: '*** Add File: b.js\n+x' }), ['/a/b.js']);
+  assert.deepEqual(await decide(JSON.parse(patch(['notes.md'])), config), { code: 0, message: '' });
+  const said = [];
+  assert.equal(await runHook({ stdin: patch(['notes.md', 'tools.json']), env: {}, config, err: (m) => said.push(m) }), 2);
   assert.match(said.join('\n'), /lost: "write this down" -> no tool at all/);
 });
 

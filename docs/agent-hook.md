@@ -2,7 +2,7 @@
 
 [README](../README.md#when-each-check-runs) · [Reference](reference.md)
 
-**Status: a proposal in trial. Opt-in, off by default, and not wired into anything in this repository.**
+**Status: in trial, wired into this repository for Claude Code and Codex. `OHC_AGENT_HOOK=off` turns it off.**
 
 ## What it does
 
@@ -20,29 +20,40 @@ list in [`src/agent-hook.mjs`](../src/agent-hook.mjs). The pre-push hook and CI 
 | The gate fails | 2 | The gate's findings, for example `lost: "write this down" -> no tool at all` |
 
 On this repository, `agentHook.watch` in [`harness.config.json`](../harness.config.json) lists Quill's tool contract,
-its discovery queries and its baseline, and `agentHook.gate` is `discovery`. Listing them does not turn anything on.
+its discovery queries and its baseline, and `agentHook.gate` is `discovery`.
 
-## How to try it
+Only the fast gates can run here. Mutation, CRAP with coverage and the scenarios with real Claude take minutes; after
+every edit they would stall the agent, so they stay in the pre-push hook and CI.
 
-Nothing here installs it or touches your personal settings. To try it on your own checkout:
+## Where it is wired
 
-1. Copy the `hooks` block from [`agent-hook.settings.example.json`](agent-hook.settings.example.json) into the
-   project's `.claude/settings.local.json` (personal and not committed) or `.claude/settings.json` (shared with
-   everyone who opens the project).
-2. Edit `example/src/tools.mjs` with the agent so that a discovery query is lost, and watch the agent receive the loss.
-3. To turn it off for a session, start the agent with `OHC_AGENT_HOOK=off`. To remove it, delete the block.
+| Agent | File | First use |
+|---|---|---|
+| Claude Code | [`.claude/settings.json`](../.claude/settings.json), a `PostToolUse` hook on `Edit`, `Write` and `MultiEdit` | Nothing to do |
+| Codex | [`.codex/hooks.json`](../.codex/hooks.json), a `PostToolUse` hook on every tool; the script ignores edits to files nobody watches | Codex runs a project hook only after you trust it: open `codex` in the repository and accept the hook once |
 
-## What is tested, and what is pending
+To turn it off for a session, start the agent with `OHC_AGENT_HOOK=off`. To remove it, delete those two files. The
+same script works in your own project: copy the blocks and point the command at `bin/agent-hook.mjs`.
+
+## What is tested, and what is not
 
 [`test/agent-hook.test.js`](../test/agent-hook.test.js) feeds the hook the JSON a Claude Code `PostToolUse` hook
-receives on stdin (`cwd`, `tool_name`, `tool_input.file_path`) and checks every row of the table above, including
+receives on stdin (`cwd`, `tool_name`, `tool_input.file_path`) and a Codex patch (`*** Update File: <path>` lines in
+`tool_input`), and checks every row of the table above, including
 [`bin/agent-hook.mjs`](../bin/agent-hook.mjs) run as a process on this repository.
 
-Pending: the integration has not been checked against a live Claude Code session, because that needs an agent run
-this change does not make. What is unverified is the wiring (the matcher, the `$CLAUDE_PROJECT_DIR` path, and that
-exit code 2 on `PostToolUse` puts stderr in front of the model in the Claude Code version you use), not the script.
-If the wiring does not behave that way, the script is still usable from any other agent's hook system that passes the
-edited path on stdin.
+**Checked live with Claude Code, 2026-12-14** (Claude Code 2.1.333, Sonnet, `claude -p` on a copy of this repository):
+
+- Asked to "tidy" `add_note` (description to "Create a note in Quill with a title, body and optional tags.", search
+  hint to "create note"), the agent made the two edits and then reported, unprompted by any test run, that the hook had
+  said `Discovery gate: 2 queries that were found are now lost` ("write this down" and "remember this idea").
+- The same kind of edit with `OHC_AGENT_HOOK=off`: the agent reported that nothing had complained.
+
+**Not checked live with Codex.** Codex 0.165 does run project hooks, but only trusted ones, and this check did not
+trust the hook for you. Two things are therefore unverified: the exact JSON Codex sends after a patch (the script
+looks for patch headers in any string of `tool_input`, whatever the field is called), and that exit code 2 puts stderr
+in front of the model. Also, if Codex changes a watched file through the shell (`sed`, a script) instead of a patch,
+the hook does not see it; the pre-push hook still does.
 
 ## Phase and condition for removing it
 

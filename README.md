@@ -76,10 +76,11 @@ This is not a coding agent and does not replace one. It checks what whichever ag
 
 ## When each check runs
 
-Nothing runs on your machine by itself until you install the Git hook (`npm run hooks`). The agent hook is optional
-and off unless you wire it in yourself.
+The Git hook runs once you install it (`npm run hooks`). The agent hook is wired for Claude Code and Codex in this
+repository: it runs the fast discovery check right after the agent edits Quill's tools, so the agent hears about a
+lost query while it still has the context. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
 
-| Check | Before a push (hook installed) | CI | From the agent (optional) |
+| Check | Before a push (hook installed) | CI | From the agent (hook) |
 |---|---|---|---|
 | Lint | Only if ESLint is installed locally | Yes | No |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | No |
@@ -95,7 +96,7 @@ and off unless you wire it in yourself.
 
 Everything in the table can also be run by hand; `npm run gates` runs the seven gate commands at once.
 [`test/triggers.test.js`](test/triggers.test.js) fails if the hook or CI stop running one of them, and it allows a gate
-to be covered through a named test in `npm test` instead of running twice. The optional agent hook, its phase and the
+to be covered through a named test in `npm test` instead of running twice. The agent hook, the live check behind it, its phase and the
 condition for removing it are in [docs/agent-hook.md](docs/agent-hook.md).
 
 ## Quick start
