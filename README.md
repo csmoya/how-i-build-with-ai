@@ -9,12 +9,12 @@ source and run on a small invented server, Quill. Memory Brain stays private.
 
 ## One failure, from the top
 
-In production, an assistant asked to "save article to memory" searched Memory Brain's tools and got five `save_*`
-tools back. `feed_brain`, the one that does it, was not among them. Asked "which account connected", the search
-left out `who_am_i`. In Claude Code the model sees only tool names until it searches, so a tool the search does not
-return does not exist for the model.
+In production, an assistant tried to save an article to Memory Brain. It found five tools, but none could
+save the article. The same thing happened when it tried to identify the connected account. In both cases,
+the failure happened before the assistant could call the right tool.
 
-I refined the search terms and added them to each tool's `anthropic/searchHint`. Hits in the top 5:
+I changed how the tools were described for search. To check whether the change helped beyond the examples
+I had worked on, I measured how often the right tool appeared in the first five results on two sets of queries.
 
 | Query set | Before | After |
 |---|---|---|

@@ -81,7 +81,8 @@ test('the README keeps its exact title, the failure up top, both walkthroughs, t
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.equal(readme.split('\n')[0], '# How I Build Products with AI');
   const top = readme.slice(0, readme.indexOf('## Two ways in'));
-  assert.match(top, /feed_brain/);
+  assert.match(top, /save an article to Memory Brain/);
+  assert.match(top, /46 of 62 .*53 of 62/);
   assert.match(top, /!\[[^\]]+\]\(docs\/img\/how-i-build\.svg\)/);
   for (const link of ['docs/walkthroughs/product.md', 'docs/walkthroughs/engineering.md', 'docs/index.html', 'docs/reference.md']) {
     assert.ok(readme.includes(`](${link}`), `README links ${link}`);

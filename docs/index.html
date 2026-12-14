@@ -32,10 +32,9 @@
       <div class="wrap">
         <p class="kicker">Story A · Memory Brain <span class="ev ev-recorded">Recorded result</span></p>
         <h1 id="a-title">The tool the search did not return.</h1>
-        <p class="lede">In production, an assistant asked to <q>save article to memory</q> searched Memory Brain's tools
-          and got five <code>save_*</code> tools back. <code>feed_brain</code>, the one that saves it, was not among
-          them. Asked <q>which account connected</q>, the search left out <code>who_am_i</code>. In Claude Code a tool
-          the search does not return does not exist for the model.</p>
+        <p class="lede">In production, an assistant tried to save an article to Memory Brain. It found five tools, but none could
+save the article. The same thing happened when it tried to identify the connected account. In both cases,
+the failure happened before the assistant could call the right tool.</p>
 
         <figure class="bars" aria-labelledby="bars-cap">
           <div class="bar-group">
@@ -48,14 +47,13 @@
             <div class="bar-row"><span class="bar-name">before</span><span class="bar"><span class="fill before" style="width:74.2%"></span></span><span class="bar-value">46 / 62</span></div>
             <div class="bar-row"><span class="bar-name">after</span><span class="bar"><span class="fill after" style="width:85.5%"></span></span><span class="bar-value">53 / 62</span></div>
           </div>
-          <figcaption id="bars-cap">Hits in the top 5 of tool search, before and after refining the search terms and
-            adding them to each tool's <code>anthropic/searchHint</code>. Aggregates from Memory Brain's internal
+          <figcaption id="bars-cap">Hits in the top 5 of tool search, before and after revising the search terms. Aggregates from Memory Brain's internal
             record. The queries and the code are private, so these numbers cannot be rerun here.</figcaption>
         </figure>
 
         <div class="four">
           <div><h2 class="mini">How it was found</h2><p>In production use: the right tool was missing from what the search returned.</p></div>
-          <div><h2 class="mini">What changed</h2><p>Search terms refined and added to each tool's search hint.</p></div>
+          <div><h2 class="mini">What changed</h2><p>I revised the search terms and checked the results on a separate set of requests.</p></div>
           <div><h2 class="mini">What still fails</h2><p>Nine queries in the separate set. Removing terms later lost 2 queries on the local evaluator and 3 on the real check.</p></div>
           <div><h2 class="mini">What it does not say</h2><p>Nothing about business results. It measures whether the search finds the tool, nothing more.</p></div>
         </div>

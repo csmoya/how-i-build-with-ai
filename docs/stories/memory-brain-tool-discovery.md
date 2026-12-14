@@ -10,22 +10,15 @@ kind of failure on Quill, in [story B](quill-spanish-queries.md) and in the [dem
 
 ## The problem
 
-Memory Brain is an MCP server that gives AI assistants a memory of your work. In Claude Code the model sees only the
-names of a server's tools until it searches for one, so a tool the search does not return does not exist for the
-model.
-
-Two cases from production:
-
-- Asked to "save article to memory", the search returned five `save_*` tools and left out `feed_brain`, the tool that
-  does it.
-- Asked "which account connected", it left out `who_am_i`.
-
-Neither tool was broken. Both were invisible at the moment they were needed.
+In production, an assistant tried to save an article to Memory Brain. It found five tools, but none could
+save the article. The same thing happened when it tried to identify the connected account. In both cases,
+the failure happened before the assistant could call the right tool.
 
 ## What changed
 
-The search terms were refined and added to each tool's `_meta["anthropic/searchHint"]`, the field Claude Code's tool
-search reads besides the name and the description.
+I revised the search terms and checked whether the right tool appeared among the first five results.
+The separate set mattered because tuning for familiar requests could hide failures on unfamiliar ones.
+The [Quill example](quill-spanish-queries.md) shows how to reproduce this kind of failure with public data.
 
 ## What was measured
 

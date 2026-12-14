@@ -12,10 +12,10 @@
   </style>
   <rect width="1200" height="630" fill="#f5f0e6"/>
   <text x="48" y="60" class="k">MEMORY BRAIN · TOOL DISCOVERY</text>
-  <text x="48" y="110" class="h">"save article to memory" got five save_* tools.</text>
-  <text x="48" y="156" class="h">Not feed_brain, the one that saves it.</text>
+  <text x="48" y="110" class="h">Five tools came back.</text>
+  <text x="48" y="156" class="h">None could save the article.</text>
 
-  <text x="48" y="222" class="sm">Hits in the top 5 of tool search, before and after refining terms in anthropic/searchHint</text>
+  <text x="48" y="222" class="sm">Hits in the top 5 of tool search, before and after refining terms</text>
 
   <!-- Working set -->
   <text x="48" y="282" class="lb">Working set</text>

@@ -7,8 +7,12 @@ repository; every output below comes from running the command on it.
 
 ## The problem
 
-Quill's tools are described only in English. Three of its discovery queries are in Spanish, there on purpose. The gate
-is green.
+Quill's default tool descriptions and search hints are in English. Three test requests are in Spanish.
+All three miss and the gate stays green.
+
+In the [demo](../index.html#try-it), load the Spanish proposal and inspect the hints for `add_note`.
+Quill uses `_meta["anthropic/searchHint"]` to give the search engine extra words to match. Compare the
+results with the original hints, then restore Quill to repeat the experiment.
 
 ```bash
 npm install
