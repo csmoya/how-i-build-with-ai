@@ -11,7 +11,8 @@
 // Output: exit 0 when the edit touches nothing watched, the gate passes, or it cannot measure (that never blocks an
 // edit); exit 2 with the gate's findings on stderr when the gate fails, which is how the hook hands text back to the
 // model. Checked against a live Claude Code session on 2026-12-14 (docs/agent-hook.md); the Codex wiring is not.
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
@@ -40,25 +41,53 @@ export function editedPaths(input) {
 
 export const editedPath = (input) => editedPaths(input)[0] ?? null;
 
-export const watched = (file, config) => Boolean(file) && config.agentHook.watch.some((w) => config.at(w) === file);
+// A watch entry is a file (`src/tools.mjs`), a folder ending in / (`src/mcp/`) or a glob with * and ** (`src/**/*.js`),
+// all relative to harness.config.json.
+export function matcher(entry) {
+  if (entry.endsWith('/')) return (rel) => rel.startsWith(entry);
+  if (!entry.includes('*')) return (rel) => rel === entry;
+  const re = new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '.*')
+    .replace(/\*/g, '[^/]*').replace(/\u0000/g, '(?:.*/)?')}$`);
+  return (rel) => re.test(rel);
+}
+
+export const watched = (file, config) => {
+  if (!file) return false;
+  const rel = relative(config.root, file);
+  return !rel.startsWith('..') && config.agentHook.watch.some((w) => matcher(w)(rel));
+};
+
+// Runs one of the project's own fast checks (agentHook.commands) from the config's folder.
+export function runCommand(command, root) {
+  const r = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8' });
+  return { command, ok: r.status === 0, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+}
 
 function collector() {
   const lines = [];
   return { lines, out: { log: (m) => lines.push(String(m)), error: (m) => lines.push(String(m)) } };
 }
 
-// Runs the configured gate when a watched file was edited. Returns the hook's exit code and what to print on stderr.
-export async function decide(input, config) {
+// Runs the configured gate and the project's own commands when a watched file was edited. Returns the hook's exit code
+// and what to print on stderr.
+export async function decide(input, config, { run = runCommand } = {}) {
   const file = editedPaths(input).find((f) => watched(f, config));
   if (!file) return { code: EXIT.ok, message: '' };
-  const gate = config.agentHook.gate;
-  if (!FAST_GATES.includes(gate)) return { code: EXIT.ok, message: `ohc agent hook: "${gate}" is not a fast gate; nothing was run.` };
-  const c = collector();
-  const result = await (await COMMANDS[gate].load()).run([], { config, out: c.out });
-  if (result === EXIT.failed) {
-    return { code: HOOK_BLOCK, message: [`ohc ${gate} failed after the edit to ${file}:`, ...c.lines].join('\n') };
+  const { gate, commands = [] } = config.agentHook;
+  const said = [];
+  let failed = false;
+  if (gate && !FAST_GATES.includes(gate)) said.push(`ohc agent hook: "${gate}" is not a fast gate; nothing was run.`);
+  else if (gate) {
+    const c = collector();
+    const result = await (await COMMANDS[gate].load()).run([], { config, out: c.out });
+    if (result === EXIT.failed) { failed = true; said.push(`ohc ${gate} failed after the edit to ${file}:`, ...c.lines); }
+    if (result === EXIT.notMeasured) said.push(`ohc agent hook: ${gate} could not measure; not blocking.`);
   }
-  return { code: EXIT.ok, message: result === EXIT.notMeasured ? `ohc agent hook: ${gate} could not measure; not blocking.` : '' };
+  for (const r of commands.map((cmd) => run(cmd, config.root)).filter((x) => !x.ok)) {
+    failed = true;
+    said.push(`\`${r.command}\` failed after the edit to ${file}:`, ...r.output.trimEnd().split('\n').slice(-40));
+  }
+  return { code: failed ? HOOK_BLOCK : EXIT.ok, message: said.join('\n') };
 }
 
 export async function runHook({ stdin, env = process.env, err = (m) => process.stderr.write(`${m}\n`), config } = {}) {

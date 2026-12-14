@@ -1,6 +1,6 @@
 {
   "name": "how-i-build-with-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ship code an AI agent wrote without it breaking: layered checks for Node.js and MCP servers (complexity and CRAP ratchets, mutation on what changed, retrieval and tool-discovery gates, QA scenarios against real Claude).",
   "license": "MIT",
   "author": "Carlos Moya",
@@ -24,7 +24,8 @@
     "node": ">=22"
   },
   "bin": {
-    "ohc": "bin/ohc.mjs"
+    "ohc": "bin/ohc.mjs",
+    "ohc-agent-hook": "bin/agent-hook.mjs"
   },
   "files": [
     "bin",

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runHook, decide, editedPath, editedPaths, disabled, FAST_GATES } from '../src/agent-hook.mjs';
+import { runHook, decide, editedPath, editedPaths, disabled, matcher, runCommand, FAST_GATES } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { TOOLS } from '../example/src/tools.mjs';
 import { tempProject } from './helpers.mjs';
@@ -73,4 +73,33 @@ test('bin/agent-hook.mjs on this repo: stdin in, exit code out, and the example 
   assert.equal(hook(edit(`${ROOT}README.md`)).status, 0);
   assert.equal(hook('not json').status, 0);
   assert.equal(hook(edit(`${ROOT}example/src/tools.mjs`), { OHC_AGENT_HOOK: 'off' }).status, 0);
+});
+
+test('watch takes files, folders ending in / and globs, relative to the config', () => {
+  assert.equal(matcher('src/**/*.js')('src/a/b.js'), true);
+  assert.equal(matcher('src/**/*.js')('src/a.js'), true);
+  assert.equal(matcher('src/*.js')('src/a/b.js'), false);
+  assert.equal(matcher('src/mcp/')('src/mcp/tools.js'), true);
+  assert.equal(matcher('tools.json')('tools.json'), true);
+  assert.equal(matcher('tools.json')('other/tools.json'), false);
+});
+
+test('your own commands: gate null runs only them; a failing one exits 2 with the end of its output', async () => {
+  const { config, root } = project(TOOLS, ['src/']);
+  const own = { ...config, agentHook: { watch: ['src/'], gate: null, commands: ['check-a', 'check-b'] } };
+  const ran = [];
+  const pass = (command) => { ran.push(command); return { command, ok: true, output: '' }; };
+  assert.deepEqual(await decide(JSON.parse(edit(`${root}/src/x.js`)), own, { run: pass }), { code: 0, message: '' });
+  assert.deepEqual(ran, ['check-a', 'check-b']);
+  assert.deepEqual(await decide(JSON.parse(edit(`${root}/docs/x.md`)), own, { run: () => assert.fail('ran') }), { code: 0, message: '' });
+  const fail = (command) => ({ command, ok: command !== 'check-b', output: 'line 1\n✖ lost: "save article"\n' });
+  const r = await decide(JSON.parse(edit(`${root}/src/x.js`)), own, { run: fail });
+  assert.equal(r.code, 2);
+  assert.match(r.message, /`check-b` failed after the edit to .*src\/x\.js:\nline 1\n✖ lost: "save article"/);
+  assert.doesNotMatch(r.message, /check-a/);
+});
+
+test('runCommand runs a real shell command from the project folder', () => {
+  assert.deepEqual(runCommand('echo ok', ROOT), { command: 'echo ok', ok: true, output: 'ok\n' });
+  assert.equal(runCommand('exit 3', ROOT).ok, false);
 });

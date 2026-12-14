@@ -35,6 +35,36 @@ every edit they would stall the agent, so they stay in the pre-push hook and CI.
 To turn it off for a session, start the agent with `OHC_AGENT_HOOK=off`. To remove it, delete those two files. The
 same script works in your own project: copy the blocks and point the command at `bin/agent-hook.mjs`.
 
+## In your own project
+
+Install the package and keep everything that is yours (which files to watch, your own fast checks) in your
+repository's `harness.config.json`. The hook's code stays in the package; you never copy it.
+
+```bash
+npm install -D github:csmoya/how-i-build-with-ai#v0.2.0
+```
+
+```json
+{
+  "agentHook": {
+    "watch": ["src/**/*.js", "test/fixtures/tools/"],
+    "gate": null,
+    "commands": [
+      "node --test --test-reporter=spec test/discovery.test.js",
+      "node --test --test-reporter=spec test/permissions.test.js"
+    ]
+  }
+}
+```
+
+`watch` takes files, folders ending in `/` and globs with `*` and `**`. `gate` is one of this package's fast gates or
+`null`; `commands` are your own checks, run from the config's folder. Keep them to seconds: the agent waits for them
+after every edit. A failing command hands the last 40 lines of its output back to the agent.
+
+Point the agent at the package's script: in `.claude/settings.json`,
+`node "$CLAUDE_PROJECT_DIR/node_modules/how-i-build-with-ai/bin/agent-hook.mjs"`; in `.codex/hooks.json`, the same path
+from `git rev-parse --show-toplevel`.
+
 ## What is tested, and what is not
 
 [`test/agent-hook.test.js`](../test/agent-hook.test.js) feeds the hook the JSON a Claude Code `PostToolUse` hook
