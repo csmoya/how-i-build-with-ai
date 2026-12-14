@@ -39,5 +39,5 @@
   <text x="48" y="506" class="lb">Then terms were removed again</text>
   <text x="48" y="538" class="sm">2 queries were lost on the local evaluator, and 3 on the real check with Claude Code.</text>
   <text x="48" y="568" class="sm">A total can hide single lost queries. The discovery gate in this repository compares them one by one.</text>
-  <text x="48" y="610" class="f">Aggregates from Memory Brain's internal record. Queries and code are private. github.com/csmoya/open-harness-code</text>
+  <text x="48" y="610" class="f">Aggregates from Memory Brain's internal record. Queries and code are private. github.com/csmoya/how-i-build-with-ai</text>
 </svg>

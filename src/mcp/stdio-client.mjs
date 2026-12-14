@@ -22,7 +22,7 @@ function rejectAll(pending, reason) {
 
 export const textOf = (result) => (result?.content ?? []).map((c) => c.text ?? '').join('\n');
 
-export async function connectStdio({ command, args = [], env = {}, cwd = process.cwd(), clientName = 'open-harness-code' }) {
+export async function connectStdio({ command, args = [], env = {}, cwd = process.cwd(), clientName = 'how-i-build-with-ai' }) {
   const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   let nextId = 0;

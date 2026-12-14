@@ -9,7 +9,7 @@ problem and the decision it supports and, where a command applies, the command a
 **Prepared checkout.** Node 22 or later, then:
 
 ```bash
-git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
+git clone https://github.com/csmoya/how-i-build-with-ai && cd how-i-build-with-ai
 npm install
 ```
 

@@ -1,11 +1,15 @@
-# How I Build Products with AI
+# How I Build with AI
+
+**Ship code an AI agent wrote without finding out from your users that it broke.** Every promise the product makes
+has a test that fails when the promise breaks, every push is stopped if something got riskier, and real usage says
+what to build next.
 
 I am Carlos Moya, a product manager. I am building Memory Brain, an MCP server that gives AI assistants a memory of
 your work. It is about 18,000 lines of JavaScript, and Claude wrote most of them. This repository shows how I decide
 what the agent builds, how I check what it built, and how usage tells me what to decide next. The checks are open
 source and run on a small invented server, Quill. Memory Brain stays private.
 
-**[Try the interactive demo](https://csmoya.github.io/open-harness-code/)** · Break a working tool search and restore it in your browser.
+**[Try the interactive demo](https://csmoya.github.io/how-i-build-with-ai/)** · Break a working tool search and restore it in your browser.
 
 ## One failure, from the top
 
@@ -96,7 +100,7 @@ condition for removing it are in [docs/agent-hook.md](docs/agent-hook.md).
 
 ## Quick start
 
-![ci](https://github.com/csmoya/open-harness-code/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/csmoya/how-i-build-with-ai/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
 ![deps](https://img.shields.io/badge/runtime%20deps-acorn%20only-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -104,7 +108,7 @@ condition for removing it are in [docs/agent-hook.md](docs/agent-hook.md).
 You need Node 22 or later. The only runtime dependency is `acorn`. Nothing here needs an API key.
 
 ```bash
-git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
+git clone https://github.com/csmoya/how-i-build-with-ai && cd how-i-build-with-ai
 npm install
 npm test                 # the checks themselves and the example server
 npm run gates            # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
@@ -112,7 +116,7 @@ open docs/index.html     # the demo
 node bin/ohc.mjs         # the list of commands
 ```
 
-To use it on your own project, install it with `npm install -D github:csmoya/open-harness-code` and write a
+To use it on your own project, install it with `npm install -D github:csmoya/how-i-build-with-ai` and write a
 `harness.config.json`; [the reference](docs/reference.md#use-it-on-your-own-project) has the steps.
 
 ## The example's board

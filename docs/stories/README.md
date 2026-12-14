@@ -15,13 +15,13 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 ## What I got wrong
 
 An outside review of this repository, in December 2026, found the problems below in the version at commit
-[`a1872d3`](https://github.com/csmoya/open-harness-code/tree/a1872d3). Each one has the evidence from that version and
+[`a1872d3`](https://github.com/csmoya/how-i-build-with-ai/tree/a1872d3). Each one has the evidence from that version and
 the correction in this one. The reviewer is not named.
 
 ### The README promised checks that did not run where it said
 
 - **Evidence.** The layers table said layer 8's checks and layer 9 ran on "every push". The pre-push hook
-  ([`.githooks/pre-push` at a1872d3](https://github.com/csmoya/open-harness-code/blob/a1872d3/.githooks/pre-push)) ran
+  ([`.githooks/pre-push` at a1872d3](https://github.com/csmoya/how-i-build-with-ai/blob/a1872d3/.githooks/pre-push)) ran
   the golden promises, inside `npm test`, but not `ohc event-model`, so a reworded promise or one never seen failing
   passed a local push and was caught only in CI. Layer 9 did run before a push, but only because one test inside
   `npm test` calls it, and nothing said so. CI runs on pushes to `main` and on pull requests, not on every push.

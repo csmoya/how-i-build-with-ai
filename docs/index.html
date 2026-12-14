@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>How I Build Products with AI · Carlos Moya</title>
+  <title>How I Build with AI · Carlos Moya</title>
   <meta name="description" content="How a product manager decides what an AI agent builds, checks what it built, and lets usage decide what comes next. A static demo with a real failure you can provoke and restore.">
   <link rel="stylesheet" href="demo/style.css">
 </head>
@@ -12,7 +12,7 @@
 
   <header class="masthead">
     <div class="wrap masthead-row">
-      <p class="brand"><span>How I Build Products with AI</span> <span class="by">Carlos Moya</span></p>
+      <p class="brand"><span>How I Build with AI</span> <span class="by">Carlos Moya</span></p>
       <nav aria-label="Sections">
         <ul>
           <li><a href="#story-a">Memory Brain</a></li>
@@ -57,7 +57,7 @@ the failure happened before the assistant could call the right tool.</p>
           <div><h2 class="mini">What still fails</h2><p>Nine queries in the separate set. Removing terms later lost 2 queries on the local evaluator and 3 on the real check.</p></div>
           <div><h2 class="mini">What it does not say</h2><p>Nothing about business results. It measures whether the search finds the tool, nothing more.</p></div>
         </div>
-        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/memory-brain-tool-discovery.md">Read story A</a></p>
+        <p class="more"><a href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/stories/memory-brain-tool-discovery.md">Read story A</a></p>
       </div>
     </section>
 
@@ -140,7 +140,7 @@ node bin/ohc.mjs discovery
 node bin/ohc.mjs discovery --tools example/harness/discovery/tidier-tools.json</code></pre>
         <p>The proposal gets 3 of 3 in Spanish and loses nothing, on the model. It is not applied: three queries are
           the whole Spanish exam, and tuning hints until they pass is tuning to the test.</p>
-        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/quill-spanish-queries.md">Read story B</a></p>
+        <p class="more"><a href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/stories/quill-spanish-queries.md">Read story B</a></p>
       </div>
     </section>
 
@@ -182,7 +182,7 @@ Delta · 2026-12-12 · 14 days · 152 calls by 18 accounts
 NEVER FIRED remove · a slice that must fire got no calls in the window · find out why nobody triggers it</code></pre>
         <p>The next decision is open: the model recommends a bin that keeps deleted notes for 7 days, and the delta
           argues for finding out why nobody deletes before building more. Both are proposals.</p>
-        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/quill-delete-a-note.md">Read story C</a></p>
+        <p class="more"><a href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/stories/quill-delete-a-note.md">Read story C</a></p>
       </div>
     </section>
 
@@ -200,7 +200,7 @@ NEVER FIRED remove · a slice that must fire got no calls in the window · find 
           <li><strong>The documentation contradicted itself.</strong> An unclosed code block and a layer listed as both
             present and missing. A test now checks fences, links and anchors.</li>
         </ol>
-        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/README.md#what-i-got-wrong">Evidence and corrections</a></p>
+        <p class="more"><a href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/stories/README.md#what-i-got-wrong">Evidence and corrections</a></p>
       </div>
     </section>
 
@@ -208,15 +208,15 @@ NEVER FIRED remove · a slice that must fire got no calls in the window · find 
       <div class="wrap">
         <h2 id="paths-title" class="section-title">Read more.</h2>
         <div class="paths">
-          <a class="path" href="https://github.com/csmoya/open-harness-code/blob/main/docs/walkthroughs/product.md">
+          <a class="path" href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/walkthroughs/product.md">
             <span class="path-k">5 minutes</span><span class="path-t">Product walkthrough</span>
             <span class="path-d">One decision from intention to promise, to a failing test, to what usage says next.</span>
           </a>
-          <a class="path" href="https://github.com/csmoya/open-harness-code/blob/main/docs/walkthroughs/engineering.md">
+          <a class="path" href="https://github.com/csmoya/how-i-build-with-ai/blob/main/docs/walkthroughs/engineering.md">
             <span class="path-k">5 minutes</span><span class="path-t">Engineering walkthrough</span>
             <span class="path-d">Tool discovery, contracts and independent tests, and what each one does not promise.</span>
           </a>
-          <a class="path" href="https://github.com/csmoya/open-harness-code">
+          <a class="path" href="https://github.com/csmoya/how-i-build-with-ai">
             <span class="path-k">The code</span><span class="path-t">The repository</span>
             <span class="path-d">The checks, the example server and the tests behind every claim on this page.</span>
           </a>

@@ -8,7 +8,7 @@
 // server (example/test/event-model.test.js). `ohc event-model` checks this file; index.html draws it.
 /* global window */
 window.EVENT_MODEL = {
-  base: 'open-harness-code example · Quill 0.1.0',
+  base: 'how-i-build-with-ai example · Quill 0.1.0',
 
   // Lanes: who acts (top), what is asked for or looked at (middle) and what stays as a fact (bottom).
   lanes: [

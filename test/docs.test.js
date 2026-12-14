@@ -79,7 +79,7 @@ test('every relative link and anchor in README.md and docs/ resolves', () => {
 
 test('the README keeps its exact title, the failure up top, both walkthroughs, the demo and a figure that needs no Pages', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  assert.equal(readme.split('\n')[0], '# How I Build Products with AI');
+  assert.equal(readme.split('\n')[0], '# How I Build with AI');
   const top = readme.slice(0, readme.indexOf('## Two ways in'));
   assert.match(top, /save an article to Memory Brain/);
   assert.match(top, /46 of 62 .*53 of 62/);

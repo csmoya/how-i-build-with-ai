@@ -1,13 +1,13 @@
 {
-  "name": "open-harness-code",
+  "name": "how-i-build-with-ai",
   "version": "0.1.0",
-  "description": "A layered quality harness for Node.js code written by AI agents, with extra layers for MCP servers: CRAP and complexity ratchets, mutation on changed files, retrieval and tool-discovery gates, and deterministic QA scenarios run against real Claude.",
+  "description": "Ship code an AI agent wrote without it breaking: layered checks for Node.js and MCP servers (complexity and CRAP ratchets, mutation on what changed, retrieval and tool-discovery gates, QA scenarios against real Claude).",
   "license": "MIT",
   "author": "Carlos Moya",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/csmoya/open-harness-code.git"
+    "url": "git+https://github.com/csmoya/how-i-build-with-ai.git"
   },
   "keywords": [
     "quality",

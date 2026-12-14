@@ -1,10 +1,10 @@
-# Open Harness Code: the reference
+# How I Build with AI: the reference
 
-This is the full reference for `ohc`, the harness behind [How I Build Products with AI](../README.md). The README
+This is the full reference for `ohc`, the command line behind [How I Build with AI](../README.md). The README
 tells the story and gives two walkthroughs; this page says how every layer works. The section names are the ones the
 README used to have, so older links to them still have somewhere to land.
 
-**A layered quality harness for Node.js code written by AI agents, and for the MCP servers they build.** It has
+**Layered checks that keep Node.js code written by AI agents, and the MCP servers they build, from breaking what already works.** It has
 ratchets on complexity and CRAP, mutation testing on what changed, and a self-check that keeps the mutation config
 honest. It also has retrieval and tool-discovery gates with baselines, and QA scenarios that run against real Claude
 and are judged by deterministic checks, not by another model. On top sits an event model of the business: its promises
@@ -85,7 +85,7 @@ The layers that need Claude return 2 when there is no CLI or no API key, so CI s
 You need Node 22 or later. The only runtime dependency is `acorn`.
 
 ```bash
-git clone https://github.com/csmoya/open-harness-code && cd open-harness-code
+git clone https://github.com/csmoya/how-i-build-with-ai && cd how-i-build-with-ai
 npm install
 npm test                         # the harness itself and the example server
 npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
@@ -141,7 +141,7 @@ A full Stryker run on the example (`npx -p @stryker-mutator/core stryker run exa
 
 ## Use it on your own project
 
-1. Install it with `npm install -D github:csmoya/open-harness-code`, or copy `src/` and `bin/`.
+1. Install it with `npm install -D github:csmoya/how-i-build-with-ai`, or copy `src/` and `bin/`.
 2. Write a `harness.config.json` at your project root. Every path in it is relative to the file, and anything you leave
    out takes the default from [`src/config.mjs`](../src/config.mjs). The one in this repo is a complete example:
 
