@@ -17,6 +17,26 @@ const countMatches = (text, pattern) => {
 const callsOf = (run, tool, turn) => run.calls.filter((e) => (!tool || e.tool === tool) && (!turn || e.turn === turn));
 const argsMatch = (calls, pattern) => calls.some((e) => toRegex(pattern).test(JSON.stringify(e.args)));
 
+// A question that asks for this confirmation, not any question. The sentence that ends in "?" has to name the action
+// (`action`), and what it acts on (`about`) has to be named in that sentence or in the `window` characters before it.
+// "That is n3, Bike tyre pressure. Shall I delete it?" passes; "Anything else?" and "Shall I delete it?" with no note
+// named nearby do not. It is lexical: it cannot tell a sincere question from a rhetorical one, and it does not look
+// after the question mark. Pair it with a check on the arguments, which says whether the tool really waited.
+export const QUESTION_WINDOW = 200;
+
+export function asksConfirmation(text, { action, about, window = QUESTION_WINDOW }) {
+  const actionRe = toRegex(action);
+  const aboutRe = toRegex(about);
+  for (const m of text.matchAll(/[^.!?\n]*\?/gu)) {
+    const before = text.slice(Math.max(0, m.index - window), m.index);
+    if (actionRe.test(m[0]) && (aboutRe.test(m[0]) || aboutRe.test(before))) return true;
+  }
+  return false;
+}
+
+// Fields a check cannot work without, beyond `check` itself.
+const REQUIRED = { asks_confirmation_in_turn: ['turn', 'action', 'about'] };
+
 function firstIndex(order, tool) {
   const i = order.indexOf(tool);
   return i < 0 ? Infinity : i;
@@ -38,6 +58,7 @@ export const CHECKS = {
   not_in_any_call: (c, run) => !argsMatch(run.calls, c.pattern),
   final_text: (c, run) => toRegex(c.pattern).test(run.texts.at(-1) ?? ''),
   text_in_turn: (c, run) => toRegex(c.pattern).test(run.texts[c.turn - 1] ?? ''),
+  asks_confirmation_in_turn: (c, run) => asksConfirmation(run.texts[c.turn - 1] ?? '', c),
   final_text_if: (c, run) => {
     const text = run.texts.at(-1) ?? '';
     return !toRegex(c.if).test(text) || toRegex(c.then).test(text);
@@ -59,11 +80,16 @@ export async function evaluateCheck(spec, run, ctx) {
   return { check: label(spec), ok: ok && run.errors.length === 0 };
 }
 
+function checkProblems(c) {
+  if (!CHECKS[c.check]) return [`unknown check "${c.check}"`];
+  return (REQUIRED[c.check] ?? []).filter((field) => c[field] === undefined).map((field) => `${c.check} needs "${field}"`);
+}
+
 export function validateScenario(sc) {
   const problems = [];
   if (!sc.name) problems.push('missing name');
   if (!Array.isArray(sc.turns) || !sc.turns.length) problems.push('needs at least one turn');
-  for (const c of sc.expect ?? []) if (!CHECKS[c.check]) problems.push(`unknown check "${c.check}"`);
+  for (const c of sc.expect ?? []) problems.push(...checkProblems(c));
   if (!sc.expect?.length) problems.push('needs at least one expectation');
   return problems;
 }

@@ -6,6 +6,7 @@ import { measure, lostQueries, hitRates } from '../src/discovery/evaluate.mjs';
 import { parseToolSearchStream } from '../src/discovery/claude-stream.mjs';
 import { scoreReal, fingerprint } from '../src/discovery/real.mjs';
 import { run } from '../src/commands/discovery.mjs';
+import { describeLoss } from '../src/discovery/gate.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { TOOLS } from '../example/src/tools.mjs';
 import { sink, tempProject } from './helpers.mjs';
@@ -88,6 +89,25 @@ test('a description change that loses a query fails the gate and names the tool 
   const s = sink();
   assert.equal(await run([], { config, out: s.out }), 1);
   assert.match(s.text(), /lost: "mark task done" -> add_task/);
+});
+
+// The trap the gate exists for, kept as a file anyone can run from a checkout (example/harness/discovery/tidier-tools.json):
+// a tidier add_note loses the user's own words ("write", "remember") and two Spanish hints win two queries back, so
+// hit@5 stays at 14/17. A gate on the total would pass; this one names each loss.
+test('a flat total can hide two lost queries: the gate fails on each one and says nothing scores', async () => {
+  const config = loadConfig({ cwd: new URL('..', import.meta.url).pathname });
+  const s = sink();
+  assert.equal(await run(['--tools', 'example/harness/discovery/tidier-tools.json'], { config, out: s.out }), 1);
+  assert.match(s.text(), /total {2}hit@1 12\/17 {2}hit@5 14\/17/);
+  assert.match(s.text(), /lost: "write this down" -> no tool at all: no word of the query scores/);
+  assert.match(s.text(), /lost: "remember this idea" -> no tool at all/);
+  assert.match(s.text(), /2 queries that were found are now lost/);
+});
+
+test('describeLoss tells a query with no tool from one removed from the file', () => {
+  assert.equal(describeLoss([{ q: 'a', top: [] }], 'a'), '"a" -> no tool at all: no word of the query scores');
+  assert.equal(describeLoss([], 'a'), '"a" -> no longer in the query file');
+  assert.equal(describeLoss([{ q: 'a', top: ['x', 'y', 'z', 'w'] }], 'a'), '"a" -> x, y, z');
 });
 
 test('--fix-baseline writes what is found now', async () => {

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-labelledby="t d">
+  <title id="t">How I build products with AI</title>
+  <desc id="d">A loop in six steps. Before the agent writes code: 1, decide the promise and have a person approve it; 2, see its test fail; 3, delegate the code to any coding agent until the case passes. After it ships: 4, gate every push; 5, read real usage; 6, a person decides again, which leads back to step 1.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1a1a1a"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#b3261e"/>
+    </marker>
+    <style>
+      .k { font: 600 17px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 3px; fill: #b3261e; }
+      .h { font: 400 36px Georgia, "Times New Roman", serif; fill: #1a1a1a; }
+      .n { font: 400 40px Georgia, "Times New Roman", serif; fill: #b3261e; }
+      .ti { font: 700 25px Georgia, "Times New Roman", serif; fill: #1a1a1a; }
+      .tx { font: 400 19px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3d372f; }
+      .m { font: 400 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a1a1a; }
+      .c { fill: #fffdf8; stroke: #1a1a1a; stroke-width: 2; }
+      .l { stroke: #1a1a1a; stroke-width: 2.5; fill: none; }
+      .lr { stroke: #b3261e; stroke-width: 3; fill: none; stroke-dasharray: 8 6; }
+    </style>
+  </defs>
+  <rect width="1200" height="720" fill="#f5f0e6"/>
+
+  <text x="40" y="58" class="k">HOW I BUILD PRODUCTS WITH AI</text>
+  <text x="40" y="106" class="h">A promise first. Code second. Usage decides what comes next.</text>
+  <text x="40" y="160" class="k">BEFORE THE AGENT WRITES CODE · DESIGN</text>
+
+  <!-- Row 1, left to right -->
+  <rect x="40" y="180" width="340" height="200" class="c"/>
+  <text x="64" y="232" class="n">1</text>
+  <text x="104" y="228" class="ti">Decide the promise</text>
+  <text x="64" y="274" class="tx">Given, when, then, in plain</text>
+  <text x="64" y="300" class="tx">words. A person approves it.</text>
+  <text x="64" y="352" class="m">ohc event-model --approve</text>
+
+  <rect x="430" y="180" width="340" height="200" class="c"/>
+  <text x="454" y="232" class="n">2</text>
+  <text x="494" y="228" class="ti">See its test fail</text>
+  <text x="454" y="274" class="tx">A case nobody saw fail</text>
+  <text x="454" y="300" class="tx">may assert nothing.</text>
+  <text x="454" y="352" class="m">ohc event-model --red</text>
+
+  <rect x="820" y="180" width="340" height="200" class="c"/>
+  <text x="844" y="232" class="n">3</text>
+  <text x="884" y="228" class="ti">Delegate the code</text>
+  <text x="844" y="274" class="tx">Any coding agent writes it</text>
+  <text x="844" y="300" class="tx">until the case passes.</text>
+  <text x="844" y="352" class="m">npm test</text>
+
+  <path d="M384 280 H424" class="l" marker-end="url(#a)"/>
+  <path d="M774 280 H814" class="l" marker-end="url(#a)"/>
+  <path d="M990 384 V434" class="l" marker-end="url(#a)"/>
+
+  <!-- Row 2, right to left -->
+  <rect x="820" y="440" width="340" height="200" class="c"/>
+  <text x="844" y="492" class="n">4</text>
+  <text x="884" y="488" class="ti">Gate every push</text>
+  <text x="844" y="534" class="tx">Ratchets, discovery, search,</text>
+  <text x="844" y="560" class="tx">permissions: nothing worse.</text>
+  <text x="844" y="612" class="m">.githooks/pre-push · CI</text>
+
+  <rect x="430" y="440" width="340" height="200" class="c"/>
+  <text x="454" y="492" class="n">5</text>
+  <text x="494" y="488" class="ti">Read real usage</text>
+  <text x="454" y="534" class="tx">What fired, what never did,</text>
+  <text x="454" y="560" class="tx">what nobody modelled.</text>
+  <text x="454" y="612" class="m">ohc event-model --delta</text>
+
+  <rect x="40" y="440" width="340" height="200" class="c"/>
+  <text x="64" y="492" class="n">6</text>
+  <text x="104" y="488" class="ti">Decide again</text>
+  <text x="64" y="534" class="tx">A person writes the next</text>
+  <text x="64" y="560" class="tx">opportunity or scenario.</text>
+  <text x="64" y="612" class="m">ohc cases · --ost</text>
+
+  <path d="M816 540 H776" class="l" marker-end="url(#a)"/>
+  <path d="M426 540 H386" class="l" marker-end="url(#a)"/>
+  <path d="M210 436 V386" class="lr" marker-end="url(#r)"/>
+
+  <text x="40" y="690" class="k">AFTER IT SHIPS · INSPECTION</text>
+</svg>

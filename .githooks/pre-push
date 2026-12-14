@@ -30,12 +30,15 @@ step() {
 }
 
 if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; fi
+# npm test also runs the example's golden promises and its permissions matrix ("ohc permissions on the example passes
+# its gate"), so neither has a step of its own. test/triggers.test.js checks this list against `npm run gates`.
 step tests npm test --silent
 step complexity node bin/ohc.mjs complexity
 step crap node bin/ohc.mjs crap --ratchet
 step stryker-ranges node bin/ohc.mjs stryker-ranges
 step retrieval node bin/ohc.mjs retrieval
 step discovery node bin/ohc.mjs discovery
+step event-model node bin/ohc.mjs event-model
 
 # Discovery with Claude Code's own ToolSearch, only when what the search reads has changed since the last good run.
 # 1 blocks; 2 (no claude CLI, no network, no key) warns and lets the push through.

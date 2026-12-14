@@ -1,0 +1,52 @@
+{
+  "_": "A deliberate regression to reproduce from a checkout: Quill's tools/list after a well-meant tidy-up. add_note loses the user's own words (write down, jot, remember) and two Spanish hints are added. hit@5 stays at 14/17 and the discovery gate still fails, because it compares queries, not totals. Run: node bin/ohc.mjs discovery --tools example/harness/discovery/tidier-tools.json",
+  "tools": [
+    {
+      "name": "get_overview",
+      "description": "Start here. How many notes and open tasks the user has in Quill, and the latest notes. Read-only.",
+      "inputSchema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+      "_meta": { "anthropic/alwaysLoad": true }
+    },
+    {
+      "name": "add_note",
+      "description": "Save a new note to Quill: a title, the text, and optional tags.",
+      "inputSchema": { "type": "object", "properties": { "title": { "type": "string", "description": "Short title" }, "body": { "type": "string", "description": "The note text" }, "tags": { "type": "array", "items": { "type": "string" } } }, "required": ["title", "body"], "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "save note" }
+    },
+    {
+      "name": "find_notes",
+      "description": "Search the user's notes by words in the title, tags or text. Returns ids and titles, best match first. Read-only.",
+      "inputSchema": { "type": "object", "properties": { "query": { "type": "string", "description": "Words to look for" }, "limit": { "type": "integer", "minimum": 1, "maximum": 20 } }, "required": ["query"], "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "search lookup look up notes" }
+    },
+    {
+      "name": "open_note",
+      "description": "Read one note in full by its id (from find_notes). Read-only.",
+      "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "Note id, like n3" } }, "required": ["id"], "additionalProperties": false }
+    },
+    {
+      "name": "remove_note",
+      "description": "Delete a note. Two steps: without confirm it only shows what would be deleted; ask the user, and only after a clear yes call again with confirm: true.",
+      "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "Note id" }, "confirm": { "type": "boolean", "description": "true only after the user said yes" } }, "required": ["id"], "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "delete erase note borrar eliminar nota" }
+    },
+    {
+      "name": "add_task",
+      "description": "Add a to-do to the user's task list, with an optional due date (YYYY-MM-DD).",
+      "inputSchema": { "type": "object", "properties": { "text": { "type": "string", "description": "What to do, starting with a verb" }, "due": { "type": "string", "description": "Due date, YYYY-MM-DD" } }, "required": ["text"], "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "todo to-do reminder" }
+    },
+    {
+      "name": "list_tasks",
+      "description": "List the user's tasks: open (default), done or all. Read-only.",
+      "inputSchema": { "type": "object", "properties": { "status": { "type": "string", "enum": ["open", "done", "all"] } }, "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "lista tareas" }
+    },
+    {
+      "name": "complete_task",
+      "description": "Mark a task as done by its id (from list_tasks).",
+      "inputSchema": { "type": "object", "properties": { "id": { "type": "string", "description": "Task id, like t2" } }, "required": ["id"], "additionalProperties": false },
+      "_meta": { "anthropic/searchHint": "finish done tick off" }
+    }
+  ]
+}

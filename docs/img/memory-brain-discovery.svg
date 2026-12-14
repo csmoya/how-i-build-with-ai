@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="t d">
+  <title id="t">Memory Brain: the tool the search did not return</title>
+  <desc id="d">Top 5 hits in tool search, before and after refining the search terms. Working set: 47 of 50 before, 50 of 50 after. Separate set: 46 of 62 before, 53 of 62 after; nine still fail. When terms were removed later, 2 queries were lost on the local evaluator and 3 on the real check. Aggregates from Memory Brain's internal record.</desc>
+  <style>
+    .k { font: 600 17px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; letter-spacing: 3px; fill: #b3261e; }
+    .h { font: 400 38px Georgia, "Times New Roman", serif; fill: #1a1a1a; }
+    .q { font: 400 21px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1a1a1a; }
+    .lb { font: 700 23px Georgia, "Times New Roman", serif; fill: #1a1a1a; }
+    .sm { font: 400 18px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #3d372f; }
+    .v { font: 700 22px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1a1a1a; }
+    .f { font: 400 16px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #5b5348; }
+  </style>
+  <rect width="1200" height="630" fill="#f5f0e6"/>
+  <text x="48" y="60" class="k">MEMORY BRAIN · TOOL DISCOVERY</text>
+  <text x="48" y="110" class="h">"save article to memory" got five save_* tools.</text>
+  <text x="48" y="156" class="h">Not feed_brain, the one that saves it.</text>
+
+  <text x="48" y="222" class="sm">Hits in the top 5 of tool search, before and after refining terms in anthropic/searchHint</text>
+
+  <!-- Working set -->
+  <text x="48" y="282" class="lb">Working set</text>
+  <rect x="300" y="262" width="658" height="26" fill="#cfc6b6"/>
+  <text x="970" y="283" class="v">47 / 50</text>
+  <text x="1080" y="283" class="sm">before</text>
+  <rect x="300" y="296" width="700" height="26" fill="#b3261e"/>
+  <text x="1012" y="317" class="v">50 / 50</text>
+  <text x="1110" y="317" class="sm">after</text>
+
+  <!-- Separate set -->
+  <text x="48" y="392" class="lb">Separate set</text>
+  <rect x="300" y="372" width="519" height="26" fill="#cfc6b6"/>
+  <text x="831" y="393" class="v">46 / 62</text>
+  <text x="941" y="393" class="sm">before</text>
+  <rect x="300" y="406" width="598" height="26" fill="#b3261e"/>
+  <text x="910" y="427" class="v">53 / 62</text>
+  <text x="1020" y="427" class="sm">after · 9 still fail</text>
+
+  <line x1="48" y1="468" x2="1152" y2="468" stroke="#1a1a1a" stroke-width="1.5"/>
+  <text x="48" y="506" class="lb">Then terms were removed again</text>
+  <text x="48" y="538" class="sm">2 queries were lost on the local evaluator, and 3 on the real check with Claude Code.</text>
+  <text x="48" y="568" class="sm">A total can hide single lost queries. The discovery gate in this repository compares them one by one.</text>
+  <text x="48" y="610" class="f">Aggregates from Memory Brain's internal record. Queries and code are private. github.com/csmoya/open-harness-code</text>
+</svg>

@@ -65,6 +65,10 @@
     "brakes": { "remove_without_asking": "tried to delete a note without asking the user first" },
     "messagesSince": "2026-12-02"
   },
+  "agentHook": {
+    "watch": ["example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
+    "gate": "discovery"
+  },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",

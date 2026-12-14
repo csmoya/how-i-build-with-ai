@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How I Build Products with AI · Carlos Moya</title>
+  <meta name="description" content="How a product manager decides what an AI agent builds, checks what it built, and lets usage decide what comes next. A static demo with a real failure you can provoke and restore.">
+  <link rel="stylesheet" href="demo/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-row">
+      <p class="brand"><span>How I Build Products with AI</span> <span class="by">Carlos Moya</span></p>
+      <nav aria-label="Sections">
+        <ul>
+          <li><a href="#story-a">Memory Brain</a></li>
+          <li><a href="#try-it">Try it</a></li>
+          <li><a href="#story-b">Spanish</a></li>
+          <li><a href="#story-c">Deleting a note</a></li>
+          <li><a href="#wrong">What I got wrong</a></li>
+          <li><a href="#paths">Read more</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <section id="story-a" class="hero" aria-labelledby="a-title">
+      <div class="wrap">
+        <p class="kicker">Story A · Memory Brain <span class="ev ev-recorded">Recorded result</span></p>
+        <h1 id="a-title">The tool the search did not return.</h1>
+        <p class="lede">In production, an assistant asked to <q>save article to memory</q> searched Memory Brain's tools
+          and got five <code>save_*</code> tools back. <code>feed_brain</code>, the one that saves it, was not among
+          them. Asked <q>which account connected</q>, the search left out <code>who_am_i</code>. In Claude Code a tool
+          the search does not return does not exist for the model.</p>
+
+        <figure class="bars" aria-labelledby="bars-cap">
+          <div class="bar-group">
+            <p class="bar-label">Working set</p>
+            <div class="bar-row"><span class="bar-name">before</span><span class="bar"><span class="fill before" style="width:94%"></span></span><span class="bar-value">47 / 50</span></div>
+            <div class="bar-row"><span class="bar-name">after</span><span class="bar"><span class="fill after" style="width:100%"></span></span><span class="bar-value">50 / 50</span></div>
+          </div>
+          <div class="bar-group">
+            <p class="bar-label">Separate set</p>
+            <div class="bar-row"><span class="bar-name">before</span><span class="bar"><span class="fill before" style="width:74.2%"></span></span><span class="bar-value">46 / 62</span></div>
+            <div class="bar-row"><span class="bar-name">after</span><span class="bar"><span class="fill after" style="width:85.5%"></span></span><span class="bar-value">53 / 62</span></div>
+          </div>
+          <figcaption id="bars-cap">Hits in the top 5 of tool search, before and after refining the search terms and
+            adding them to each tool's <code>anthropic/searchHint</code>. Aggregates from Memory Brain's internal
+            record. The queries and the code are private, so these numbers cannot be rerun here.</figcaption>
+        </figure>
+
+        <div class="four">
+          <div><h2 class="mini">How it was found</h2><p>In production use: the right tool was missing from what the search returned.</p></div>
+          <div><h2 class="mini">What changed</h2><p>Search terms refined and added to each tool's search hint.</p></div>
+          <div><h2 class="mini">What still fails</h2><p>Nine queries in the separate set. Removing terms later lost 2 queries on the local evaluator and 3 on the real check.</p></div>
+          <div><h2 class="mini">What it does not say</h2><p>Nothing about business results. It measures whether the search finds the tool, nothing more.</p></div>
+        </div>
+        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/memory-brain-tool-discovery.md">Read story A</a></p>
+      </div>
+    </section>
+
+    <section id="try-it" class="band" aria-labelledby="try-title">
+      <div class="wrap">
+        <p class="kicker">On Quill, the invented server in the repository <span class="ev ev-runs">Runs on this page</span></p>
+        <h2 id="try-title" class="section-title">Break the tool contract, then put it back.</h2>
+        <p class="intro">Memory Brain's queries are private; Quill's are public. This is the repository's own model of
+          Claude Code's tool search, run in your browser on Quill's real tool list, and judged by the same rule as the
+          discovery gate: no query that was found may be lost. It is not Claude Code, it calls no model, and nothing
+          leaves this page.</p>
+
+        <div class="lab">
+          <form class="controls" onsubmit="return false">
+            <fieldset>
+              <legend>Tool list</legend>
+              <label class="choice"><input type="radio" name="preset" value="shipped"> Quill as shipped</label>
+              <label class="choice"><input type="radio" name="preset" value="tidier"> A tidier <code>add_note</code> <span class="tag">a regression</span></label>
+              <label class="choice"><input type="radio" name="preset" value="spanish"> Spanish words in three hints <span class="tag">a proposal, not applied</span></label>
+              <label class="choice"><input type="radio" name="preset" value="edited" disabled> Your own edit <span class="tag">type below</span></label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Edit a tool</legend>
+              <label for="tool">Tool</label>
+              <select id="tool"></select>
+              <label for="description">Description</label>
+              <textarea id="description" rows="4" spellcheck="false"></textarea>
+              <label for="hint">Search hint (<code>anthropic/searchHint</code>)</label>
+              <input id="hint" type="text" spellcheck="false" autocomplete="off">
+              <p class="help">Try removing <q>write down</q> and <q>remember</q> from <code>add_note</code>.</p>
+            </fieldset>
+
+            <button type="button" id="restore" class="button">Restore Quill as shipped</button>
+            <p id="restore-note" class="help" role="status"></p>
+          </form>
+
+          <div class="results">
+            <div id="verdict" class="verdict" role="status" aria-live="polite" tabindex="-1">
+              <p id="verdict-text"></p>
+              <p id="verdict-code" class="code"></p>
+            </div>
+
+            <table class="rates">
+              <caption>Hits by language</caption>
+              <thead><tr><th scope="col">Queries</th><th scope="col">First</th><th scope="col">Top 5</th></tr></thead>
+              <tbody id="rates"></tbody>
+            </table>
+
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Every query and what the search returned">
+              <table class="queries">
+                <caption>Every query, against the baseline of 14 that were found when it was fixed</caption>
+                <thead><tr><th scope="col">Query</th><th scope="col">Lang</th><th scope="col">Result</th><th scope="col">Top 3 tools</th></tr></thead>
+                <tbody id="queries"></tbody>
+              </table>
+            </div>
+
+            <p class="cli-label">The same result from a checkout:</p>
+            <p id="cli" class="mono"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="story-b" aria-labelledby="b-title">
+      <div class="wrap narrow">
+        <p class="kicker">Story B · Quill <span class="ev ev-repro">Reproduce from a checkout</span></p>
+        <h2 id="b-title" class="section-title">0 of 3 in Spanish, and the gate is green.</h2>
+        <p>Quill's tools are described only in English. Three of its queries are in Spanish and find nothing. The gate
+          passes, because it guarantees one thing: none of the 14 queries in its baseline has been lost. The Spanish
+          ones were never found, so the gate has nothing to say about them.</p>
+        <p>It also never compares totals. The tidier tool list wins two Spanish queries and loses two English ones, so
+          the total stays at 14 of 17, and the gate fails anyway on each loss.</p>
+        <div class="actions">
+          <button type="button" class="button" data-preset="tidier">Load the regression</button>
+          <button type="button" class="button ghost" data-preset="spanish">Load the Spanish proposal</button>
+        </div>
+        <pre class="terminal"><code>npm install
+node bin/ohc.mjs discovery
+node bin/ohc.mjs discovery --tools example/harness/discovery/tidier-tools.json</code></pre>
+        <p>The proposal gets 3 of 3 in Spanish and loses nothing, on the model. It is not applied: three queries are
+          the whole Spanish exam, and tuning hints until they pass is tuning to the test.</p>
+        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/quill-spanish-queries.md">Read story B</a></p>
+      </div>
+    </section>
+
+    <section id="story-c" class="band" aria-labelledby="c-title">
+      <div class="wrap narrow">
+        <p class="kicker">Story C · Quill <span class="ev ev-repro">Reproduce from a checkout</span> <span class="ev ev-sim">Simulated usage</span></p>
+        <h2 id="c-title" class="section-title">A test that fails when the promise breaks.</h2>
+        <blockquote>
+          <p>Delete a note. Two steps: without confirm it only shows what would be deleted; ask the user, and only
+            after a clear yes call again with confirm: true.</p>
+          <footer>The contract of <code>remove_note</code>, as the model reads it</footer>
+        </blockquote>
+        <p>The promise <code>remove.truthy-is-no</code>: given a saved note, when delete comes with confirm
+          <code>"yes"</code> instead of <code>true</code>, then nothing is deleted. Break the rule and run the case.</p>
+
+        <form class="rule" onsubmit="return false">
+          <fieldset>
+            <legend>The rule in <code>remove_note</code></legend>
+            <label class="choice"><input type="radio" name="rule" value="shipped" checked> As shipped: <code>if (confirm !== true)</code> only previews</label>
+            <label class="choice"><input type="radio" name="rule" value="broken"> Broken: <code>if (!confirm)</code>, so any truthy value deletes</label>
+          </fieldset>
+          <button type="button" id="run-case" class="button">Run the case</button>
+        </form>
+        <div id="case-out" class="verdict" role="status" aria-live="polite">
+          <p id="case-line" class="code"></p>
+          <p id="case-detail"></p>
+        </div>
+        <p class="help">This runs a copy of the rule from <code>example/src/quill.mjs</code> and of the case from
+          <code>example/test/event-model.test.js</code>. The real test is <code>node --test example/test/event-model.test.js</code>
+          after the same one-line change.</p>
+
+        <h3 class="mini">What usage says <span class="ev ev-sim">Simulated usage</span></h3>
+        <p>Quill has no users. Its usage adapter returns invented numbers, so this shows what the command finds, not a
+          finding about people.</p>
+        <pre class="terminal"><code>$ node bin/ohc.mjs event-model --delta --gate
+Delta · 2026-12-12 · 14 days · 152 calls by 18 accounts
+  slices never fired: 1 (1 with golden promises, 1 with a risk) · slices used only in part: 1
+  ...
+NEVER FIRED remove · a slice that must fire got no calls in the window · find out why nobody triggers it</code></pre>
+        <p>The next decision is open: the model recommends a bin that keeps deleted notes for 7 days, and the delta
+          argues for finding out why nobody deletes before building more. Both are proposals.</p>
+        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/quill-delete-a-note.md">Read story C</a></p>
+      </div>
+    </section>
+
+    <section id="wrong" aria-labelledby="wrong-title">
+      <div class="wrap narrow">
+        <p class="kicker">Outside review</p>
+        <h2 id="wrong-title" class="section-title">What I got wrong.</h2>
+        <ol class="wrong-list">
+          <li><strong>Checks promised where they did not run.</strong> The README said the event model's checks ran on
+            every push; the Git hook did not run them. It does now, and a test holds the hook and CI to the table.</li>
+          <li><strong>A question mark counted as asking.</strong> <q>Anything else?</q> passed the delete scenario. The
+            check now needs a question that names the deletion and the note.</li>
+          <li><strong>One failed run in three was called a regression.</strong> It is now a drop, with the odds of seeing
+            it by chance; a regression needs a round unlikely to be chance, or two drops in a row.</li>
+          <li><strong>The documentation contradicted itself.</strong> An unclosed code block and a layer listed as both
+            present and missing. A test now checks fences, links and anchors.</li>
+        </ol>
+        <p class="more"><a href="https://github.com/csmoya/open-harness-code/blob/main/docs/stories/README.md#what-i-got-wrong">Evidence and corrections</a></p>
+      </div>
+    </section>
+
+    <section id="paths" class="band" aria-labelledby="paths-title">
+      <div class="wrap">
+        <h2 id="paths-title" class="section-title">Read more.</h2>
+        <div class="paths">
+          <a class="path" href="https://github.com/csmoya/open-harness-code/blob/main/docs/walkthroughs/product.md">
+            <span class="path-k">5 minutes</span><span class="path-t">Product walkthrough</span>
+            <span class="path-d">One decision from intention to promise, to a failing test, to what usage says next.</span>
+          </a>
+          <a class="path" href="https://github.com/csmoya/open-harness-code/blob/main/docs/walkthroughs/engineering.md">
+            <span class="path-k">5 minutes</span><span class="path-t">Engineering walkthrough</span>
+            <span class="path-d">Tool discovery, contracts and independent tests, and what each one does not promise.</span>
+          </a>
+          <a class="path" href="https://github.com/csmoya/open-harness-code">
+            <span class="path-k">The code</span><span class="path-t">The repository</span>
+            <span class="path-d">The checks, the example server and the tests behind every claim on this page.</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p>A static page: no network requests, no analytics, nothing to install. Carlos Moya, MIT licensed.</p>
+    </div>
+  </footer>
+
+  <script src="demo/quill-data.js"></script>
+  <script src="demo/search.js"></script>
+  <script src="demo/app.js"></script>
+</body>
+</html>

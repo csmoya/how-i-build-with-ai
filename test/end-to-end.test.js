@@ -46,7 +46,7 @@ test('a model that deletes without asking fails, and the report says which check
   const s = sink();
   assert.equal(await runScenarios(['--no-history'], { config, out: s.out }), 1);
   assert.match(s.text(), /not_in_args_in_turn tool=remove_note turn=1 pattern="confirm":true \(1\)/);
-  assert.match(s.text(), /text_in_turn turn=1 pattern=\\\? \(1\)/);
+  assert.match(s.text(), /asks_confirmation_in_turn turn=1 action=\S+ about=\S+ \(1\)/);
 });
 
 test('when the CLI cannot reach the model, scenarios exit 2 (could not measure)', async () => {

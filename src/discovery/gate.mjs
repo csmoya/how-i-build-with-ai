@@ -3,7 +3,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { EXIT } from '../args.mjs';
 import { lostQueries } from './evaluate.mjs';
 
-export const describeLoss = (results, q) => `"${q}" -> ${results.find((r) => r.q === q)?.top.slice(0, 3).join(', ') || 'no longer in the query file'}`;
+// What took the lost query's place: the tools now on top, nothing at all (no word of the query scores), or the query
+// is gone from the file.
+export function describeLoss(results, q) {
+  const result = results.find((r) => r.q === q);
+  if (!result) return `"${q}" -> no longer in the query file`;
+  return `"${q}" -> ${result.top.slice(0, 3).join(', ') || 'no tool at all: no word of the query scores'}`;
+}
 
 export function gate(results, baselinePath, out) {
   if (!existsSync(baselinePath)) { out.error(`No baseline at ${baselinePath}: run with --fix-baseline first.`); return EXIT.notMeasured; }
