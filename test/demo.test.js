@@ -117,6 +117,20 @@ function fakePage() {
   return { byId, radio, check, presets, text: (id) => byId.get(id).textContent };
 }
 
+test('Quill displays readable actions in the results, selector and editor', () => {
+  const page = fakePage();
+  const select = page.byId.get('tool');
+  const rows = page.byId.get('queries').children;
+  assert.equal(rows[0].children[3].textContent, 'Save a note · Delete a note · Read a note');
+  for (const option of select.children) {
+    select.value = option.value;
+    select.fire('change');
+    assert.ok(option.textContent);
+    assert.doesNotMatch(option.textContent + page.byId.get('description').value, /[a-z]_[a-z]/);
+  }
+  for (const row of rows) assert.doesNotMatch(row.children[3].textContent, /[a-z]_[a-z]/);
+});
+
 test('pressing the demo: break the contract, read the gate, restore it; break the delete rule and watch the case fail', () => {
   const page = fakePage();
   assert.equal(page.text('verdict-text'), 'Discovery gate: every query in the baseline is still found.');

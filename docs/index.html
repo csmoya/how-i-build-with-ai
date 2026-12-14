@@ -75,7 +75,7 @@ the failure happened before the assistant could call the right tool.</p>
             <fieldset>
               <legend>Tool list</legend>
               <label class="choice"><input type="radio" name="preset" value="shipped"> Quill as shipped</label>
-              <label class="choice"><input type="radio" name="preset" value="tidier"> A tidier <code>add_note</code> <span class="tag">a regression</span></label>
+              <label class="choice"><input type="radio" name="preset" value="tidier"> Shorter wording for “Save a note” <span class="tag">a regression</span></label>
               <label class="choice"><input type="radio" name="preset" value="spanish"> Spanish words in three hints <span class="tag">a proposal, not applied</span></label>
               <label class="choice"><input type="radio" name="preset" value="edited" disabled> Your own edit <span class="tag">type below</span></label>
             </fieldset>
@@ -88,7 +88,7 @@ the failure happened before the assistant could call the right tool.</p>
               <textarea id="description" rows="4" spellcheck="false"></textarea>
               <label for="hint">Search hint (<code>anthropic/searchHint</code>)</label>
               <input id="hint" type="text" spellcheck="false" autocomplete="off">
-              <p class="help">Try removing <q>write down</q> and <q>remember</q> from <code>add_note</code>.</p>
+              <p class="help">Try removing <q>write down</q> and <q>remember</q> from “Save a note”.</p>
             </fieldset>
 
             <button type="button" id="restore" class="button">Restore Quill as shipped</button>
@@ -109,8 +109,8 @@ the failure happened before the assistant could call the right tool.</p>
 
             <div class="table-scroll" tabindex="0" role="region" aria-label="Every query and what the search returned">
               <table class="queries">
-                <caption>Every query, against the baseline of 14 that were found when it was fixed</caption>
-                <thead><tr><th scope="col">Query</th><th scope="col">Lang</th><th scope="col">Result</th><th scope="col">Top 3 tools</th></tr></thead>
+                <caption>Quill search results compared with the 14 queries that originally matched</caption>
+                <thead><tr><th scope="col">Query</th><th scope="col">Lang</th><th scope="col">Result</th><th scope="col">Top 3 actions in Quill</th></tr></thead>
                 <tbody id="queries"></tbody>
               </table>
             </div>
@@ -151,14 +151,14 @@ node bin/ohc.mjs discovery --tools example/harness/discovery/tidier-tools.json</
         <blockquote>
           <p>Delete a note. Two steps: without confirm it only shows what would be deleted; ask the user, and only
             after a clear yes call again with confirm: true.</p>
-          <footer>The contract of <code>remove_note</code>, as the model reads it</footer>
+          <footer>The contract of “Delete a note”, as the model reads it</footer>
         </blockquote>
         <p>The promise <code>remove.truthy-is-no</code>: given a saved note, when delete comes with confirm
           <code>"yes"</code> instead of <code>true</code>, then nothing is deleted. Break the rule and run the case.</p>
 
         <form class="rule" onsubmit="return false">
           <fieldset>
-            <legend>The rule in <code>remove_note</code></legend>
+            <legend>The rule in “Delete a note”</legend>
             <label class="choice"><input type="radio" name="rule" value="shipped" checked> As shipped: <code>if (confirm !== true)</code> only previews</label>
             <label class="choice"><input type="radio" name="rule" value="broken"> Broken: <code>if (!confirm)</code>, so any truthy value deletes</label>
           </fieldset>

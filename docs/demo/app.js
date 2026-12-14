@@ -19,6 +19,16 @@
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
 
+  var actions = {
+    get_overview: 'View overview', add_note: 'Save a note', find_notes: 'Search notes',
+    open_note: 'Read a note', remove_note: 'Delete a note', add_task: 'Add a task',
+    list_tasks: 'View tasks', complete_task: 'Complete a task'
+  };
+
+  function displayDescription(text) {
+    return text.replace(/find_notes|list_tasks/g, function (id) { return actions[id]; });
+  }
+
   function withVariant(name) {
     var tools = clone(data.tools);
     var changes = data.variants[name] || {};
@@ -77,7 +87,7 @@
       tr.appendChild(th);
       tr.appendChild(el('td', r.lang));
       tr.appendChild(resultCell(r, inBaseline, lost.includes(r.q)));
-      tr.appendChild(el('td', r.top.slice(0, 3).join(', ') || 'no tool at all', 'mono'));
+      tr.appendChild(el('td', r.top.slice(0, 3).map(function (id) { return actions[id]; }).join(' · ') || 'No matches'));
       body.appendChild(tr);
     });
 
@@ -88,7 +98,7 @@
 
   function loadEditor() {
     var tool = state.tools.find(function (t) { return t.name === $('tool').value; });
-    $('description').value = tool.description;
+    $('description').value = displayDescription(tool.description);
     $('hint').value = (tool._meta && tool._meta[HINT]) || '';
   }
 
@@ -102,7 +112,8 @@
 
   function onEdit() {
     var tool = state.tools.find(function (t) { return t.name === $('tool').value; });
-    tool.description = $('description').value;
+    var description = $('description').value;
+    if (description !== displayDescription(tool.description)) tool.description = description;
     var hint = $('hint').value;
     tool._meta = Object.assign({}, tool._meta);
     if (hint.trim()) tool._meta[HINT] = hint; else delete tool._meta[HINT];
@@ -113,7 +124,7 @@
 
   function setUpDiscovery() {
     data.tools.forEach(function (t) {
-      var option = el('option', t.name);
+      var option = el('option', actions[t.name]);
       option.value = t.name;
       if (t.name === 'add_note') option.selected = true;
       $('tool').appendChild(option);
