@@ -58,7 +58,7 @@ itself. [When each check runs](../README.md#when-each-check-runs) in the README 
 
 | Layer | What it checks | How | When |
 |---|---|---|---|
-| 0. Static | Mistakes that need no execution: undefined or unused names, duplicate keys, unreachable code | ESLint with correctness rules only ([`eslint.config.js`](../eslint.config.js)) | CI; before a push when ESLint is installed locally |
+| 0. Static | Mistakes that need no execution: undefined or unused names, duplicate keys, unreachable code; and code written in English | ESLint with correctness rules only ([`eslint.config.js`](../eslint.config.js)); `ohc english` (names and comments, JavaScript and Python) | ESLint in CI, and before a push when installed locally; `ohc english` before a push, in CI and from the agent after each edit |
 | 1. Unit and protocol | Each tool, through the protocol | `node:test` | Before a push and in CI (`npm test`) |
 | 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators ([`example/test/properties.test.js`](../example/test/properties.test.js)) | Before a push and in CI (`npm test`) |
 | 3. Independent acceptance | What the public contract promises, written by someone who never saw the code | Black-box tests over stdio ([`example/test/acceptance.test.js`](../example/test/acceptance.test.js)) | Before a push and in CI (`npm test`) |
@@ -88,7 +88,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`.
 git clone https://github.com/csmoya/how-i-build-with-ai && cd how-i-build-with-ai
 npm install
 npm test                         # the harness itself and the example server
-npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
+npm run gates                    # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model, permissions and English
 open example/event-model/index.html   # the example's board: dashboards, tree and event model
 node bin/ohc.mjs                 # the list of commands
 ```
@@ -714,6 +714,32 @@ Slow calls reported apart: 1 tool.
 
 Report: reports/cases/cases-2026-12-13.md
 ```
+
+### Code in English
+
+`ohc english` reads the names and the comments of every JavaScript and Python file under `english.paths` (default:
+`sources`) and fails on a new one in Spanish. Strings are not read: the words a search looks for and the text a person
+reads are content, and may be in any language. Python docstrings count as comments.
+
+It is a word list, not a language model. A name fails when one of its words is a common Spanish word that is not also
+English (`nombre`, `buscar`, `tarea`; never `error`, `decision` or `canal`) or carries an accent. A comment fails when
+it has more Spanish function words than English ones. A word you mean, such as a brand or a field of an outside API,
+goes in `english.allow`.
+
+```text
+$ ohc english
+NEW in Spanish: tools/tasks.py:41 name tareas_de_hoy (tareas)
+NEW in Spanish: tools/tasks.py:42 comment "Devuelve las tareas que vencen hoy."
+English · 12 files · 2 in Spanish (baseline 0) · new 2
+```
+
+On a codebase that already has names in Spanish, `--fix-baseline` accepts today's in `harness/english-baseline.json`
+and only new ones fail; when one is renamed, the gate says so, and `--fix-baseline` takes it out of the baseline. It
+runs in milliseconds, so it is also one of the agent hook's gates: the agent hears about a Spanish name right after
+writing it.
+
+Why: a reviewer of a real merge request asked for it. Names in two languages in one file meant the reader had to
+guess which word the code used for each thing.
 
 ### Trend
 

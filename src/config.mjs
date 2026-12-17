@@ -30,6 +30,9 @@ export const DEFAULTS = {
   // agentHook: the hook a coding agent runs after each edit (bin/agent-hook.mjs). watch: files, folders ending in / or
   // globs that, when edited, run the fast gate named in `gate` (one of FAST_GATES in src/agent-hook.mjs, or null for none)
   // and every shell command in `commands`, your own checks that take seconds. Empty watch: the hook does nothing.
+  // english: names and comments in English. paths: what to read (null: `sources`); exclude: added to the shared one;
+  // allow: words or whole names that are meant (a brand, a field of an outside API); baseline: what was there already.
+  english: { paths: null, exclude: [], allow: [], baseline: 'harness/english-baseline.json' },
   agentHook: { watch: [], gate: 'discovery', commands: [] },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },

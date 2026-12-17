@@ -39,6 +39,7 @@ step stryker-ranges node bin/ohc.mjs stryker-ranges
 step retrieval node bin/ohc.mjs retrieval
 step discovery node bin/ohc.mjs discovery
 step event-model node bin/ohc.mjs event-model
+step english node bin/ohc.mjs english
 
 # Discovery with Claude Code's own ToolSearch, only when what the search reads has changed since the last good run.
 # 1 blocks; 2 (no claude CLI, no network, no key) warns and lets the push through.

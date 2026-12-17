@@ -51,6 +51,8 @@ jobs:
         run: node bin/ohc.mjs discovery
       - name: Layer 8 · event model (checks and fingerprints; golden promises run in npm test)
         run: node bin/ohc.mjs event-model
+      - name: Layer 0 · code in English
+        run: node bin/ohc.mjs english
       - name: Trend line
         run: node bin/ohc.mjs metrics --lcov reports/lcov.info --dry-run
 

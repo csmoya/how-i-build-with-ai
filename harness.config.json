@@ -66,8 +66,11 @@
     "messagesSince": "2026-12-02"
   },
   "agentHook": {
-    "watch": ["example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
-    "gate": "discovery"
+    "watch": ["src/", "bin/", "test/", "example/src/", "example/harness/", "example/test/", "example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
+    "gate": ["discovery", "english"]
+  },
+  "english": {
+    "paths": ["bin", "src", "test", "example"]
   },
   "scenarios": {
     "dir": "example/harness/scenarios",

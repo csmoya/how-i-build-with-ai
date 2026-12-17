@@ -20,7 +20,7 @@ list in [`src/agent-hook.mjs`](../src/agent-hook.mjs). The pre-push hook and CI 
 | The gate fails | 2 | The gate's findings, for example `lost: "write this down" -> no tool at all` |
 
 On this repository, `agentHook.watch` in [`harness.config.json`](../harness.config.json) lists Quill's tool contract,
-its discovery queries and its baseline, and `agentHook.gate` is `discovery`.
+its discovery queries and its baseline, and the folders with code; `agentHook.gate` is `["discovery", "english"]`.
 
 Only the fast gates can run here. Mutation, CRAP with coverage and the scenarios with real Claude take minutes; after
 every edit they would stall the agent, so they stay in the pre-push hook and CI.
@@ -57,7 +57,7 @@ npm install -D github:csmoya/how-i-build-with-ai#v0.2.0
 }
 ```
 
-`watch` takes files, folders ending in `/` and globs with `*` and `**`. `gate` is one of this package's fast gates or
+`watch` takes files, folders ending in `/` and globs with `*` and `**`. `gate` is one of this package's fast gates, a list of them, or
 `null`; `commands` are your own checks, run from the config's folder. Keep them to seconds: the agent waits for them
 after every edit. A failing command hands the last 40 lines of its output back to the agent.
 

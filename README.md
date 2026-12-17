@@ -62,7 +62,7 @@ the evidence and the fix.
 
 | Layer | Question | Command |
 |---|---|---|
-| 0 | Does the code have mistakes a linter sees without running it? | ESLint |
+| 0 | Does the code have mistakes a linter sees without running it, and is it written in English? | ESLint, `ohc english` |
 | 1 to 3 | Does each tool do what it promises, for any input, as seen by someone who never read the code? | `npm test` |
 | 4 | Is any function getting riskier to change, and do the tests catch real faults? | `ohc complexity`, `ohc crap`, `ohc stryker-ranges`, `ohc mutation-changed` |
 | 5 | Does the model use the tools the way a careful person would? | `ohc scenarios` (real Claude, paid) |
@@ -83,6 +83,7 @@ lost query while it still has the context. `OHC_AGENT_HOOK=off` turns it off; Co
 | Check | Before a push (hook installed) | CI | From the agent (hook) |
 |---|---|---|---|
 | Lint | Only if ESLint is installed locally | Yes | No |
+| `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | No |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
 | `ohc retrieval` | Yes | Yes | No |
@@ -94,7 +95,7 @@ lost query while it still has the context. `OHC_AGENT_HOOK=off` turns it off; Co
 | Full mutation run, `ohc scenarios` | No | Only when started by hand | No |
 | `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No | No |
 
-Everything in the table can also be run by hand; `npm run gates` runs the seven gate commands at once.
+Everything in the table can also be run by hand; `npm run gates` runs the eight gate commands at once.
 [`test/triggers.test.js`](test/triggers.test.js) fails if the hook or CI stop running one of them, and it allows a gate
 to be covered through a named test in `npm test` instead of running twice. The agent hook, the live check behind it, its phase and the
 condition for removing it are in [docs/agent-hook.md](docs/agent-hook.md).
@@ -112,7 +113,7 @@ You need Node 22 or later. The only runtime dependency is `acorn`. Nothing here 
 git clone https://github.com/csmoya/how-i-build-with-ai && cd how-i-build-with-ai
 npm install
 npm test                 # the checks themselves and the example server
-npm run gates            # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model and permissions
+npm run gates            # complexity, CRAP, Stryker ranges, retrieval, discovery, the event model, permissions and English
 open docs/index.html     # the demo
 node bin/ohc.mjs         # the list of commands
 ```

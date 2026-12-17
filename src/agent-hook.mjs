@@ -18,7 +18,7 @@ import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
 
 // Gates that run in well under a second on the example and need no network, model or key.
-export const FAST_GATES = ['discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
+export const FAST_GATES = ['english', 'discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
 export const HOOK_BLOCK = 2;
 const OFF = new Set(['off', '0', 'false', 'no']);
 
@@ -68,16 +68,19 @@ function collector() {
   return { lines, out: { log: (m) => lines.push(String(m)), error: (m) => lines.push(String(m)) } };
 }
 
-// Runs the configured gate and the project's own commands when a watched file was edited. Returns the hook's exit code
+// `gate` is one fast gate, a list of them, or null.
+export const gatesOf = ({ gate }) => [gate ?? []].flat();
+
+// Runs the configured gates and the project's own commands when a watched file was edited. Returns the hook's exit code
 // and what to print on stderr.
 export async function decide(input, config, { run = runCommand } = {}) {
   const file = editedPaths(input).find((f) => watched(f, config));
   if (!file) return { code: EXIT.ok, message: '' };
-  const { gate, commands = [] } = config.agentHook;
+  const { commands = [] } = config.agentHook;
   const said = [];
   let failed = false;
-  if (gate && !FAST_GATES.includes(gate)) said.push(`ohc agent hook: "${gate}" is not a fast gate; nothing was run.`);
-  else if (gate) {
+  for (const gate of gatesOf(config.agentHook)) {
+    if (!FAST_GATES.includes(gate)) { said.push(`ohc agent hook: "${gate}" is not a fast gate; nothing was run.`); continue; }
     const c = collector();
     const result = await (await COMMANDS[gate].load()).run([], { config, out: c.out });
     if (result === EXIT.failed) { failed = true; said.push(`ohc ${gate} failed after the edit to ${file}:`, ...c.lines); }

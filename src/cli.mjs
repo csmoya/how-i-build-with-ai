@@ -12,6 +12,7 @@ export const COMMANDS = {
   discovery: { load: () => import('./commands/discovery.mjs'), about: 'tool-discovery gate over a query set; --real runs Claude Code' },
   retrieval: { load: () => import('./commands/retrieval.mjs'), about: 'hit@5, recall@k, MRR, P@1 against a baseline' },
   'event-model': { load: () => import('./commands/event-model.mjs'), about: 'the business as an event model: checks, golden fingerprints, --risk (where to split)' },
+  english: { load: () => import('./commands/english.mjs'), about: 'names and comments in English (JavaScript and Python); strings are content and are not read' },
   permissions: { load: () => import('./commands/permissions.mjs'), about: 'nobody sees or changes what is not theirs: every tool by every identity, secret seals, a baseline' },
   cases: { load: () => import('./commands/cases.mjs'), about: 'real usage to test cases: proposes what the harness is missing, ranked and classified (no tests written)' },
   scenarios: { load: () => import('./commands/scenarios.mjs'), about: 'QA scenarios run with real Claude, judged by deterministic checks' },
