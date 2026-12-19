@@ -34,7 +34,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test \"test/*.test.js\" \"example/test/*.test.js\"",
+    "test": "node --import ./test/clean-git-env.mjs --test \"test/*.test.js\" \"example/test/*.test.js\"",
     "gates": "node bin/ohc.mjs complexity && node bin/ohc.mjs crap --ratchet && node bin/ohc.mjs stryker-ranges && node bin/ohc.mjs retrieval && node bin/ohc.mjs discovery && node bin/ohc.mjs event-model && node bin/ohc.mjs permissions && node bin/ohc.mjs english",
     "crap": "node bin/ohc.mjs crap --ratchet",
     "complexity": "node bin/ohc.mjs complexity",
