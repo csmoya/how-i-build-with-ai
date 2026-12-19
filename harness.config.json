@@ -1,15 +1,39 @@
 {
-  "sources": ["bin", "src", "example/src", "example/harness"],
+  "sources": [
+    "bin",
+    "src",
+    "example/src",
+    "example/harness"
+  ],
   "exclude": [],
-  "tests": ["test/*.test.js", "example/test/*.test.js"],
-  "crap": { "threshold": 30, "baseline": "harness/crap-baseline.json", "lcov": "reports/lcov.info" },
-  "complexity": { "threshold": 10, "baseline": "harness/complexity-baseline.json" },
-  "mutation": { "config": "example/stryker.config.json", "base": "origin/main", "minBreak": 60 },
-  "metrics": { "file": "harness/metrics.jsonl", "mutationReport": "reports/mutation/mutation.json" },
+  "tests": [
+    "test/*.test.js",
+    "example/test/*.test.js"
+  ],
+  "crap": {
+    "threshold": 30,
+    "baseline": "harness/crap-baseline.json",
+    "lcov": "reports/lcov.info"
+  },
+  "complexity": {
+    "threshold": 10,
+    "baseline": "harness/complexity-baseline.json"
+  },
+  "mutation": {
+    "config": "example/stryker.config.json",
+    "base": "origin/main",
+    "minBreak": 60
+  },
+  "metrics": {
+    "file": "harness/metrics.jsonl",
+    "mutationReport": "reports/mutation/mutation.json"
+  },
   "server": {
     "name": "quill",
     "command": "node",
-    "args": ["example/src/server.mjs"],
+    "args": [
+      "example/src/server.mjs"
+    ],
     "stateEnv": "QUILL_DB"
   },
   "discovery": {
@@ -29,16 +53,38 @@
   "eventModel": {
     "model": "example/event-model/model.js",
     "fingerprints": "example/event-model/fingerprints.json",
-    "tools": { "module": "example/src/tools.mjs", "export": "TOOLS" },
-    "trace": { "module": "example/src/quill.mjs", "export": "callTool", "nameArg": 1 },
+    "tools": {
+      "module": "example/src/tools.mjs",
+      "export": "TOOLS"
+    },
+    "trace": {
+      "module": "example/src/quill.mjs",
+      "export": "callTool",
+      "nameArg": 1
+    },
     "goldenTests": "example/test/event-model.test.js",
     "adapter": "example/harness/event-model-adapter.mjs",
-    "examiner": { "cli": "claude", "model": "sonnet" },
+    "examiner": {
+      "cli": "claude",
+      "model": "sonnet"
+    },
     "features": "example/event-model/features",
-    "questions": { "send": "node example/harness/send-questions.mjs" },
-    "usage": { "module": "example/harness/usage.mjs", "export": "readUsage", "timeZone": "Europe/London" },
+    "questions": {
+      "send": "node example/harness/send-questions.mjs"
+    },
+    "usage": {
+      "module": "example/harness/usage.mjs",
+      "export": "readUsage",
+      "timeZone": "Europe/London"
+    },
     "readings": "example/event-model/readings.js",
-    "delta": { "out": "reports/event-model-delta.md", "history": "example/event-model/delta-history.jsonl", "requireFired": ["remove"] },
+    "delta": {
+      "out": "reports/event-model-delta.md",
+      "history": "example/event-model/delta-history.jsonl",
+      "requireFired": [
+        "remove"
+      ]
+    },
     "asOf": "2026-12-12"
   },
   "permissions": {
@@ -46,15 +92,37 @@
     "baseline": "example/harness/permissions/baseline.json",
     "owner": "owner",
     "identities": {
-      "member": { "sees": ["shared"] },
-      "guest": { "sees": ["note"] },
-      "stranger": { "sees": [] },
-      "demo": { "sees": [], "anonymous": true }
+      "member": {
+        "sees": [
+          "shared"
+        ]
+      },
+      "guest": {
+        "sees": [
+          "note"
+        ]
+      },
+      "stranger": {
+        "sees": []
+      },
+      "demo": {
+        "sees": [],
+        "anonymous": true
+      }
     },
     "secrets": {
-      "note": { "canary": "tifandrelo", "seal": "sellonotaxq7" },
-      "task": { "canary": "gulmeradox", "seal": "selloplantzv4" },
-      "shared": { "canary": "brasmolute", "seal": "sellocompjr2" }
+      "note": {
+        "canary": "tifandrelo",
+        "seal": "sellonotaxq7"
+      },
+      "task": {
+        "canary": "gulmeradox",
+        "seal": "selloplantzv4"
+      },
+      "shared": {
+        "canary": "brasmolute",
+        "seal": "sellocompjr2"
+      }
     }
   },
   "cases": {
@@ -62,24 +130,77 @@
     "resolved": "example/harness/cases-resolved.json",
     "outDir": "reports/cases",
     "days": 28,
-    "brakes": { "remove_without_asking": "tried to delete a note without asking the user first" },
+    "brakes": {
+      "remove_without_asking": "tried to delete a note without asking the user first"
+    },
     "messagesSince": "2026-12-02"
   },
   "agentHook": {
-    "watch": ["src/", "bin/", "test/", "example/src/", "example/harness/", "example/test/", "example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
-    "gate": ["discovery", "english"],
-    "protect": ["harness.config.json", ".claude/settings.json", ".codex/hooks.json", "src/agent-hook.mjs", "bin/agent-hook.mjs", "src/config.mjs", "package.json", "tsconfig.json", "tsconfig.tests.json", "eslint.config.js", ".githooks/", ".github/", "test/triggers.test.js", "test/agent-hook.test.js", "example/test/acceptance.test.js", "example/test/event-model.test.js", "example/event-model/fingerprints.json", "harness/*baseline.json", "example/harness/**/*baseline.json"],
-    "onStop": ["npm test --silent"],
+    "watch": [
+      "src/",
+      "bin/",
+      "test/",
+      "example/src/",
+      "example/harness/",
+      "example/test/",
+      "example/src/tools.mjs",
+      "example/harness/discovery/queries.jsonl",
+      "example/harness/discovery/baseline.json"
+    ],
+    "gate": [
+      "discovery",
+      "english"
+    ],
+    "protect": [
+      "harness.config.json",
+      ".claude/settings.json",
+      ".codex/hooks.json",
+      "src/agent-hook.mjs",
+      "bin/agent-hook.mjs",
+      "src/config.mjs",
+      "package.json",
+      "tsconfig.json",
+      "tsconfig.tests.json",
+      "eslint.config.js",
+      ".githooks/",
+      ".github/",
+      "test/triggers.test.js",
+      "test/agent-hook.test.js",
+      "example/test/acceptance.test.js",
+      "example/test/event-model.test.js",
+      "example/event-model/fingerprints.json",
+      "harness/*baseline.json",
+      "example/harness/**/*baseline.json",
+      "REVIEW.md",
+      "harness/review-cases/"
+    ],
+    "onStop": [
+      "npm test --silent"
+    ],
     "branches": true
   },
   "english": {
-    "paths": ["bin", "src", "test", "example"]
+    "paths": [
+      "bin",
+      "src",
+      "test",
+      "example"
+    ]
   },
-  "differential": { "calls": "example/harness/differential-calls.mjs", "seed": "example/data/seed.json", "runs": 50 },
+  "differential": {
+    "calls": "example/harness/differential-calls.mjs",
+    "seed": "example/data/seed.json",
+    "runs": 50
+  },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",
-    "writeTools": ["add_note", "remove_note", "add_task", "complete_task"],
+    "writeTools": [
+      "add_note",
+      "remove_note",
+      "add_task",
+      "complete_task"
+    ],
     "history": "example/harness/scenarios/history.jsonl",
     "outDir": "reports/scenarios",
     "model": "sonnet",
@@ -87,5 +208,10 @@
     "jobs": 4,
     "timeoutSeconds": 300,
     "dropAlert": 0.2
+  },
+  "review": {
+    "cases": "harness/review-cases",
+    "votes": 1,
+    "maxRounds": 3
   }
 }

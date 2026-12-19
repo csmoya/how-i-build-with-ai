@@ -1,0 +1,9 @@
+{
+ "why": "A merged branch whose worktree held changes in no commit was offered for deletion.",
+ "diff": "diff --git a/src/branches.mjs b/src/branches.mjs\nindex caf9ffc..32e5947 100644\n--- a/src/branches.mjs\n+++ b/src/branches.mjs\n@@ -45,13 +45,13 @@ const dayAfter = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days *\n function withReason(reason, { today, maxDays }) {\n   if (reason.until < today) return 'expired';\n   return maxDays && reason.until > dayAfter(today, maxDays) ? 'too-far' : 'open';\n }\n \n function stateOf(b, ctx) {\n-  if (b.merge.same) return b.worktree?.dirty ? 'unsaved' : 'delete';\n+  if (b.merge.same) return 'delete';\n   if (!b.reason) return b.pr?.state === 'closed' ? 'rejected' : 'no-reason';\n   return withReason(b.reason, ctx);\n }\n \n function describe(name, ref, ctx) {\n   const { root, base } = ctx;\n",
+ "expect": {
+  "file": "src/branches.mjs",
+  "from": 45,
+  "to": 58
+ }
+}

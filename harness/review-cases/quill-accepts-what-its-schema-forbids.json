@@ -1,0 +1,9 @@
+{
+ "why": "Arguments were not checked against the published schema: add_note with tags as a string was saved, and every later search threw.",
+ "diff": "diff --git a/example/src/quill.mjs b/example/src/quill.mjs\nindex 6765306..8c109fb 100644\n--- a/example/src/quill.mjs\n+++ b/example/src/quill.mjs\n@@ -73,15 +73,12 @@ const HANDLERS = {\n \n const SCHEMAS = Object.fromEntries(TOOLS.map((t) => [t.name, t.inputSchema]));\n \n export function callTool(state, name, args = {}) {\n   const handler = HANDLERS[name];\n   if (!handler) return failure(`Unknown tool ${name}`);\n-  // The schema in tools/list is checked before anything runs: what it forbids never reaches a handler or the state.\n-  const wrong = problem(args ?? {}, SCHEMAS[name]);\n-  if (wrong) return failure(wrong);\n   try {\n     return handler(state, args ?? {});\n   } catch (e) {\n     if (e instanceof ToolError) return failure(e.message);\n     throw e;\n   }\n",
+ "expect": {
+  "file": "example/src/quill.mjs",
+  "from": 73,
+  "to": 85
+ }
+}

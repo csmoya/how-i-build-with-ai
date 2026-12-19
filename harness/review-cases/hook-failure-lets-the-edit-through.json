@@ -1,0 +1,9 @@
+{
+ "why": "When the hook itself broke after an edit it answered quietly, so the edit passed as if the gates had run.",
+ "diff": "diff --git a/src/agent-hook.mjs b/src/agent-hook.mjs\nindex c09d167..c1ce8d5 100644\n--- a/src/agent-hook.mjs\n+++ b/src/agent-hook.mjs\n@@ -292,13 +292,13 @@ const write = (stream) => (m) => stream.write(`${m}\\n`);\n // may pass as if they had: an edit waits for a person, and the turn does not end without the agent being told.\n export function broken(input, error) {\n   const text = `the agent hook itself failed (${error.message}). Its checks did not run: tell the person, and do not work around it.`;\n   const event = input.hook_event_name;\n   if (event === 'Stop') return input.stop_hook_active ? QUIET : { code: HOOK_BLOCK, message: text };\n   if (event === 'SessionStart' || !editedPaths(input).length) return QUIET;\n-  return event === 'PreToolUse' ? { ...QUIET, ask: text } : { code: HOOK_BLOCK, message: text };\n+  return event === 'PreToolUse' ? { ...QUIET, ask: text } : QUIET;\n }\n \n const reply = (out, value) => out(JSON.stringify(value));\n \n // How each answer reaches the agent. Codex has no \"ask\", so there a protected check is denied and the reason says who\n // decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads \"No such file\" on a Stop\n",
+ "expect": {
+  "file": "src/agent-hook.mjs",
+  "from": 292,
+  "to": 305
+ }
+}

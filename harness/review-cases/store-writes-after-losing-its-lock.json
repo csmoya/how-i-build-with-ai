@@ -1,0 +1,9 @@
+{
+ "why": "A process whose lock was taken over wrote anyway and erased the other process's note.",
+ "diff": "diff --git a/example/src/store.mjs b/example/src/store.mjs\nindex 7fa50ee..65776a4 100644\n--- a/example/src/store.mjs\n+++ b/example/src/store.mjs\n@@ -58,13 +58,12 @@ export function steps(path, apply, options) {\n   return {\n     lock() { token = acquire(lock, options); },\n     read() { state = load(path); },\n     // False when the lock was taken over while the call ran, and then nothing is written.\n     write() {\n       result = apply(state);\n-      if (!owns(lock, token)) return false;\n       save(path, state);\n       return true;\n     },\n     release() { if (owns(lock, token)) rmSync(lock, { force: true }); },\n     result: () => result,\n   };\n",
+ "expect": {
+  "file": "example/src/store.mjs",
+  "from": 58,
+  "to": 70
+ }
+}

@@ -1,0 +1,5 @@
+{
+ "why": "A comment says the same thing in other words.",
+ "diff": "diff --git a/src/forge.mjs b/src/forge.mjs\nindex df14fbf..6808b2d 100644\n--- a/src/forge.mjs\n+++ b/src/forge.mjs\n@@ -4,13 +4,13 @@ import { spawnSync } from 'node:child_process';\n \n const FORGES = [{ name: 'github', pattern: /github\\.com[:/]/ }, { name: 'gitlab', pattern: /gitlab\\./ }];\n \n /** @param {string | null | undefined} remote */\n export const forgeOf = (remote) => FORGES.find((f) => remote && f.pattern.test(remote))?.name ?? null;\n \n-// The latest request of a branch wins: a branch reopened after a closed request is judged by the new one.\n+// When a branch has had several requests, the newest one is the one that counts.\n function latest(entries) {\n   const byBranch = new Map();\n   for (const e of entries) if (e.branch && (byBranch.get(e.branch)?.number ?? -1) < e.number) byBranch.set(e.branch, e);\n   return new Map([...byBranch].map(([branch, { number, state, url }]) => [branch, { number, state, url }]));\n }\n \n",
+ "clean": true
+}
