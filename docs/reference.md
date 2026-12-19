@@ -406,6 +406,32 @@ is for the change the tests do not know about. Exit 1 when anything differs, 2 w
 `--report` to list without failing. A difference is behaviour that changed, not a verdict: this is the check to run
 before merging a refactor or a speed-up, where the right number is zero. It runs by hand; it is in neither hook.
 
+### Branches: finished, or open for a reason
+
+A task that stops at 90 % leaves a branch behind, and after a few weeks nobody knows which of twenty branches still
+matter. `ohc branches` puts every branch besides the base in one of four states:
+
+```text
+Branches · 3 besides main · 2 to delete · 1 without a reason · 0 expired · 0 open for a reason
+DELETE     agent-hook-protect-and-stop · nothing in it that main does not have
+NO REASON  finish-the-list · 2 commits not in main · last commit 2026-12-19
+```
+
+- **Delete.** Merging it into the base would change nothing, so it is finished. That is asked of Git directly
+  (`git merge-tree`), so a squash merge counts, which `git branch --merged` misses. `--prune` deletes these, never the
+  branch that is checked out, never a remote one.
+- **No reason.** It has work the base lacks and nobody wrote down why it is still open. Finish it, or add it to
+  `harness/open-branches.json`: `{ "name": { "why": "waiting for the pricing decision", "until": "2026-12-31" } }`.
+- **Expired.** Its reason had a date and the date has passed. A reason without a date is not accepted: "later" is how
+  a branch gets forgotten.
+- **Open.** A reason and a date in the future.
+
+It exits 1 on anything but open branches, also on a reason whose branch is gone. `--remote` reads the remote's
+branches too; `--report` lists without failing. It is not in the pre-push hook: pushing a branch is how work in
+progress is shared, and that is not the moment to ask. The moment is the end of a turn: with `agentHook.branches` on,
+the [agent hook](agent-hook.md) tells the agent once that the turn ends on a branch with work and no reason, and asks
+it to say what is left or to write the reason. It never merges or deletes for the agent.
+
 ### Protected checks in CI
 
 `ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
@@ -865,6 +891,7 @@ src/
   scenarios/                checks, loading, runner, history, report
   commands/differential.mjs the same generated calls against the server at a base ref and now
   commands/protected.mjs    protected checks changed against a base ref, for CI
+  branches.mjs              branches that are still there: finished, open for a reason, or neither
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
 example/                    Quill, a fictional notes-and-tasks MCP server

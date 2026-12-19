@@ -35,7 +35,9 @@ export const DEFAULTS = {
   english: { paths: null, exclude: [], allow: [], baseline: 'harness/english-baseline.json' },
   // protect: files, folders or globs the agent may not edit without a person saying yes (tests agreed on, baselines);
   // onStop: shell commands run when the agent ends a turn, a failure sends it back to work.
-  agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [] },
+  agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [], branches: false },
+  // branches: base is the branch work ends up in; reasons is the file that says why a branch stays open and until when.
+  branches: { base: 'main', reasons: 'harness/open-branches.json' },
   // differential: calls is your adapter (exports sequence(rnd)); seed is the state both versions start from (scenarios.seed when null).
   differential: { calls: null, seed: null, runs: 50, base: 'origin/main' },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',

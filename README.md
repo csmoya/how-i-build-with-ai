@@ -91,6 +91,7 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | Lint | Only if ESLint is installed locally | Yes | No |
 | `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | No |
 | `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
+| `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
 | `ohc differential` (same calls, base commit and now) | No | No | Yes, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |

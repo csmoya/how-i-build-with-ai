@@ -29,4 +29,8 @@ the person; after an edit to watched code the fast gates run and a failure comes
 `npm test` runs, and a failure sends you back to work once. A protected check changed through the shell since the session started
 is reported at the end of the turn as well, committed or not. A shell command that writes to a protected check, or
 rewrites a baseline, waits for a person like an edit does. In a pull request, CI fails on a changed protected check
-until a person labels it (`ohc protected`). If the hook says it failed itself, tell the person.
+until a person labels it (`ohc protected`).
+
+A branch is finished or it is open for a reason. If your turn ends on a branch with work that is not in `main`, say what
+is left to finish it, or write why it stays open and until when in `harness/open-branches.json` (`ohc branches`). Do not
+merge or delete a branch on your own. If the hook says it failed itself, tell the person.

@@ -21,6 +21,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
+import { inspect, settings } from './branches.mjs';
 
 // Gates that run in well under a second on the example and need no network, model or key.
 export const FAST_GATES = ['english', 'discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
@@ -187,12 +188,37 @@ const baseOf = (config) => memory(config.root)?.seen['(base)']?.slice(0, 12) ?? 
 const behindText = (base) => (rel) => `${rel} is a protected check and it changed without a person's yes since the session started (not through an edit tool). `
   + `If you changed it, put it back with \`git checkout ${base ? `${base} ` : ''}-- ${rel}\` and say what you wanted to change and why. If the person changed it, say so and carry on.`;
 
+// A turn that ends on a branch with work the base lacks and no reason on record: said once per branch, so the branch is
+// either finished or explained before it is forgotten (agentHook.branches; `ohc branches` is the same check by hand).
+const LEFT_OPEN = ['no-reason', 'expired'];
+
+// The branch that is checked out, when it has work the base lacks and no reason that still holds, and was not said yet.
+function unexplainedHere(config) {
+  const found = config.agentHook.branches ? inspect(config) : null;
+  const here = found?.branches.find((b) => b.name === found.current && LEFT_OPEN.includes(b.state));
+  const m = here ? memory(config.root) : null;
+  if (!found || !here || !m || m.seen[`(branch) ${here.name}`] === here.state) return null;
+  m.seen[`(branch) ${here.name}`] = here.state;
+  m.keep();
+  return { ...here, base: found.base };
+}
+
+export function branchLeftOpen(config) {
+  const here = unexplainedHere(config);
+  if (!here) return [];
+  const one = here.commits === 1;
+  const why = here.reason ? `a reason that ran out on ${here.reason.until}` : 'no reason on record';
+  return [`This turn ends on the branch ${here.name}, with ${here.commits} commit${one ? '' : 's'} that ${one ? 'is' : 'are'} not in ${here.base} and ${why}. `
+    + `If the work is done, say what is left to finish it (merge, review, a decision) and do what is yours to do. If it has to stay open, write why and until when in ${settings(config).reasons}: `
+    + `{ "${here.name}": { "why": "...", "until": "YYYY-MM-DD" } }. Do not merge or delete a branch on your own.`];
+}
+
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
 // hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued, so it never loops.
 export function atStop(input, config, { run = runCommand } = {}) {
   if (input.stop_hook_active) return QUIET;
   const failed = (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
-  const said = [...changedBehind(config).map(behindText(baseOf(config))), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
+  const said = [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   return said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
 }
 
