@@ -424,13 +424,26 @@ NO REASON  finish-the-list · 2 commits not in main · last commit 2026-12-19
   `harness/open-branches.json`: `{ "name": { "why": "waiting for the pricing decision", "until": "2026-12-31" } }`.
 - **Expired.** Its reason had a date and the date has passed. A reason without a date is not accepted: "later" is how
   a branch gets forgotten.
-- **Open.** A reason and a date in the future.
+- **Open.** A reason and a date in the future. `"who"` is optional and says whose move it is; it is shown next to the
+  reason, because a branch waits on somebody and that somebody is the one to remind.
+- **Rejected** (only with `--prs`). Its pull request was closed without merging and it still has the work. Git alone
+  cannot know that. Delete it, or write why the work is kept.
+
+`--prs`, or `"prs": true` under `branches` in the configuration, asks the forge for the latest pull request of each
+branch (GitHub, through `gh`) or merge request (GitLab, through `glab`). An open request is shown on the line and is
+not a reason by itself: a request nobody is moving is the same forgotten branch with a page. When the forge cannot be
+read the answer is exit 2, could not measure, never a pass. The GitLab side is covered by tests on recorded answers;
+it has not been run against a real GitLab project.
 
 It exits 1 on anything but open branches, also on a reason whose branch is gone. `--remote` reads the remote's
 branches too; `--report` lists without failing. It is not in the pre-push hook: pushing a branch is how work in
 progress is shared, and that is not the moment to ask. The moment is the end of a turn: with `agentHook.branches` on,
-the [agent hook](agent-hook.md) tells the agent once that the turn ends on a branch with work and no reason, and asks
-it to say what is left or to write the reason. It never merges or deletes for the agent.
+the [agent hook](agent-hook.md) tells the agent that the turn ends on a branch with work and no reason, and asks it
+to say what is left or to write the reason. It says it once per session, and again in the next one, until the branch
+is closed: a reminder to whoever holds the work is what has been measured to help, and closing things for being old is
+what has been measured to cost merged work. When a session starts it is told every branch left behind, not only its
+own. A reason that ran out is not the agent's to renew: it is told to pass it to the person, who decides between
+finishing, deleting and a new date. The hook never merges or deletes for the agent.
 
 ### Protected checks in CI
 
@@ -892,6 +905,7 @@ src/
   commands/differential.mjs the same generated calls against the server at a base ref and now
   commands/protected.mjs    protected checks changed against a base ref, for CI
   branches.mjs              branches that are still there: finished, open for a reason, or neither
+  forge.mjs                 the pull or merge request of each branch, from gh or glab
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
 example/                    Quill, a fictional notes-and-tasks MCP server

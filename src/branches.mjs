@@ -26,23 +26,26 @@ function nothingLeft(root, base, ref) {
 
 const reasonOf = (entry) => (entry && String(entry.why ?? '').trim() && /^\d{4}-\d{2}-\d{2}$/.test(entry.until ?? '') ? entry : null);
 
-function stateOf(root, base, ref, reason, today) {
+function stateOf(root, base, ref, reason, today, pr) {
   if (nothingLeft(root, base, ref)) return 'delete';
-  if (!reason) return 'no-reason';
+  if (!reason) return pr?.state === 'closed' ? 'rejected' : 'no-reason';
   return reason.until < today ? 'expired' : 'open';
 }
 
-function describe(root, base, name, ref, reasons, today) {
+function describe(root, base, name, ref, reasons, today, prs) {
   const reason = reasonOf(reasons[name]);
-  return { name, ref, state: stateOf(root, base, ref, reason, today), reason, commits: Number(git(root, 'rev-list', '--count', `${base}..${ref}`) ?? 0),
+  const pr = prs?.get(name) ?? null;
+  return { name, ref, state: stateOf(root, base, ref, reason, today, pr), reason, pr, commits: Number(git(root, 'rev-list', '--count', `${base}..${ref}`) ?? 0),
     last: git(root, 'log', '-1', '--format=%cs', ref) ?? '' };
 }
 
 const localDay = () => new Date().toLocaleDateString('sv-SE');
 
-// Every branch besides the base, with its state: delete, no-reason, expired or open. `gone` are reasons whose branch
+// Every branch besides the base, with its state: delete, no-reason, rejected (its request was closed without merging;
+// only with `prs`, what the forge knows, see forge.mjs), expired or open. `gone` are reasons whose branch
 // no longer exists. Returns null outside a Git repository or when the base branch does not exist.
-export function inspect(config, { today = localDay(), remote = false } = {}) {
+/** @param {any} config @param {{ today?: string, remote?: boolean, prs?: Map<string, { number: number, state: string, url: string }> | null }} [options] */
+export function inspect(config, { today = localDay(), remote = false, prs = null } = {}) {
   const { base } = settings(config);
   if (git(config.root, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`) === null) return null;
   const reasons = readReasons(config);
@@ -50,8 +53,8 @@ export function inspect(config, { today = localDay(), remote = false } = {}) {
   const short = (n) => n.replace(/^[^/]+\//, '');
   const far = remote ? lines(git(config.root, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes'))
     .filter((n) => n.includes('/') && !['HEAD', base].includes(short(n)) && !local.includes(short(n))) : [];
-  const branches = [...local.map((n) => describe(config.root, base, n, n, reasons, today)),
-    ...far.map((n) => ({ ...describe(config.root, base, short(n), n, reasons, today), name: n, remote: true }))];
+  const branches = [...local.map((n) => describe(config.root, base, n, n, reasons, today, prs)),
+    ...far.map((n) => ({ ...describe(config.root, base, short(n), n, reasons, today, prs), name: n, remote: true }))];
   const known = new Set([...local, ...far.map(short)]);
   return { base, branches, gone: Object.keys(reasons).filter((n) => !known.has(n)), current: git(config.root, 'rev-parse', '--abbrev-ref', 'HEAD') };
 }

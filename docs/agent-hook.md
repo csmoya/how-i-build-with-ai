@@ -8,7 +8,8 @@
 
 | Moment | Claude Code event | What the hook does | If it finds something |
 |---|---|---|---|
-| The end of a turn, on a branch | `Stop` | With `agentHook.branches`: is this branch finished, or open for a reason on record ([`ohc branches`](reference.md#branches-finished-or-open-for-a-reason))? | Said once per branch: say what is left to finish it, or write why it stays open and until when. The hook never merges or deletes |
+| The end of a turn, on a branch | `Stop` | With `agentHook.branches`: is this branch finished, or open for a reason on record ([`ohc branches`](reference.md#branches-finished-or-open-for-a-reason))? | Said once per session: say what is left to finish it, or write why it stays open and until when. A reason that ran out goes to the person. The hook never merges or deletes |
+| A session starts, with branches left behind | `SessionStart` | The same check over every branch | The list goes into the session as context, with the instruction to tell the person what ran out |
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
 | Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |

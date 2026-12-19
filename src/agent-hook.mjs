@@ -161,8 +161,11 @@ function approve(input, config) {
 export function atStart(input, config) {
   const m = ['resume', 'compact'].includes(input.source) ? null : memory(config.root);
   const head = m && git(config.root, 'rev-parse', 'HEAD')?.trim();
-  if (head) { m.seen['(base)'] = head; m.keep(); }
-  return QUIET;
+  if (m) for (const key of Object.keys(m.seen).filter((k) => k.startsWith(BRANCH_SAID))) delete m.seen[key];
+  if (head) m.seen['(base)'] = head;
+  m?.keep();
+  const context = branchesLeftBehind(config);
+  return context ? { ...QUIET, context } : QUIET;
 }
 
 // Files that differ from the commit the session started from (the last commit when that is unknown or gone), plus new ones.
@@ -190,27 +193,53 @@ const behindText = (base) => (rel) => `${rel} is a protected check and it change
 
 // A turn that ends on a branch with work the base lacks and no reason on record: said once per branch, so the branch is
 // either finished or explained before it is forgotten (agentHook.branches; `ohc branches` is the same check by hand).
-const LEFT_OPEN = ['no-reason', 'expired'];
+const LEFT_OPEN = ['no-reason', 'rejected', 'expired'];
+const BRANCH_SAID = '(branch) ';
+const plural = (n) => `${n} commit${n === 1 ? '' : 's'}`;
+const ranOut = (b) => `${b.reason.until} (${b.reason.why}${b.reason.who ? `; waiting on ${b.reason.who}` : ''})`;
 
-// The branch that is checked out, when it has work the base lacks and no reason that still holds, and was not said yet.
+const BEHIND = {
+  delete: () => 'finished, still there',
+  expired: (b) => `its reason ran out on ${ranOut(b)}`,
+  'no-reason': (b, base) => `${plural(b.commits)} not in ${base} and no reason on record`,
+};
+
+// SessionStart: every branch left behind, not only the one the session is on, so each session starts knowing what is
+// unfinished; what ran out goes to the person, who is the one that extends a date.
+function branchesLeftBehind(config) {
+  const found = config.agentHook.branches ? inspect(config) : null;
+  const left = found?.branches.filter((b) => b.state !== 'open') ?? [];
+  if (!found || !left.length) return '';
+  const expired = left.some((b) => b.state === 'expired');
+  return [`Branches left behind in this repository (\`ohc branches\` lists them):`, ...left.map((b) => `- ${b.name}: ${BEHIND[b.state](b, found.base)}`),
+    `${expired ? 'Tell the person about the ones that ran out in your first reply: only they extend a date. ' : ''}Do not merge or delete a branch on your own.`].join('\n');
+}
+
+// The branch that is checked out, when it has work the base lacks and no reason that still holds, and was not said yet
+// in this session (a new session forgets what was said, so the notice comes back until the branch is closed).
 function unexplainedHere(config) {
   const found = config.agentHook.branches ? inspect(config) : null;
   const here = found?.branches.find((b) => b.name === found.current && LEFT_OPEN.includes(b.state));
   const m = here ? memory(config.root) : null;
-  if (!found || !here || !m || m.seen[`(branch) ${here.name}`] === here.state) return null;
-  m.seen[`(branch) ${here.name}`] = here.state;
+  if (!found || !here || !m || m.seen[BRANCH_SAID + here.name] === here.state) return null;
+  m.seen[BRANCH_SAID + here.name] = here.state;
   m.keep();
   return { ...here, base: found.base };
 }
+
+const WHAT_NOW = {
+  expired: () => 'Say so to the person in your reply and let them decide: finish it, delete it, or a new date. Do not move the date yourself.',
+  'no-reason': (b, file) => `If the work is done, say what is left to finish it (merge, review, a decision) and do what is yours to do. If it has to stay open, write why and until when in ${file}: `
+    + `{ "${b.name}": { "why": "...", "until": "YYYY-MM-DD", "who": "whose move it is" } }.`,
+};
 
 export function branchLeftOpen(config) {
   const here = unexplainedHere(config);
   if (!here) return [];
   const one = here.commits === 1;
-  const why = here.reason ? `a reason that ran out on ${here.reason.until}` : 'no reason on record';
-  return [`This turn ends on the branch ${here.name}, with ${here.commits} commit${one ? '' : 's'} that ${one ? 'is' : 'are'} not in ${here.base} and ${why}. `
-    + `If the work is done, say what is left to finish it (merge, review, a decision) and do what is yours to do. If it has to stay open, write why and until when in ${settings(config).reasons}: `
-    + `{ "${here.name}": { "why": "...", "until": "YYYY-MM-DD" } }. Do not merge or delete a branch on your own.`];
+  const why = here.reason ? `a reason that ran out on ${ranOut(here)}` : 'no reason on record';
+  return [`This turn ends on the branch ${here.name}, with ${plural(here.commits)} that ${one ? 'is' : 'are'} not in ${here.base} and ${why}. `
+    + `${WHAT_NOW[here.reason ? 'expired' : 'no-reason'](here, settings(config).reasons)} Do not merge or delete a branch on your own.`];
 }
 
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
@@ -268,8 +297,9 @@ const reply = (out, value) => out(JSON.stringify(value));
 // How each answer reaches the agent. Codex has no "ask", so there a protected check is denied and the reason says who
 // decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads "No such file" on a Stop
 // hook's stderr as a missing script and lets the turn end, and that text is exactly what a failing test may print.
-/** @param {{ code: number, message: string, ask?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
-export function emit({ code, message, ask }, input, { agent, out, err }) {
+/** @param {{ code: number, message: string, ask?: string, context?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
+export function emit({ code, message, ask, context }, input, { agent, out, err }) {
+  if (context) reply(out, { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } });
   if (ask) {
     reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: agent === 'codex' ? 'deny' : 'ask', permissionDecisionReason: ask } });
     return EXIT.ok;

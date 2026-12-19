@@ -32,5 +32,5 @@ rewrites a baseline, waits for a person like an edit does. In a pull request, CI
 until a person labels it (`ohc protected`).
 
 A branch is finished or it is open for a reason. If your turn ends on a branch with work that is not in `main`, say what
-is left to finish it, or write why it stays open and until when in `harness/open-branches.json` (`ohc branches`). Do not
-merge or delete a branch on your own. If the hook says it failed itself, tell the person.
+is left to finish it, or write why it stays open and until when in `harness/open-branches.json` (`ohc branches`). A reason whose date ran out is the
+person's to renew, not yours: tell them. Do not merge or delete a branch on your own. If the hook says it failed itself, tell the person.
