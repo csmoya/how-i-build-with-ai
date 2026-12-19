@@ -12,6 +12,16 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: the tests ran on the real repository
+
+A push from a linked worktree failed in the pre-push hook with dozens of tests red that were green a minute before.
+Git hands a hook its repository in `GIT_DIR`, the hook ran `npm test`, and every test that builds a repository of its
+own in a temporary folder ran its commands on the real one. The push was refused, so nothing wrong went out, but the
+real repository was left marked bare, without the ref of the branch being worked on, and with twenty test branches
+and two test worktrees in it. Now the tests drop those variables before any file runs (`test/clean-git-env.mjs`), and
+the hook drops them once it knows where it is. Either is enough alone; both were checked from a linked worktree with
+the variables set. Tests: `test/git-env.test.js`.
+
 ## Found later: the reviewer's first job was its own code
 
 `ohc review` first ran on the change that added it. It reported two things that mattered, and both were true. A new

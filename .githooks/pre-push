@@ -6,6 +6,11 @@
 # Exit codes of every ohc command: 0 ok, 1 gate failed (block), 2 could not measure (warn and let the push through).
 set -e
 cd "$(git rev-parse --show-toplevel)"
+# Git hands a hook its repository in GIT_DIR and its relatives, and every step below would inherit them. A test that
+# builds a repository of its own would then run its commands on this one (it happened on a push from a linked
+# worktree). From the top of the working tree Git finds the repository by itself.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 
 # Deleting a remote branch pushes no code: nothing to check.
 zero=0000000000000000000000000000000000000000
