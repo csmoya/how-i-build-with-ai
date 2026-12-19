@@ -78,13 +78,18 @@ This is not a coding agent and does not replace one. It checks what whichever ag
 
 The Git hook runs once you install it (`npm run hooks`). The agent hook is wired for Claude Code and Codex in this
 repository: it runs the fast discovery check right after the agent edits Quill's tools, so the agent hears about a
-lost query while it still has the context. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+lost query while it still has the context. In Claude Code the same script does two more things: an edit to a test a
+person agreed on, or to a baseline, waits for a person's yes; `npm test` runs when the agent ends a turn, so a
+failure sends it back to work; and a protected check changed through the shell is reported at that moment. The same
+three are wired for Codex, not yet checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+[`AGENTS.md`](AGENTS.md) gives the agent the one command and the rules.
 
 | Check | Before a push (hook installed) | CI | From the agent (hook) |
 |---|---|---|---|
 | Lint | Only if ESLint is installed locally | Yes | No |
+| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | No |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
-| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | No |
+| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
 | `ohc retrieval` | Yes | Yes | No |
 | `ohc discovery` (the search model, milliseconds) | Yes | Yes | Yes, after an edit to a watched file |
@@ -99,6 +104,23 @@ Everything in the table can also be run by hand; `npm run gates` runs the eight 
 [`test/triggers.test.js`](test/triggers.test.js) fails if the hook or CI stop running one of them, and it allows a gate
 to be covered through a named test in `npm test` instead of running twice. The agent hook, the live check behind it, its phase and the
 condition for removing it are in [docs/agent-hook.md](docs/agent-hook.md).
+
+## Against the usual testing pyramid
+
+The pyramid people draw for coding agents has six levels. This is where each one is here, and what is missing.
+
+| Level | Here | Missing |
+|---|---|---|
+| Types, lint, build | ESLint, `ohc english`, the complexity ratchet, and `npm run types`: the TypeScript compiler reads the plain JavaScript (`checkJs`). None of them run the code | Not strict. It sees a wrong import or a method that does not exist on a known type; it does not see a wrong or a missing argument. Tests are not type-checked |
+| Unit | `npm test`, with each golden promise seen failing once before it counts (`ohc event-model --red`) | |
+| Integration | The acceptance tests start the real server process and talk to it over stdio, across restarts; [`two-processes.test.js`](example/test/two-processes.test.js) runs two servers on one state file at once. Nothing is mocked | Quill has no database or outside service to get wrong |
+| End to end | `ohc scenarios`: real Claude uses the tools on seeded data, and the verdict is computed, not judged by a model | Paid and not deterministic, so it runs by hand and gates nothing |
+| Property-based | [`properties.test.js`](example/test/properties.test.js): limits, idempotence, a round trip, and the search compared with a slow one written from the rule. A failure is reported on the smallest input that still fails ([`property.mjs`](example/test/property.mjs)) | Four rules about one function. Nothing yet on dates or permissions |
+| Model checking (TLA+) | [`save-protocol.mjs`](example/design/save-protocol.mjs) tries every order of steps of five designs for the shared state file and prints the shortest order that loses a write. Three designs break, one of them the design Quill had | Plain JavaScript, not TLA+, and a model of the design: two or three processes, two calls each. It does not read the code. One gap it cannot see is written in [`store.mjs`](example/src/store.mjs) |
+
+Three things here are not on that pyramid: whether the model can find the tool at all (`ohc discovery`), whether
+anyone can see what is not theirs (`ohc permissions`), and what real usage says is missing (`ohc cases`,
+`ohc event-model --delta`).
 
 ## Quick start
 

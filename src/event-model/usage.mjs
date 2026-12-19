@@ -20,6 +20,7 @@ export const READERS = {
 
 // A visit starts after 30 minutes without activity: the unit of "opened it".
 export const PAUSE_MS = 30 * 60e3;
+/** @type {[string, number][]} */
 const BANDS = [['night', 0], ['morning', 6], ['midday', 12], ['afternoon', 15], ['evening', 20]];
 const WEEKEND = ['Sat', 'Sun'];
 

@@ -7,6 +7,7 @@ const SCENARIO_FILE = /\.(json|ya?ml)$/;
 
 async function parseYaml(text, file) {
   try {
+    // @ts-ignore: an optional dependency, installed only by projects that write their scenarios in YAML
     const { parse } = await import('yaml');
     return parse(text);
   } catch (e) {

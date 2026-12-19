@@ -43,6 +43,6 @@ const alerts = [{ route: '/mcp', count: 2, day: '2026-12-10' }, { count: 1, day:
 
 export async function readCases() {
   const accounts = [...dueDate, ...others];
-  const calls = accounts.flatMap((a) => a.events).filter((e) => !e.brake).length;
+  const calls = accounts.flatMap((a) => a.events).filter((/** @type {any} */ e) => !e.brake).length;
   return { feedback, accounts, alerts, summary: { calls } };
 }

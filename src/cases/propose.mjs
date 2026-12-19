@@ -107,7 +107,7 @@ export function applyResolved(proposals, resolved) {
 }
 
 const bySize = (a, b) => b.accounts - a.accounts || b.times - a.times || (a.last < b.last ? 1 : -1);
-export const rank = (a, b) => Boolean(b.reopened) - Boolean(a.reopened) || Boolean(a.resolved) - Boolean(b.resolved) || bySize(a, b);
+export const rank = (a, b) => Number(Boolean(b.reopened)) - Number(Boolean(a.reopened)) || Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)) || bySize(a, b);
 
 function finish(g, opts) {
   const { class: cls, rule } = classify(g, opts);

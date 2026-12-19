@@ -85,6 +85,7 @@ function resolvedLines(done) {
     ...done.map((p) => `- \`${p.case}\` · ${p.resolved.by} · ${p.resolved.note}`), ''];
 }
 
+/** @param {any} result @param {{ days?: number, today?: string }} [options] */
 export function render(result, { days, today = new Date().toISOString().slice(0, 10) } = {}) {
   const open = result.proposals.filter((p) => !p.resolved);
   const lines = [...summaryLines(result, { days, today }), ...open.flatMap(proposalLines),

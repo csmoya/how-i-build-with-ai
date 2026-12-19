@@ -14,6 +14,7 @@
 // question answered by the traces.
 import { READERS, readingOn, outcomeValue, answer } from './usage.mjs';
 
+/** @type {[string, (idea: any, ost: any) => string | null][]} */
 const FILTERS = [
   ['F4', (i) => sourced(i)],
   ['F1', (i) => (i.inTime === true ? null : 'it does not act before the value is lost (inTime is not true)')],

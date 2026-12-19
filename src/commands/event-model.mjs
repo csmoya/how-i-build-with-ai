@@ -314,6 +314,7 @@ async function deltaReview(model, flags, config, out) {
 }
 
 // The first flag present picks the mode; with none, the check.
+/** @type {[string, (model: any, flags: any, config: any, out: any) => any][]} */
 const MODES = [
   ['gherkin', (m, f, c, o) => gherkin(m, c, o)], ['approve', approve], ['questions', (m, f, c, o) => questions(m, c, o)],
   ['ost', tree], ['read-usage', readUsage], ['pin', pin], ['red', (m, f, c, o) => red(m, f.red, c, o)], ['examine', examine], ['risk', risk], ['delta', deltaReview],

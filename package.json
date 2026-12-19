@@ -46,9 +46,14 @@
     "scenarios": "node bin/ohc.mjs scenarios",
     "metrics": "node bin/ohc.mjs metrics",
     "mutation:changed": "node bin/ohc.mjs mutation-changed",
-    "hooks": "git config core.hooksPath .githooks"
+    "hooks": "git config core.hooksPath .githooks",
+    "types": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "acorn": "^8.15.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
   }
 }

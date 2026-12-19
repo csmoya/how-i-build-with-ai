@@ -67,7 +67,9 @@
   },
   "agentHook": {
     "watch": ["src/", "bin/", "test/", "example/src/", "example/harness/", "example/test/", "example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
-    "gate": ["discovery", "english"]
+    "gate": ["discovery", "english"],
+    "protect": ["harness.config.json", ".claude/settings.json", ".codex/hooks.json", "example/test/acceptance.test.js", "example/test/event-model.test.js", "example/event-model/fingerprints.json", "harness/*baseline.json", "example/harness/**/*baseline.json"],
+    "onStop": ["npm test --silent"]
   },
   "english": {
     "paths": ["bin", "src", "test", "example"]

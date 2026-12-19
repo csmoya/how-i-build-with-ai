@@ -33,7 +33,9 @@ export const DEFAULTS = {
   // english: names and comments in English. paths: what to read (null: `sources`); exclude: added to the shared one;
   // allow: words or whole names that are meant (a brand, a field of an outside API); baseline: what was there already.
   english: { paths: null, exclude: [], allow: [], baseline: 'harness/english-baseline.json' },
-  agentHook: { watch: [], gate: 'discovery', commands: [] },
+  // protect: files, folders or globs the agent may not edit without a person saying yes (tests agreed on, baselines);
+  // onStop: shell commands run when the agent ends a turn, a failure sends it back to work.
+  agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [] },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
   // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.
@@ -75,6 +77,7 @@ export function findConfig(start) {
   }
 }
 
+/** @param {{ path?: string, cwd?: string }} [options] */
 export function loadConfig({ path, cwd = process.cwd() } = {}) {
   const file = path ? resolve(cwd, path) : findConfig(cwd);
   const raw = file ? JSON.parse(readFileSync(file, 'utf8')) : {};

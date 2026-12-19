@@ -1,6 +1,7 @@
 // Flag parsing shared by every command: node:util parseArgs with the options a command declares, plus --config.
 import { parseArgs } from 'node:util';
 
+/** @returns {{ flags: Record<string, any>, positionals: string[] }} */
 export function parseFlags(argv, options) {
   const { values, positionals } = parseArgs({ args: argv, options: { config: { type: 'string' }, ...options }, allowPositionals: true, strict: true });
   return { flags: values, positionals };

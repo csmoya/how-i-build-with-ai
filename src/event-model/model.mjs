@@ -47,6 +47,7 @@ function checkSlice(s, ctx) {
 const duplicates = (ids) => ids.filter((id, i) => ids.indexOf(id) !== i);
 
 // exists(observedBy) says whether a cited scenario or test is there; tools, when given, is the set of real tool names.
+/** @param {any} model @param {{ exists?: (observedBy: any) => boolean, tools?: Set<string> | null }} [options] */
 export function checkModel(model, { exists = () => true, tools = null } = {}) {
   const ctx = { lanes: new Set(model.lanes.map((l) => l.id)), chapters: model.chapters.length, exists, tools };
   const events = model.slices.flatMap((s) => (s.events || []).map((e) => e.id));

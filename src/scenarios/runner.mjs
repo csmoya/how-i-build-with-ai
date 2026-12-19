@@ -73,6 +73,7 @@ export async function runScenarioOnce(sc, index, opts) {
 export const stateReader = (spec) => (tool, args) => withServer(spec, async (client) => textOf(await client.callTool(tool, args)));
 
 // Runs every (scenario, index) job with at most `jobs` in flight; `onDone` reports progress.
+/** @param {any[]} jobs @param {number} concurrency @param {(job: any) => Promise<any>} runJob @param {(result: any) => void} [onDone] */
 export async function runAll(jobs, concurrency, runJob, onDone = () => {}) {
   const results = [];
   let next = 0;

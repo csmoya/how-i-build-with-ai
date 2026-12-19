@@ -182,7 +182,7 @@ export function scan(source, python) {
   const comments = [];
   let last = '';
   for (let i = 0; i < source.length;) {
-    const t = token(source, i, python, last);
+    const t = /** @type {any} */ (token(source, i, python, last));
     if (t.name) names.push({ line: lineOf(i), name: t.name });
     if (t.comment !== undefined) comments.push({ line: lineOf(i), text: t.comment });
     last = t.last;

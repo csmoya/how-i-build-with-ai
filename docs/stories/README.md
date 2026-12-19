@@ -63,3 +63,38 @@ These came up during the corrections, not from the review:
   matched no tool. It now says "no tool at all: no word of the query scores".
 - The README's "real output" for `ohc crap --top 4` was from an older, smaller state of the code. The reference now
   shows a current run.
+
+### Found later: the property tests ran on empty input
+
+Not from the outside review. Found on 19 December 2026 by breaking Quill's search on purpose after adding two
+properties, at commit [`b6f3581`](https://github.com/csmoya/how-i-build-with-ai/tree/b6f3581).
+
+- **Evidence.** With the search changed to drop every note that matched only in its body, all the properties in
+  [`properties.test.js` at b6f3581](https://github.com/csmoya/how-i-build-with-ai/blob/b6f3581/example/test/properties.test.js)
+  stayed green, and so did the two new ones. The generator was a xorshift seeded with 1, 2, 3… up to 200, and its first
+  value for those seeds is always under 0.02. The size of the corpus came from that first value, so the corpus had no
+  notes in 200 runs out of 200. "Never more than the limit, no repeats, only notes from the corpus" had been checking an
+  empty list since it was written.
+- **Correction.** The seed is scrambled before use, and a test requires the first value to cover its whole range across
+  the runs. The search is now also compared with a slow one written from the documented rule, and a second property
+  requires every note that shares a word with the query to come back. Broken three ways on purpose (the body-only
+  match dropped, ties in the wrong order, nothing returned), at least one property fails each time.
+
+### Found later: two Quill processes on one file overwrote each other
+
+Found on 19 December 2026 by writing down what the example did not cover, at commit
+[`b6f3581`](https://github.com/csmoya/how-i-build-with-ai/tree/b6f3581).
+
+- **Evidence.** [`server.mjs` at b6f3581](https://github.com/csmoya/how-i-build-with-ai/blob/b6f3581/example/src/server.mjs)
+  read the state file once when the process started and wrote its whole memory after every call. The acceptance test
+  "what one process writes, the next one reads" only ever ran one process after another. With two open at once, a new
+  test got the same id, `n13`, for two different notes, lost the first one, and after twenty calls from each process the
+  file had 20 new notes instead of 40.
+- **Correction.** Every call is now a transaction in [`store.mjs`](../../example/src/store.mjs): lock, read, apply,
+  write to a temporary file, rename, unlock. The design was first tried in every order of steps in
+  [`save-protocol.mjs`](../../example/design/save-protocol.mjs), which also showed that taking over the lock of a process
+  that is slow, not dead, loses its write; the store refuses a write whose lock is no longer its own and runs the call
+  again. [`two-processes.test.js`](../../example/test/two-processes.test.js) holds the real server to it.
+- **Still open.** The check of the lock and the rename are two steps in the code and one in the model. A process
+  stopped exactly between them for longer than two seconds could still overwrite. No test here produces that.
+

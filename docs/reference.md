@@ -60,7 +60,7 @@ itself. [When each check runs](../README.md#when-each-check-runs) in the README 
 |---|---|---|---|
 | 0. Static | Mistakes that need no execution: undefined or unused names, duplicate keys, unreachable code; and code written in English | ESLint with correctness rules only ([`eslint.config.js`](../eslint.config.js)); `ohc english` (names and comments, JavaScript and Python) | ESLint in CI, and before a push when installed locally; `ohc english` before a push, in CI and from the agent after each edit |
 | 1. Unit and protocol | Each tool, through the protocol | `node:test` | Before a push and in CI (`npm test`) |
-| 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators ([`example/test/properties.test.js`](../example/test/properties.test.js)) | Before a push and in CI (`npm test`) |
+| 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators with shrinking ([`example/test/properties.test.js`](../example/test/properties.test.js), [`property.mjs`](../example/test/property.mjs)) | Before a push and in CI (`npm test`) |
 | 3. Independent acceptance | What the public contract promises, written by someone who never saw the code | Black-box tests over stdio ([`example/test/acceptance.test.js`](../example/test/acceptance.test.js)) | Before a push and in CI (`npm test`) |
 | 4. Complexity, CRAP, mutation | That no function gets riskier to change, and that the tests catch real faults | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges`, `ohc mutation-changed`, `ohc mutation-batches` | Ratchets and the Stryker self-check before a push and in CI; mutation by hand, or in CI on demand |
 | 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees; in CI only when started by hand with a key |
@@ -819,7 +819,7 @@ bin/ohc.mjs                 the CLI
 bin/agent-hook.mjs          the optional agent hook (opt-in; see docs/agent-hook.md)
 src/
   cli.mjs, config.mjs       command dispatch and harness.config.json
-  agent-hook.mjs            one fast gate after an agent's edit, exit 2 with the findings when it fails
+  agent-hook.mjs            before an edit (protected checks ask a person), after it (fast gates), at the end of a turn (npm test)
   code/                     acorn: functions and cyclomatic complexity; source file discovery
   coverage/                 lcov parsing and the coverage run
   ratchet.mjs               baselines: new, worse, improved
@@ -834,8 +834,9 @@ src/
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
 example/                    Quill, a fictional notes-and-tasks MCP server
-  src/                      the server (tools, search, stdio transport) and Quill Team (spaces, invites, roles) for layer 9
-  test/                     its unit, property and acceptance tests
+  src/                      the server (tools, search, stdio transport, the shared state file) and Quill Team (spaces, invites, roles) for layer 9
+  design/                   the save protocol tried in every order of steps
+  test/                     its unit, property, acceptance and two-process tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
   harness/                  discovery queries (and a deliberately worse tool list), retrieval golden set, scenarios and
                             their baselines, the usage, cases and permissions adapters

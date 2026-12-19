@@ -3,8 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { runHook, decide, editedPath, editedPaths, disabled, matcher, runCommand, FAST_GATES } from '../src/agent-hook.mjs';
+import { runHook, decide, editedPath, editedPaths, disabled, matcher, protectedFile, runCommand, FAST_GATES } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { TOOLS } from '../example/src/tools.mjs';
 import { tempProject } from './helpers.mjs';
@@ -102,4 +103,108 @@ test('your own commands: gate null runs only them; a failing one exits 2 with th
 test('runCommand runs a real shell command from the project folder', () => {
   assert.deepEqual(runCommand('echo ok', ROOT), { command: 'echo ok', ok: true, output: 'ok\n' });
   assert.equal(runCommand('exit 3', ROOT).ok, false);
+});
+
+const event = (name, extra, cwd) => ({ cwd, hook_event_name: name, ...extra });
+const guarded = () => {
+  const { config, root } = project(TOOLS);
+  return { root, config: { ...config, agentHook: { ...config.agentHook, protect: ['test/acceptance.test.js', 'harness/**/*baseline.json'], onStop: ['run-tests'] } } };
+};
+
+test('before an edit to a protected check the hook asks the person; any other file goes through untouched', async () => {
+  const { config, root } = guarded();
+  const before = (file) => decide(event('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: file } }, root), config, { run: () => assert.fail('ran a check before the edit') });
+  const asked = await before('test/acceptance.test.js');
+  assert.equal(asked.code, 0);
+  assert.match(asked.ask, /^test\/acceptance\.test\.js is a protected check/);
+  assert.match((await before(`${root}/harness/discovery/real-baseline.json`)).ask, /a person decides/);
+  assert.deepEqual(await before('src/quill.mjs'), { code: 0, message: '' });
+  assert.deepEqual(await before('tools.json'), { code: 0, message: '' }, 'watched is not protected: no gate runs before the edit');
+  const printed = [];
+  assert.equal(await runHook({ stdin: JSON.stringify(event('PreToolUse', { tool_input: { file_path: 'test/acceptance.test.js' } }, root)), env: {}, config, out: (m) => printed.push(m), err: () => assert.fail('stderr') }), 0);
+  const { hookSpecificOutput } = JSON.parse(printed[0]);
+  assert.equal(hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.equal(hookSpecificOutput.permissionDecision, 'ask');
+  assert.match(hookSpecificOutput.permissionDecisionReason, /protected check/);
+  assert.equal(await runHook({ stdin: JSON.stringify(event('PreToolUse', { tool_input: { file_path: 'test/acceptance.test.js' } }, root)), env: { OHC_AGENT_HOOK: 'off' }, config, out: () => assert.fail('printed') }), 0);
+});
+
+test('at the end of a turn the stop commands run: a failure exits 2 with the end of its output, once', async () => {
+  const { config, root } = guarded();
+  const ran = [];
+  const pass = (command) => { ran.push(command); return { command, ok: true, output: '' }; };
+  assert.deepEqual(await decide(event('Stop', {}, root), config, { run: pass }), { code: 0, message: '' });
+  assert.deepEqual(ran, ['run-tests']);
+  const fail = (command) => ({ command, ok: false, output: 'Expected total 40, got 45\n' });
+  const r = await decide(event('Stop', {}, root), config, { run: fail });
+  assert.equal(r.code, 2);
+  assert.match(r.message, /`run-tests` fails at the end of the turn:\nExpected total 40, got 45/);
+  assert.deepEqual(await decide(event('Stop', { stop_hook_active: true }, root), config, { run: () => assert.fail('ran again') }), { code: 0, message: '' },
+    'the turn the hook itself continued is not stopped a second time');
+  const none = { ...config, agentHook: { ...config.agentHook, onStop: [] } };
+  assert.deepEqual(await decide(event('Stop', {}, root), none, { run: () => assert.fail('ran') }), { code: 0, message: '' });
+});
+
+test('this repo protects its golden promises, acceptance tests and baselines, and runs npm test when a turn ends', () => {
+  const config = loadConfig({ cwd: ROOT });
+  for (const file of ['harness.config.json', '.claude/settings.json', 'example/test/acceptance.test.js', 'example/test/event-model.test.js', 'example/event-model/fingerprints.json',
+    'harness/crap-baseline.json', 'harness/complexity-baseline.json', 'example/harness/discovery/baseline.json',
+    'example/harness/discovery/real-baseline.json', 'example/harness/permissions/baseline.json', 'example/harness/retrieval/baseline.json']) {
+    assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
+  }
+  assert.equal(protectedFile(`${ROOT}example/src/quill.mjs`, config), false);
+  assert.deepEqual(config.agentHook.onStop, ['npm test --silent']);
+  for (const file of ['.claude/settings.json', '.codex/hooks.json']) {
+    const wired = JSON.parse(readFileSync(`${ROOT}${file}`, 'utf8')).hooks;
+    for (const name of ['PreToolUse', 'PostToolUse', 'Stop']) assert.match(JSON.stringify(wired[name]), /bin\/agent-hook\.mjs/, `${file} ${name}`);
+  }
+});
+
+test('a Codex patch that touches a protected check among other files asks too', async () => {
+  const { config, root } = guarded();
+  const patch = event('PreToolUse', { tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: src/quill.mjs\n@@\n-a\n+b\n*** Update File: test/acceptance.test.js\n@@\n-a\n+b\n*** End Patch' } }, root);
+  assert.match((await decide(patch, config)).ask, /^test\/acceptance\.test\.js is a protected check/);
+});
+
+// A real Git repository with one protected check committed, so "changed since the last commit" means something.
+function repository() {
+  const { root } = tempProject({ 'test/acceptance.test.js': 'expects 3\n', 'src/quill.mjs': 'code\n' }, {
+    agentHook: { watch: [], gate: null, protect: ['test/acceptance.test.js', 'harness/*baseline.json'], onStop: [] } });
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'start');
+  return { root, config: loadConfig({ cwd: root }), write: (rel, text) => writeFileSync(`${root}/${rel}`, text) };
+}
+
+test('a protected check changed behind the edit tools is reported when the turn ends, once', async () => {
+  const { root, config, write } = repository();
+  assert.deepEqual(await decide(event('Stop', {}, root), config), { code: 0, message: '' }, 'nothing changed');
+  write('src/quill.mjs', 'other code\n');
+  assert.deepEqual(await decide(event('Stop', {}, root), config), { code: 0, message: '' }, 'code is not a protected check');
+  write('test/acceptance.test.js', 'expects 4\n');
+  const r = await decide(event('Stop', {}, root), config);
+  assert.equal(r.code, 2);
+  assert.match(r.message, /test\/acceptance\.test\.js is a protected check and it changed without a person's yes/);
+  assert.match(r.message, /git checkout -- test\/acceptance\.test\.js/);
+  assert.deepEqual(await decide(event('Stop', {}, root), config), { code: 0, message: '' }, 'said once, not at every turn');
+  write('test/acceptance.test.js', 'expects 5\n');
+  assert.equal((await decide(event('Stop', {}, root), config)).code, 2, 'a further change is a new finding');
+});
+
+test('a protected check edited with the edit tools, so with the person\'s yes, is not reported; a new one counts too', async () => {
+  const { root, config, write } = repository();
+  write('test/acceptance.test.js', 'expects 4\n');
+  await decide(event('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'test/acceptance.test.js' } }, root), config);
+  assert.deepEqual(await decide(event('Stop', {}, root), config), { code: 0, message: '' });
+  mkdirSync(`${root}/harness`);
+  write('harness/crap-baseline.json', '{}');
+  assert.match((await decide(event('Stop', {}, root), config)).message, /harness\/crap-baseline\.json is a protected check/);
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout;
+  assert.doesNotMatch(status, /ohc/, 'what the hook remembers lives inside .git, not in the working tree');
+});
+
+test('outside a Git repository the hook cannot tell what changed, and says nothing', async () => {
+  const { config, root } = guarded();
+  assert.deepEqual(await decide(event('Stop', {}, root), { ...config, agentHook: { ...config.agentHook, onStop: [] } }), { code: 0, message: '' });
 });

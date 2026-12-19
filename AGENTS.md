@@ -1,0 +1,30 @@
+# For the coding agent working in this repository
+
+One command says whether the work is done. It needs no key, no login and no running service:
+
+```bash
+npm test && npm run gates && npm run types
+```
+
+`npm test` takes about three seconds; run it as often as you like. Exit codes of every `ohc` command: 0 passed,
+1 a gate failed, 2 it could not measure.
+
+## Rules
+
+- **Test first, and see it fail.** For a new behaviour or a bug fix, write the test, run it, and read the failure before
+  writing the code. A test that was never red has not shown that it checks anything.
+- **Do not change a check to make it pass.** The files in `agentHook.protect` of
+  [`harness.config.json`](harness.config.json) are checks a person agreed on: the acceptance tests, the golden promises
+  and their fingerprints, every baseline, and the hook's own configuration. If one of them disagrees with the code, say
+  which of the two you think is wrong and why, and stop there. A person decides whether the check changes.
+- **Never write a baseline yourself.** The baselines in `harness/` and `example/harness/` change only through their
+  own flags (`--fix-baseline`, `--write-baseline`), run by a person.
+- **Names and comments in English** (`ohc english` checks it). Strings may be in any language.
+- **Nothing from Memory Brain.** Quill and all its data are invented. No private code, queries, numbers or names.
+
+## What the hooks do while you work
+
+[`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of
+the person; after an edit to watched code the fast gates run and a failure comes back to you; when you end a turn,
+`npm test` runs, and a failure sends you back to work once. A protected check changed through the shell is reported
+at the end of the turn as well.
