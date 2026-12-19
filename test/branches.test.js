@@ -316,3 +316,31 @@ test('a branch made in this session and left behind is said at the end of the tu
   assert.equal((await decide({ cwd: root, hook_event_name: 'Stop' }, config())).code, 0);
   assert.ok(git);
 });
+
+test('a worktree whose state cannot be read is not clean, and one that holds ignored files is never removed for you', async () => {
+  const { git, branch, ohc, root } = repository();
+  branch('merged');
+  git('merge', '-q', '--no-ff', '-m', 'merge', 'merged');
+  git('worktree', 'add', '-q', `${root}-wt`, 'merged');
+  writeFileSync(`${root}-wt/.gitignore`, '.env\n'); 
+  spawnSync('git', ['add', '-A'], { cwd: `${root}-wt` });
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'ignore'], { cwd: `${root}-wt` });
+  git('merge', '-q', 'merged');
+  writeFileSync(`${root}-wt/.env`, 'SECRET=1\n');
+  const r = await ohc('--prune', '--today', '2026-12-19');
+  assert.match(r.text, /DELETE {5}merged · nothing in it that main does not have · worktree \S+-wt · holds 1 ignored file, so --prune leaves it: remove the worktree yourself/);
+  assert.match(git('worktree', 'list').stdout, /-wt/);
+  assert.doesNotMatch(r.text, /deleted merged/);
+});
+
+test('a session starts without breaking on any state a branch can be in: unsaved work and a date too far are said too', async () => {
+  const { git, branch, reasons, config, root } = repository({ agentHook: { watch: [], branches: true }, branches: { maxDays: 14 } });
+  branch('merged'); branch('far');
+  git('merge', '-q', '--no-ff', '-m', 'merge', 'merged');
+  git('worktree', 'add', '-q', `${root}-wt`, 'merged');
+  writeFileSync(`${root}-wt/notes.txt`, 'x\n');
+  reasons({ far: { why: 'some day', until: '2099-01-01' } });
+  const start = await decide({ cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, config());
+  assert.match(start.context, /merged: finished, but its worktree holds 1 change in no commit/);
+  assert.match(start.context, /far: its date, 2099-01-01, is further away than the limit allows/);
+});

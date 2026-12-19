@@ -9,6 +9,7 @@ import { dirname } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import { run } from '../src/commands/review.mjs';
 import { addedLines, touchedLines, parseFindings } from '../src/review/core.mjs';
+import { REVIEWER_ARGS } from '../src/review/ask.mjs';
 import { loadConfig } from '../src/config.mjs';
 
 const finding = (over = {}) => ({ file: 'src/code.mjs', line: 2, severity: 'important', class: 'null-deref', summary: 'reads .name of a value that can be null', failure: 'user without a profile -> TypeError', ...over });
@@ -185,7 +186,9 @@ test('--eval scores the reviewer on cases with a known answer: bugs it must catc
   assert.ok([...roots].every((x) => x && x !== root), 'each case is read in a copy with its change applied');
   assert.match(r.text, /STALE {3}stale · its change no longer applies to the code/);
   assert.match(r.text, /Reviewer · caught 1 of 2 · 0 false alarms on 1 clean change/);
-  assert.match(r.text, /MISSED {2}missed · a bug the reviewer will not see/);
+  assert.match(r.text, /MISSED {2}missed · a bug the reviewer will not see\n {8}it reported nothing/);
+  const one = await review(script, '--eval', '--case', 'lost');
+  assert.match(one.text, /Reviewer · caught 1 of 1 · 0 false alarms on 0 clean changes/);
   assert.equal(r.code, 1);
 });
 
@@ -208,4 +211,46 @@ test('a change that only removes lines is still a change: a finding next to what
   assert.equal(code, 1);
   assert.match(said.join('\n'), /1 important · 0 nits · 0 pre-existing/);
   assert.deepEqual([...touchedLines('--- a/a.js\n+++ b/a.js\n@@ -1,4 +1,3 @@\n one\n-two\n three\n four\n').get('a.js').keys()], [1, 2]);
+});
+
+// --- Found by the reviewer on its own code, the first time it ran -----------------------------------------------------
+
+test('a new file that is not in Git yet is part of the change, alone or with others', async () => {
+  const { review, write, git, asked } = project();
+  write('src/new.mjs', 'export const broken = (x) => x.y.z;\n');
+  await review(model());
+  assert.match(asked[0].prompt, /\+\+\+ b\/src\/new\.mjs[\s\S]*x\.y\.z/);
+  git('checkout', '-q', 'src/code.mjs');
+  const alone = await review(model({ bugs: [finding({ file: 'src/new.mjs', line: 1 })] }));
+  assert.equal(alone.code, 1, 'only an untracked file changed, and it is still reviewed');
+});
+
+test('the reviewer is started with nothing the repository under review can widen: no project settings, no MCP, three tools', () => {
+  const args = REVIEWER_ARGS('sonnet');
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(after('--tools'), 'Read,Grep,Glob');
+  assert.equal(after('--setting-sources'), 'user');
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.equal(after('--permission-mode'), 'default');
+});
+
+test('a finding whose path leaves the repository is not looked up: it counts as a file that does not exist', async () => {
+  const { review } = project();
+  const r = await review(model({ bugs: [finding({ file: '../../etc/hosts', line: 1 }), finding({ file: '/etc/hosts', line: 1 })] }));
+  assert.match(r.text, /2 in a file that does not exist/);
+});
+
+test('a deleted file in the diff adds no lines to the file before it', () => {
+  const lines = addedLines('--- a/a.js\n+++ b/a.js\n@@ -1,1 +1,2 @@\n one\n+two\n--- a/gone.js\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-old\n');
+  assert.deepEqual([...lines.keys()], ['a.js']);
+  assert.deepEqual([...lines.get('a.js')], [[2, 'two']]);
+});
+
+test('--eval: a copy that could not be made is "could not measure", not a stale case', async () => {
+  const { review, write, git } = project({ config: { review: { cases: 'harness/review-cases' } } });
+  write('harness/review-cases/one.json', JSON.stringify({ why: 'x', diff: 'diff --git a/src/code.mjs b/src/code.mjs\n--- a/src/code.mjs\n+++ b/src/code.mjs\n@@ -1,1 +1,2 @@\n export const one = 1;\n+x();\n', clean: true }));
+  git('update-ref', '-d', 'HEAD');
+  const r = await review(model(), '--eval');
+  assert.equal(r.code, 2);
+  assert.match(r.text, /could not make a copy of the repository/);
 });

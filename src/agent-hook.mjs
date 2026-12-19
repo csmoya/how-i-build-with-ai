@@ -203,7 +203,12 @@ const BEHIND = {
   delete: () => 'finished, still there',
   expired: (b) => `its reason ran out on ${ranOut(b)}`,
   'no-reason': (b, base) => `${plural(b.commits)} not in ${base} and no reason on record`,
+  rejected: (b, base) => `${plural(b.commits)} not in ${base}, and its request was closed without merging`,
+  unsaved: (b) => `finished, but its worktree holds ${b.worktree.dirty} change${b.worktree.dirty === 1 ? '' : 's'} in no commit`,
+  'too-far': (b) => `its date, ${b.reason.until}, is further away than the limit allows`,
 };
+// A state added later and not described here is still said, by its name: a session must not start by breaking.
+const behind = (b, base) => (BEHIND[b.state] ?? (() => b.state))(b, base);
 
 // SessionStart: every branch left behind, not only the one the session is on, so each session starts knowing what is
 // unfinished; what ran out goes to the person, who is the one that extends a date.
@@ -212,7 +217,7 @@ function branchesLeftBehind(config) {
   const left = found?.branches.filter((b) => b.state !== 'open') ?? [];
   if (!found || !left.length) return '';
   const expired = left.some((b) => b.state === 'expired');
-  return [`Branches left behind in this repository (\`ohc branches\` lists them):`, ...left.map((b) => `- ${b.name}: ${BEHIND[b.state](b, found.base)}`),
+  return [`Branches left behind in this repository (\`ohc branches\` lists them):`, ...left.map((b) => `- ${b.name}: ${behind(b, found.base)}`),
     `${expired ? 'Tell the person about the ones that ran out in your first reply: only they extend a date. ' : ''}Do not merge or delete a branch on your own.`].join('\n');
 }
 

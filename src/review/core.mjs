@@ -17,7 +17,7 @@ export function addedLines(diff) {
   let at = 0;
   for (const row of diff.split('\n')) {
     const { file, start } = header(row);
-    if (file) { lines = new Map(); files.set(file, lines); continue; }
+    if (row.startsWith('+++ ')) { lines = file ? new Map() : null; if (file) files.set(file, lines); continue; }
     if (start) { at = Number(start); continue; }
     if (!lines || row.startsWith('---') || kindOf(row) === 'gone') continue;
     if (kindOf(row) === 'added') lines.set(at, row.slice(1));
@@ -32,12 +32,12 @@ export function touchedLines(diff) {
   const files = addedLines(diff);
   let lines = null;
   let at = 0;
+  const besideRemoved = () => { for (const n of [at - 1, at]) if (n > 0 && !lines.has(n)) lines.set(n, undefined); };
   for (const row of diff.split('\n')) {
     const { file, start } = header(row);
-    if (file) { lines = files.get(file); continue; }
-    if (start) { at = Number(start); continue; }
-    if (!lines || row.startsWith('---')) continue;
-    if (kindOf(row) === 'gone') { for (const n of [at - 1, at]) if (n > 0 && !lines.has(n)) lines.set(n, undefined); } else at += 1;
+    if (row.startsWith('+++ ')) lines = files.get(file) ?? null;
+    else if (start) at = Number(start);
+    else if (lines && !row.startsWith('---')) { if (kindOf(row) === 'gone') besideRemoved(); else at += 1; }
   }
   return files;
 }

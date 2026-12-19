@@ -1,6 +1,6 @@
 // ohc review: a reviewer with a fresh context reads the change before a person does, and a second one checks its findings.
 //
-//   ohc review [--base main] [--only bugs|security] [--nits] [--resolve <id> --why "..."] [--reset] [--eval]
+//   ohc review [--base main] [--only bugs|security] [--nits] [--resolve <id> --why "..."] [--reset] [--eval [--case name]]
 //
 // Two passes read the change against the whole repository: one for bugs, one for security. They are the local Claude
 // Code CLI with nothing of the session that wrote the change (src/review/ask.mjs), and they are given REVIEW.md, where
@@ -14,13 +14,13 @@
 // starts over). `--eval` scores the reviewer on the cases in `review.cases`: changes with a known bug, and clean ones.
 // Exit 0 nothing open, 1 an important finding is open, 2 could not measure (no answer, or one that could not be read).
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { parseFlags, EXIT } from '../args.mjs';
 import { reviewOnce } from '../review/core.mjs';
 import { claudeReviewer } from '../review/ask.mjs';
 import { open, changeAgainst, withChange } from '../review/state.mjs';
 
-const OPTIONS = { base: { type: 'string' }, only: { type: 'string' }, nits: { type: 'boolean' }, resolve: { type: 'string' }, why: { type: 'string' }, reset: { type: 'boolean' }, eval: { type: 'boolean' } };
+const OPTIONS = { base: { type: 'string' }, only: { type: 'string' }, nits: { type: 'boolean' }, resolve: { type: 'string' }, why: { type: 'string' }, reset: { type: 'boolean' }, eval: { type: 'boolean' }, case: { type: 'string', multiple: true } };
 const KINDS = ['bugs', 'security'];
 const MAX_DIFF = 400000;
 
@@ -31,8 +31,11 @@ const where = (f) => `${f.id} · ${f.file}:${f.line} · ${f.class} · ${f.summar
 const stillOpen = (state) => state.reported.filter((f) => f.severity === 'important' && !f.closed && !f.resolved);
 
 function tools(config, s) {
-  const lineOf = (file, line) => read(join(config.root, file)).split('\n')[line - 1];
-  return { exists: (file) => existsSync(join(config.root, file)), textAt: lineOf, guide: read(config.at(s.guide)) };
+  // The file of a finding comes from a model that read text nobody vouches for: a path that leaves the repository is not looked up.
+  const inside = (file) => !isAbsolute(file) && !relative(config.root, resolvePath(config.root, file)).startsWith('..');
+  const exists = (file) => inside(file) && existsSync(join(config.root, file));
+  const lineOf = (file, line) => (exists(file) ? read(join(config.root, file)).split('\n')[line - 1] : undefined);
+  return { exists, textAt: lineOf, guide: read(config.at(s.guide)) };
 }
 
 // An earlier finding is closed when the line it was on is no longer in its file: somebody rewrote it.
@@ -97,24 +100,34 @@ async function scoreCase(c, config, s, { kinds, ask }) {
     .then((result) => ({ result }));
   const read_ = await withChange(config.root, c.diff, inCopy);
   if (!read_) return { ...c, ok: false, stale: true };
+  if (read_.failed) return { failed: 'could not make a copy of the repository to read a case in' };
   const important = read_.result?.findings.filter((f) => f.severity === 'important');
   if (!important) return null;
-  return { ...c, ok: c.clean ? !important.length : important.some((f) => inRange(f, c.expect)) };
+  return { ...c, ok: c.clean ? !important.length : important.some((f) => inRange(f, c.expect)), said: important, notConfirmed: read_.result.notConfirmed };
 }
 
+// What the reviewer did say on a case it got wrong: the difference between seeing nothing, looking elsewhere, and
+// finding it and being talked out of it by the verifier.
+const itSaid = (c) => `        it reported ${c.said.length ? c.said.map((f) => `${f.file}:${f.line} ${f.class}`).join(', ') : 'nothing'}${c.notConfirmed ? ` · ${c.notConfirmed} not confirmed` : ''}`;
+
 // The reviewer against changes whose answer is known.
-async function evaluate(out, config, s, job) {
-  const cases = loadCases(config, s);
+async function evaluate(out, config, s, job, only = []) {
+  const cases = loadCases(config, s).filter((c) => !only.length || only.includes(c.name));
   if (!cases.length) { out.error('review: no cases to score the reviewer on (review.cases); could not measure.'); return EXIT.notMeasured; }
   const scored = [];
   for (const c of cases) scored.push(await scoreCase(c, config, s, job));
-  if (scored.includes(null)) { out.error('review: could not read the reviewer\'s answer on a case; could not measure.'); return EXIT.notMeasured; }
+  const failed = scored.find((c) => !c || c.failed);
+  if (failed !== undefined) { out.error(`review: ${failed?.failed ?? 'could not read the reviewer\'s answer on a case'}; could not measure.`); return EXIT.notMeasured; }
+  return sayScore(out, scored);
+}
+
+function sayScore(out, scored) {
   const live = scored.filter((c) => !c.stale);
   const bugs = live.filter((c) => !c.clean);
   const clean = live.filter((c) => c.clean);
   const wrong = live.filter((c) => !c.ok);
   out.log(`Reviewer · caught ${bugs.filter((c) => c.ok).length} of ${bugs.length} · ${many(clean.filter((c) => !c.ok).length, 'false alarm')} on ${clean.length} clean change${clean.length === 1 ? '' : 's'}`);
-  for (const c of wrong) out.log(`${c.clean ? 'FALSE ALARM' : 'MISSED '} ${c.name} · ${c.why}`);
+  for (const c of wrong) out.log(`${c.clean ? 'FALSE ALARM' : 'MISSED '} ${c.name} · ${c.why}\n${itSaid(c)}`);
   for (const c of scored.filter((x) => x.stale)) out.log(`STALE   ${c.name} · its change no longer applies to the code; write it again or delete it`);
   return wrong.length || live.length < scored.length ? EXIT.failed : EXIT.ok;
 }
@@ -143,7 +156,7 @@ export async function run(argv, { config, out, ask }) {
   const s = settings(config);
   const spent = { usd: 0 };
   const job = { kinds: KINDS.includes(flags.only) ? [flags.only] : KINDS, nits: flags.nits, ask: ask ?? claudeReviewer({ root: config.root, model: s.model, timeoutMs: s.timeout * 1000, spent }) };
-  const code = await (flags.eval ? evaluate(out, config, s, job) : reviewBranch(out, config, s, flags, job));
+  const code = await (flags.eval ? evaluate(out, config, s, job, flags.case) : reviewBranch(out, config, s, flags, job));
   if (spent.usd) out.log(`cost ${spent.usd.toFixed(2)} $`);
   return code;
 }

@@ -26,6 +26,14 @@ function merging(root, base, ref) {
   return { same: r.status === 0 && r.stdout.split('\n')[0] === git(root, 'rev-parse', `${base}^{tree}`), conflict: r.status === 1 };
 }
 
+// What a worktree holds that no commit has: changes, and files Git ignores (an .env, a build), which removing the
+// worktree would delete too. A worktree whose state cannot be read is not clean: it counts as holding one change.
+function stateOfTree(path) {
+  const status = git(path, 'status', '--porcelain', '--ignored');
+  const rows = lines(status);
+  return status === null ? { dirty: 1, ignored: 0 } : { dirty: rows.filter((r) => !r.startsWith('!!')).length, ignored: rows.filter((r) => r.startsWith('!!')).length };
+}
+
 // Where each branch is checked out besides this working tree, and how many changes there are in no commit.
 function worktrees(root) {
   const here = realpathSync(git(root, 'rev-parse', '--show-toplevel') ?? root);
@@ -33,7 +41,7 @@ function worktrees(root) {
   for (const block of (git(root, 'worktree', 'list', '--porcelain') ?? '').split('\n\n')) {
     const path = /^worktree (.+)$/m.exec(block)?.[1];
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
-    if (path && branch && path !== here) found.set(branch, { path, dirty: lines(git(path, 'status', '--porcelain')).length });
+    if (path && branch && path !== here) found.set(branch, { path, ...stateOfTree(path) });
   }
   return found;
 }

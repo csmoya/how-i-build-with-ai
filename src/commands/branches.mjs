@@ -22,11 +22,12 @@ const commits = (n) => `${n} commit${n === 1 ? '' : 's'}`;
 const REQUEST = { open: 'open', merged: 'merged, with work after it', closed: 'was closed without merging' };
 const request = (b) => (b.pr ? ` · #${b.pr.number} ${REQUEST[b.pr.state]}` : '');
 const waiting = (b) => `${b.reason.who ? ` · waiting on ${b.reason.who}` : ''}${b.reason.task ? ` · task ${b.reason.task}` : ''}`;
+const kept = (b) => (b.worktree?.ignored ? ` · holds ${b.worktree.ignored} ignored file${b.worktree.ignored === 1 ? '' : 's'}, so --prune leaves it: remove the worktree yourself` : '');
 const where = (b) => (b.worktree ? ` · worktree ${b.worktree.path}` : '');
 const drift = (b, base) => `${b.behind ? ` · ${b.behind} behind ${base}` : ''}${b.conflict ? ` · CONFLICTS with ${base}` : ''}`;
 const tail = (b, base) => `${drift(b, base)}${request(b)}${where(b)}`;
 const LINE = {
-  delete: (b, base) => `DELETE     ${b.name} · nothing in it that ${base} does not have${where(b)}`,
+  delete: (b, base) => `DELETE     ${b.name} · nothing in it that ${base} does not have${where(b)}${kept(b)}`,
   unsaved: (b, base) => `UNSAVED    ${b.name} · nothing in its commits that ${base} does not have, but its worktree has ${b.worktree.dirty} change${b.worktree.dirty === 1 ? '' : 's'} in no commit${where(b)}`,
   'no-reason': (b, base) => `NO REASON  ${b.name} · ${commits(b.commits)} not in ${base} · last commit ${b.last}${tail(b, base)}`,
   rejected: (b, base) => `REJECTED   ${b.name}${request(b)} · ${commits(b.commits)} not in ${base}${drift(b, base)}${where(b)}`,
@@ -36,9 +37,11 @@ const LINE = {
 };
 
 // A finished branch goes; when it is checked out in another worktree, that worktree goes first, and Git refuses to
-// remove one with changes in no commit, which is why an unsaved branch is never a target.
+// remove one with changes in no commit, which is why an unsaved branch is never a target. It would delete ignored
+// files without a word, so a worktree that holds any is left for a person.
 function remove(config, b) {
   const git = (...args) => spawnSync('git', args, { cwd: config.root }).status === 0;
+  if (b.worktree?.ignored) return false;
   return (!b.worktree || git('worktree', 'remove', b.worktree.path)) && git('branch', '-D', b.name);
 }
 

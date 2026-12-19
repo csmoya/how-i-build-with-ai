@@ -406,6 +406,55 @@ is for the change the tests do not know about. Exit 1 when anything differs, 2 w
 `--report` to list without failing. A difference is behaviour that changed, not a verdict: this is the check to run
 before merging a refactor or a speed-up, where the right number is zero. It runs by hand; it is in neither hook.
 
+### Review: a reader with a fresh context, before a person
+
+The gates say whether the code does what its tests ask. They do not read the change. `ohc review` does, with the
+local Claude Code CLI started with nothing of the session that wrote the change: it can read and search the
+repository and nothing else. Two passes run side by side, one for bugs and one for security, and both are given
+[`REVIEW.md`](../REVIEW.md), where the owners of the code say what a failure is here and what not to comment on.
+
+```text
+Review · round 1 · 2 important · 4 nits · 0 pre-existing
+IMPORTANT     69f07f · src/review/state.mjs:27 · unmeasured-change-passes · changeAgainst uses `git diff <merge-base>`,
+              which leaves out untracked files, so a new file that has not been `git add`ed is never shown to the reviewer.
+              breaks when: the author adds src/new.mjs with a bug and leaves it untracked, then runs `ohc review`. The diff
+              is empty, so the command prints 'nothing changed against main' and exits 0.
+IMPORTANT     daeefc · src/review/ask.mjs:8 · untrusted-project-config-widens-reviewer-access · ...
+```
+
+That is the reviewer's first run, on the change that added it (lines wrapped here). Both findings were real and are
+fixed; the second round closed them by itself and found a third in code the change had not touched.
+
+What the model reports is then sorted by rules that are code, tested with a scripted model:
+
+- **A second reader checks every finding** that is not a nit, again from nothing. `review.votes` sets how many, and
+  most of them must confirm it. A finding it cannot reproduce by reading is dropped and counted.
+- **Important** means on a line the change touches: one it adds, or one on either side of what it removes, because
+  a change that deletes a check adds no line. Anywhere else the finding is **pre-existing**: shown, and not held
+  against the change.
+- **A file that does not exist** was guessed, and so was a path that leaves the repository. The finding is dropped
+  and counted.
+- **A new file Git does not track yet** is part of the change and is reviewed with it.
+- **Nits** never fail and are listed only with `--nits`.
+- **An answer that is not the JSON asked for** is exit 2, could not measure. A reviewer that could not be read has
+  not approved anything.
+
+The loop of review and fix has an end. A finding is reported once: later rounds are told what was already said and
+anything repeated is discarded. It stays open until its line is rewritten or a person closes it with
+`--resolve <id> --why "..."`. After `review.maxRounds` rounds (three) with findings still open, the reviewer is not
+asked again: the author is sent to a person to go over the approach, and `--reset` starts over. The rounds are kept
+per branch in the Git directory.
+
+`ohc review --eval` scores the reviewer itself on `review.cases`: changes with a known answer. Each case is a diff
+and either the place of the bug it carries or `"clean": true`. The reviewer reads each one in a copy of the last
+commit with the change applied, and the result is how many bugs it caught and how many clean changes it raised a
+false alarm on. The cases here are the repository's own late finds, put back: every time the review misses
+something that later breaks, that change becomes a case. A case whose diff no longer applies is reported as stale.
+On 19 December 2026, with six cases, it caught 3 of 4 bugs and raised no alarm on 2 clean changes; the one it
+missed it caught when that case was run again, so one run is a sample, not a verdict. Run it whenever the prompts,
+the model or `REVIEW.md` change. The review is not in the pre-push hook: it costs
+model time and its answer varies, so it runs when a change is ready for a person, not on every push.
+
 ### Branches: finished, or open for a reason
 
 A task that stops at 90 % leaves a branch behind, and after a few weeks nobody knows which of twenty branches still
@@ -428,7 +477,9 @@ NO REASON  finish-the-list · 2 commits not in main · last commit 2026-12-19
   reason, because a branch waits on somebody and that somebody is the one to remind.
 - **Unsaved.** Its commits are all in the base, but it is checked out in another worktree that holds changes in no
   commit. Deleting it would lose them, so `--prune` never touches it; commit or discard what is there first. A finished
-  branch in a clean worktree goes with its worktree.
+  branch in a clean worktree goes with its worktree, unless the worktree holds files Git ignores (an `.env`, a
+  build): removing it would delete them without a word, so `--prune` leaves it and says so. A worktree whose state
+  cannot be read counts as not clean.
 - **Too far** (only with `branches.maxDays`). Its reason is dated further away than the limit allows.
 - **Rejected** (only with `--prs`). Its pull request was closed without merging and it still has the work. Git alone
   cannot know that. Delete it, or write why the work is kept.
@@ -914,6 +965,7 @@ src/
   scenarios/                checks, loading, runner, history, report
   commands/differential.mjs the same generated calls against the server at a base ref and now
   commands/protected.mjs    protected checks changed against a base ref, for CI
+  review/                   the fresh-context review: what is asked, how answers are sorted, rounds, the reviewer
   branches.mjs              branches that are still there: finished, open for a reason, or neither
   forge.mjs                 the pull or merge request of each branch, from gh or glab
   mcp/                      stdio client, logging proxy, server spec
