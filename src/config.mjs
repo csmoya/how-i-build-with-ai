@@ -36,6 +36,8 @@ export const DEFAULTS = {
   // protect: files, folders or globs the agent may not edit without a person saying yes (tests agreed on, baselines);
   // onStop: shell commands run when the agent ends a turn, a failure sends it back to work.
   agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [] },
+  // differential: calls is your adapter (exports sequence(rnd)); seed is the state both versions start from (scenarios.seed when null).
+  differential: { calls: null, seed: null, runs: 50, base: 'origin/main' },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
   // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.

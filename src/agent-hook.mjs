@@ -94,10 +94,35 @@ export function digest(output) {
 }
 const tail = (r) => digest(r.output);
 
+// A shell command as one string: Claude Code sends `command` as text, Codex as a list of arguments.
+export function shellCommand(input) {
+  const c = input.tool_input?.command ?? input.tool_input?.cmd;
+  return Array.isArray(c) ? c.join(' ') : typeof c === 'string' ? c : '';
+}
+
+// Ways a command line changes a file. Reading the text is all this does: a program that writes without any of these
+// words, or a path built at run time, is not seen here. That case is reported when the turn ends.
+const WRITES = /(?:^|[\s;&|(`])(?:sed\s+(?:-\w*i|--in-place)|perl\s+-\w*i|tee|mv|cp|rm|truncate|dd|patch|install|ln|git\s+(?:checkout|restore|apply|reset|rm|mv|stash))(?=\s)|>|(?:^|[\s;&|(])(?:sh|bash|zsh)\s+-\w*c\b|(?:^|[\s;&|(])(?:node|python3?|ruby|perl)\s+(?:-e|-c|-)(?=\s|$)/;
+const REWRITES_BASELINE = /--(?:fix-baseline|write-baseline|pin|grandfather)\b/;
+const WORD_BREAK = /[\s'"`;|&<>()=,]+/;
+
+function shellAsk(input, config) {
+  const command = shellCommand(input);
+  if (!command) return null;
+  if (REWRITES_BASELINE.test(command)) return 'this command rewrites a baseline, which is a protected check. A baseline moves when a person decides it does: say why you think it should.';
+  if (!WRITES.test(command)) return null;
+  const cwd = input.cwd ?? process.cwd();
+  const file = command.split(WORD_BREAK).filter(Boolean).map((w) => resolve(cwd, w)).find((f) => protectedFile(f, config));
+  return file ? `this command can change ${relative(config.root, file)}, a protected check (agentHook.protect in harness.config.json). `
+    + 'If it disagrees with the code, say which of the two you think is wrong and why; a person decides whether the check changes.' : null;
+}
+
 // PreToolUse: an edit to a protected check is not refused, it is put in front of the person (`ask`). The agent can still
 // say the test is wrong; it cannot settle that by itself. No check runs here: the edit has not happened yet.
 export function beforeEdit(input, config) {
   const file = editedPaths(input).find((f) => protectedFile(f, config));
+  const viaShell = file ? null : shellAsk(input, config);
+  if (viaShell) return { ...QUIET, ask: viaShell };
   if (!file) return QUIET;
   return { ...QUIET, ask: `${relative(config.root, file)} is a protected check (agentHook.protect in harness.config.json). `
     + 'If it disagrees with the code, say which of the two you think is wrong and why; a person decides whether the check changes.' };

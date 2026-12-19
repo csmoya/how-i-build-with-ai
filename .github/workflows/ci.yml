@@ -55,6 +55,13 @@ jobs:
         run: node bin/ohc.mjs event-model
       - name: Layer 0 · code in English
         run: node bin/ohc.mjs english
+      # A test, a baseline or a piece of the harness changed in this pull request: a person says yes with a label.
+      - name: Protected checks changed against the base branch (pull requests)
+        if: github.event_name == 'pull_request'
+        run: node bin/ohc.mjs protected --base "origin/${{ github.base_ref }}" ${{ contains(github.event.pull_request.labels.*.name, 'checks-changed-ok') && '--agreed' || '' }}
+      - name: Protected checks changed in this push (reported, not blocked)
+        if: github.event_name == 'push'
+        run: node bin/ohc.mjs protected --base "${{ github.event.before }}" --report
       - name: Trend line
         run: node bin/ohc.mjs metrics --lcov reports/lcov.info --dry-run
 

@@ -48,17 +48,36 @@ export function save(path, state) {
   renameSync(temporary, path);
 }
 
-// One try: false when the lock was taken over while the call ran, and then nothing was written.
-function attempt(path, lock, apply, options) {
-  const token = acquire(lock, options);
+// One call as the four steps of the design, in the order one process takes them. `transaction` runs them in a row;
+// example/test/model-based.test.js runs them for two processes in every order the design's model allows.
+export function steps(path, apply, options) {
+  const lock = `${path}.lock`;
+  let token = null;
+  let state = null;
+  let result;
+  return {
+    lock() { token = acquire(lock, options); },
+    read() { state = load(path); },
+    // False when the lock was taken over while the call ran, and then nothing is written.
+    write() {
+      result = apply(state);
+      if (!owns(lock, token)) return false;
+      save(path, state);
+      return true;
+    },
+    release() { if (owns(lock, token)) rmSync(lock, { force: true }); },
+    result: () => result,
+  };
+}
+
+function attempt(path, apply, options) {
+  const call = steps(path, apply, options);
+  call.lock();
   try {
-    const state = load(path);
-    const result = apply(state);
-    if (!owns(lock, token)) return { written: false };
-    save(path, state);
-    return { written: true, result };
+    call.read();
+    return { written: call.write(), result: call.result() };
   } finally {
-    if (owns(lock, token)) rmSync(lock, { force: true });
+    call.release();
   }
 }
 
@@ -66,7 +85,7 @@ function attempt(path, lock, apply, options) {
 // meanwhile. `apply` may run more than once, each time on a fresh read, so it must change nothing but the state.
 export function transaction(path, apply, options) {
   for (;;) {
-    const tried = attempt(path, `${path}.lock`, apply, options);
+    const tried = attempt(path, apply, options);
     if (tried.written) return tried.result;
   }
 }

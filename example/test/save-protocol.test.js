@@ -46,6 +46,6 @@ test('the report names every design and prints the steps of the ones that break'
   report(two, (m) => lines.push(m));
   const text = lines.join('\n');
   for (const name of Object.keys(DESIGNS)) assert.ok(text.includes(name), name);
-  assert.equal(lines.filter((l) => l.startsWith('BREAKS')).length, 3);
+  assert.equal(lines.filter((l) => l.startsWith('BREAKS')).length, 4);
   assert.match(text, /-> every call returned and the file does not have A2/);
 });

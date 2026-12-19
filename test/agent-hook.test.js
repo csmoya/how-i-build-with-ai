@@ -306,3 +306,37 @@ test('the agent cannot lift the protection through its edit tools: the hook, wha
   for (const name of ['PreToolUse', 'PostToolUse']) assert.equal(settings.hooks[name][0].hooks[0].onFailure, 'block', name);
   assert.match(JSON.stringify(settings.hooks.SessionStart), /agent-hook\.mjs/);
 });
+
+// ---- The shell, before the command runs. Lexical: it reads the command's text, it does not know what the command does.
+
+const shell = (command, root) => event('PreToolUse', { tool_name: 'Bash', tool_input: { command } }, root);
+
+test('a shell command that writes and names a protected check waits for a person, also inside sh -c', async () => {
+  const { config, root } = guarded();
+  for (const command of ["sed -i '' 's/3/4/' test/acceptance.test.js", 'sh -c "echo x > test/acceptance.test.js"', 'cp /tmp/new.json harness/crap-baseline.json',
+    'git checkout HEAD~1 -- test/acceptance.test.js', `node -e "require('fs').writeFileSync('test/acceptance.test.js','')"`, 'rm ./test/acceptance.test.js']) {
+    const r = await decide(shell(command, root), config);
+    assert.match(r.ask ?? '', /this command can change .* a protected check.*a person decides/, command);
+    assert.equal(r.code, 0);
+  }
+  const codex = await decide(event('PreToolUse', { tool_name: 'shell', tool_input: { command: ['bash', '-lc', 'echo x > test/acceptance.test.js'] } }, root), config);
+  assert.match(codex.ask, /test\/acceptance\.test\.js/);
+});
+
+test('a shell command that only reads a protected check, or writes something else, goes through', async () => {
+  const { config, root } = guarded();
+  for (const command of ['cat test/acceptance.test.js', 'node --test test/acceptance.test.js', 'git diff HEAD -- test/acceptance.test.js', 'grep -n expects test/acceptance.test.js | head -3',
+    'echo done > notes.txt', 'npm test --silent', 'rm -rf node_modules']) {
+    assert.deepEqual(await decide(shell(command, root), config), { code: 0, message: '' }, command);
+  }
+});
+
+test('the flags that rewrite a baseline wait for a person too, whatever file they name', async () => {
+  const { config, root } = guarded();
+  for (const command of ['node bin/ohc.mjs crap --fix-baseline', 'npx ohc discovery --write-baseline', 'node bin/ohc.mjs event-model --pin']) {
+    assert.match((await decide(shell(command, root), config)).ask ?? '', /rewrites a baseline/, command);
+  }
+  const settings = JSON.parse(readFileSync(`${ROOT}.claude/settings.json`, 'utf8'));
+  assert.equal(settings.hooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit|Bash');
+  assert.equal(settings.hooks.PostToolUse[0].matcher, 'Edit|Write|MultiEdit');
+});

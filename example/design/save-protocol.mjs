@@ -52,7 +52,21 @@ export const DESIGNS = {
       step('releases the lock, if it is its own', (s, p) => { if (s.lock === p.name) s.lock = null; }),
     ],
   },
+  // What store.mjs does, to the letter: the check and the write as the two steps they are in the code. The gap between
+  // them is real and the model finds it. It needs a process to stall for longer than the stale time exactly there.
+  'the same, with the check and the write as the two steps they are in the code': {
+    call: (item) => [
+      step('takes the lock', (s, p) => { if (s.lock !== null) s.takeovers += 1; s.lock = p.name; }, (s) => s.lock === null || s.takeovers === 0),
+      read,
+      step('checks that the lock is still its own', (s, p) => { if (s.lock !== p.name) p.at -= 3; }),
+      step(`writes what it read plus ${item}`, (s, p) => { s.file = [...p.memory, item]; }),
+      step('releases the lock, if it is its own', (s, p) => { if (s.lock === p.name) s.lock = null; }),
+    ],
+  },
 };
+
+// The design example/src/store.mjs implements, with the check and the write as one step.
+export const IMPLEMENTED = 'the same, and a write is refused when the lock is no longer its own';
 
 function programs(design, processes, calls) {
   return Array.from({ length: processes }, (_, i) => {
@@ -109,6 +123,20 @@ export function check(design, { processes = 2, calls = 1 } = {}) {
     frontier = following;
   }
   return { holds: true, states: seen.size, problem: null, trace: [] };
+}
+
+// Every complete order of steps the design allows, one by one: who moved at each step and what the file holds at the end.
+// `check` visits each state once; this walks each path, which is what a test needs to replay them against the code.
+export function* schedules(design, { processes = 2, calls = 1 } = {}) {
+  const progs = programs(design, processes, calls);
+  const first = { file: [], lock: null, takeovers: 0, procs: progs.map((p) => ({ name: p.name, at: 0, memory: [] })) };
+  const stack = [{ state: first, order: [] }];
+  while (stack.length) {
+    const { state, order } = stack.pop();
+    const next = successors(state, progs);
+    if (!next.length) { yield { order, file: state.file, items: progs.flatMap((p) => p.items) }; continue; }
+    for (const { state: after, said } of next) stack.push({ state: after, order: [...order, said[0]] });
+  }
 }
 
 export function report(sizes = { processes: 2, calls: 2 }, out = console.log) {

@@ -2,6 +2,7 @@
 // createQuill(state) returns a JSON-RPC handler; the stdio transport lives in server.mjs.
 import { TOOLS } from './tools.mjs';
 import { searchNotes } from './search.mjs';
+import { problem } from './schema.mjs';
 
 const SERVER_INFO = { name: 'quill', version: '0.1.0' };
 const SNIPPET = 80;
@@ -68,9 +69,14 @@ const HANDLERS = {
   },
 };
 
+const SCHEMAS = Object.fromEntries(TOOLS.map((t) => [t.name, t.inputSchema]));
+
 export function callTool(state, name, args = {}) {
   const handler = HANDLERS[name];
   if (!handler) return failure(`Unknown tool ${name}`);
+  // The schema in tools/list is checked before anything runs: what it forbids never reaches a handler or the state.
+  const wrong = problem(args ?? {}, SCHEMAS[name]);
+  if (wrong) return failure(wrong);
   try {
     return handler(state, args ?? {});
   } catch (e) {

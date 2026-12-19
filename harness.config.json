@@ -74,6 +74,7 @@
   "english": {
     "paths": ["bin", "src", "test", "example"]
   },
+  "differential": { "calls": "example/harness/differential-calls.mjs", "seed": "example/data/seed.json", "runs": 50 },
   "scenarios": {
     "dir": "example/harness/scenarios",
     "seed": "example/data/seed.json",

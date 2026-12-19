@@ -1,17 +1,18 @@
 {
   "$schema": "../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "_comment": "Layer 4: mutation of Quill's search and of the tool handlers that write. node:test has no Stryker plugin, so the command runner is used. `ohc stryker-ranges` checks that each line range still contains the functions listed in _ranges.",
+  "_comment": "Layer 4: mutation of Quill's search and of the tool handlers that write. Stryker has no runner for node:test itself (its tap-runner could drive it through node's TAP reporter; not tried here), so the command runner is used. `ohc stryker-ranges` checks that each line range still contains the functions listed in _ranges.",
   "testRunner": "command",
   "commandRunner": {
-    "command": "node bin/ohc.mjs mutation-batches example/test/search.test.js example/test/quill.test.js example/test/event-model.test.js example/test/properties.test.js example/test/acceptance.test.js"
+    "command": "node bin/ohc.mjs mutation-batches example/test/search.test.js example/test/quill.test.js example/test/event-model.test.js example/test/properties.test.js example/test/contract-properties.test.js example/test/acceptance.test.js"
   },
   "mutate": [
     "example/src/search.mjs",
-    "example/src/quill.mjs:26-80"
+    "example/src/quill.mjs:26-86",
+    "example/src/schema.mjs"
   ],
   "_ranges": {
     "_comment": "Which functions each line range must contain. If one moves out, the range is mutating something else and the score is meaningless.",
-    "example/src/quill.mjs:26-80": ["remove_note", "add_task", "list_tasks", "callTool"]
+    "example/src/quill.mjs:26-86": ["remove_note", "add_task", "list_tasks", "callTool"]
   },
   "_testDirs": ["example/test"],
   "reporters": ["clear-text", "progress", "json"],
