@@ -68,7 +68,7 @@
   "agentHook": {
     "watch": ["src/", "bin/", "test/", "example/src/", "example/harness/", "example/test/", "example/src/tools.mjs", "example/harness/discovery/queries.jsonl", "example/harness/discovery/baseline.json"],
     "gate": ["discovery", "english"],
-    "protect": ["harness.config.json", ".claude/settings.json", ".codex/hooks.json", "example/test/acceptance.test.js", "example/test/event-model.test.js", "example/event-model/fingerprints.json", "harness/*baseline.json", "example/harness/**/*baseline.json"],
+    "protect": ["harness.config.json", ".claude/settings.json", ".codex/hooks.json", "src/agent-hook.mjs", "bin/agent-hook.mjs", "src/config.mjs", "package.json", "tsconfig.json", "eslint.config.js", ".githooks/", ".github/", "test/triggers.test.js", "test/agent-hook.test.js", "example/test/acceptance.test.js", "example/test/event-model.test.js", "example/event-model/fingerprints.json", "harness/*baseline.json", "example/harness/**/*baseline.json"],
     "onStop": ["npm test --silent"]
   },
   "english": {

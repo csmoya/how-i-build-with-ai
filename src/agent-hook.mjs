@@ -81,7 +81,18 @@ function collector() {
 export const gatesOf = ({ gate }) => [gate ?? []].flat();
 
 const QUIET = { code: EXIT.ok, message: '' };
-const tail = (r) => r.output.trimEnd().split('\n').slice(-40);
+const STACK_LINE = /^\s+at .+:\d+:\d+\)?$/;
+const FAILING = /^✖ failing tests:/;
+
+// What a failing command hands back: from the runner's list of failing tests on when there is one, otherwise the end of
+// the output; never the stack lines, which push the message that matters out of the forty lines.
+export function digest(output) {
+  const all = output.trimEnd().split('\n');
+  const from = all.findLastIndex((l) => FAILING.test(l));
+  const kept = (from < 0 ? all : all.slice(from)).filter((l) => !STACK_LINE.test(l));
+  return from < 0 ? kept.slice(-40) : kept.slice(0, 40);
+}
+const tail = (r) => digest(r.output);
 
 // PreToolUse: an edit to a protected check is not refused, it is put in front of the person (`ask`). The agent can still
 // say the test is wrong; it cannot settle that by itself. No check runs here: the edit has not happened yet.
@@ -119,19 +130,34 @@ function approve(input, config) {
   m.keep();
 }
 
-// Protected checks that differ from the last commit and that nobody approved: changed through the shell, or by hand.
-// Each one is said once; it is remembered as seen so the next turn does not repeat it.
+// SessionStart: remember the commit the session started from, so that a check changed through the shell and committed
+// in the same session still shows. Resuming or compacting a session does not move the starting point.
+export function atStart(input, config) {
+  const m = ['resume', 'compact'].includes(input.source) ? null : memory(config.root);
+  const head = m && git(config.root, 'rev-parse', 'HEAD')?.trim();
+  if (head) { m.seen['(base)'] = head; m.keep(); }
+  return QUIET;
+}
+
+// Files that differ from the commit the session started from (the last commit when that is unknown or gone), plus new ones.
+function changedSince(root, base) {
+  const diff = (from) => git(root, 'diff', '--name-only', '--relative', from);
+  return [...lines((base && diff(base)) ?? diff('HEAD')), ...lines(git(root, 'ls-files', '--others', '--exclude-standard'))];
+}
+
+// Protected checks that differ from where the session started and that nobody approved: changed through the shell, or
+// by hand. Each one is said once; it is remembered as seen so the next turn does not repeat it.
 export function changedBehind(config) {
   const m = memory(config.root);
   if (!m) return [];
-  const names = [...lines(git(config.root, 'diff', '--name-only', '--relative', 'HEAD')), ...lines(git(config.root, 'ls-files', '--others', '--exclude-standard'))];
+  const names = changedSince(config.root, m.seen['(base)']);
   const found = names.filter((rel) => protectedFile(join(config.root, rel), config) && m.seen[rel] !== hashOf(join(config.root, rel)));
   for (const rel of found) m.seen[rel] = hashOf(join(config.root, rel));
   if (found.length) m.keep();
   return found;
 }
 
-const behindText = (rel) => `${rel} is a protected check and it changed without a person's yes (not through an edit tool). `
+const behindText = (rel) => `${rel} is a protected check and it changed without a person's yes since the session started (not through an edit tool). `
   + `If you changed it, put it back with \`git checkout -- ${rel}\` and say what you wanted to change and why. If the person changed it, say so and carry on.`;
 
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
@@ -165,7 +191,7 @@ export async function afterEdit(input, config, { run = runCommand } = {}) {
   return { code: failed ? HOOK_BLOCK : EXIT.ok, message: said.join('\n') };
 }
 
-const BY_EVENT = { PreToolUse: beforeEdit, Stop: atStop };
+const BY_EVENT = { PreToolUse: beforeEdit, Stop: atStop, SessionStart: atStart };
 const afterApproved = (input, config, deps) => { approve(input, config); return afterEdit(input, config, deps); };
 
 // One script for the three moments: before an edit, after it, and when the turn ends. An input without an event name
@@ -174,12 +200,40 @@ export const decide = (input, config, deps = {}) => (BY_EVENT[input.hook_event_n
 
 const write = (stream) => (m) => stream.write(`${m}\n`);
 
-/** @param {{ stdin?: string, env?: Record<string, string | undefined>, err?: (m: string) => void, out?: (m: string) => void, config?: any }} [options] */
-export async function runHook({ stdin, env = process.env, err = write(process.stderr), out = write(process.stdout), config } = {}) {
-  if (disabled(env)) return EXIT.ok;
-  const input = parseInput(stdin);
-  const { code, message, ask } = await decide(input, config ?? loadConfig({ cwd: input.cwd ?? process.cwd() }));
-  if (ask) out(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: ask } }));
+// The hook itself broke (a configuration that does not parse, a gate that threw). Its checks did not run, so nothing
+// may pass as if they had: an edit waits for a person, and the turn does not end without the agent being told.
+export function broken(input, error) {
+  const text = `the agent hook itself failed (${error.message}). Its checks did not run: tell the person, and do not work around it.`;
+  const event = input.hook_event_name;
+  if (event === 'Stop') return input.stop_hook_active ? QUIET : { code: HOOK_BLOCK, message: text };
+  if (event === 'SessionStart' || !editedPaths(input).length) return QUIET;
+  return event === 'PreToolUse' ? { ...QUIET, ask: text } : { code: HOOK_BLOCK, message: text };
+}
+
+const reply = (out, value) => out(JSON.stringify(value));
+
+// How each answer reaches the agent. Codex has no "ask", so there a protected check is denied and the reason says who
+// decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads "No such file" on a Stop
+// hook's stderr as a missing script and lets the turn end, and that text is exactly what a failing test may print.
+export function emit({ code, message, ask }, input, { agent, out, err }) {
+  if (ask) {
+    reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: agent === 'codex' ? 'deny' : 'ask', permissionDecisionReason: ask } });
+    return EXIT.ok;
+  }
+  if (code === HOOK_BLOCK && input.hook_event_name === 'Stop') { reply(out, { decision: 'block', reason: message }); return EXIT.ok; }
   if (message) err(message);
   return code;
+}
+
+/** @param {{ stdin?: string, env?: Record<string, string | undefined>, err?: (m: string) => void, out?: (m: string) => void, config?: any, agent?: string }} [options] */
+export async function runHook({ stdin, env = process.env, err = write(process.stderr), out = write(process.stdout), config, agent } = {}) {
+  if (disabled(env)) return EXIT.ok;
+  const input = parseInput(stdin);
+  let result;
+  try {
+    result = await decide(input, config ?? loadConfig({ cwd: input.cwd ?? process.cwd() }));
+  } catch (error) {
+    result = broken(input, error);
+  }
+  return emit(result, input, { agent, out, err });
 }

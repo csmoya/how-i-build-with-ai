@@ -26,5 +26,5 @@ npm test && npm run gates && npm run types
 
 [`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of
 the person; after an edit to watched code the fast gates run and a failure comes back to you; when you end a turn,
-`npm test` runs, and a failure sends you back to work once. A protected check changed through the shell is reported
-at the end of the turn as well.
+`npm test` runs, and a failure sends you back to work once. A protected check changed through the shell since the session started
+is reported at the end of the turn as well, committed or not. If the hook says it failed itself, tell the person.

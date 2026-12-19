@@ -98,3 +98,25 @@ Found on 19 December 2026 by writing down what the example did not cover, at com
 - **Still open.** The check of the lock and the rename are two steps in the code and one in the model. A process
   stopped exactly between them for longer than two seconds could still overwrite. No test here produces that.
 
+### Found later: four ways the agent hook promised more than it did
+
+Found on 19 December 2026, the day the hook grew to three moments, by reading the agents' own documentation against
+it. The version is commit `abcfc12` on the branch `agent-hook-protect-and-stop`, which was never on `main`.
+
+- **Evidence.**
+  1. For Codex the hook answered `permissionDecision: "ask"`. Codex's hooks documentation says `ask` is unsupported.
+  2. A configuration that did not parse ended the script with exit code 1. Claude Code blocks on 2 only, so the
+     protected edit went through and the turn ended as if the tests had run.
+  3. At the end of a turn the failing tests went to stderr. Claude Code reads "No such file" there as a missing hook
+     script and lets the turn end, and a test that fails on a missing file prints those words.
+  4. The page said the agent "cannot lift the protection by itself". The hook's own code, `package.json` (whose `test`
+     script is what the hook runs), the Git hook, CI and the test that keeps them in step were not protected, and a
+     check changed through the shell and committed in the same turn was no longer reported.
+- **Correction.** Codex gets `deny` with the reason. The script never exits 1: a failure of the hook itself holds an
+  edit for a person and is handed to the agent at the end of the turn. That answer goes out as a decision on stdout,
+  without stack lines. The protected list covers the hook and what it stands on, the baselines have `deny` rules, and
+  changes are compared with the commit the session started from. Each has a test that was seen failing first; two were
+  also checked live with Claude Code ([agent-hook.md](../agent-hook.md#what-is-tested-and-what-is-not)).
+- **Still open.** Nothing here has run inside Codex. The shell remains a way around for anything Claude Code cannot
+  read (`sh -c`, a program called by its path); that is reported at the end of the turn, not prevented.
+

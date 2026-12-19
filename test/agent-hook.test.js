@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { runHook, decide, editedPath, editedPaths, disabled, matcher, protectedFile, runCommand, FAST_GATES } from '../src/agent-hook.mjs';
+import { runHook, decide, emit, editedPath, editedPaths, disabled, matcher, protectedFile, runCommand, FAST_GATES } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { TOOLS } from '../example/src/tools.mjs';
 import { tempProject } from './helpers.mjs';
@@ -207,4 +207,102 @@ test('a protected check edited with the edit tools, so with the person\'s yes, i
 test('outside a Git repository the hook cannot tell what changed, and says nothing', async () => {
   const { config, root } = guarded();
   assert.deepEqual(await decide(event('Stop', {}, root), { ...config, agentHook: { ...config.agentHook, onStop: [] } }), { code: 0, message: '' });
+});
+
+// ---- What an outside read of the docs found on 19 December 2026: four ways the hook promised more than it did.
+
+const brokenProject = () => {
+  const { root } = tempProject({ 'test/acceptance.test.js': 'x\n' }, {});
+  writeFileSync(`${root}/harness.config.json`, '{ not json');
+  return root;
+};
+const collect = async (options) => {
+  const said = { out: [], err: [] };
+  const code = await runHook({ env: {}, out: (m) => said.out.push(m), err: (m) => said.err.push(m), ...options });
+  return { code, ...said };
+};
+
+test('a hook that cannot read its own configuration fails closed, at each of the three moments', async () => {
+  const root = brokenProject();
+  const before = await collect({ stdin: JSON.stringify(event('PreToolUse', { tool_input: { file_path: 'src/any.mjs' } }, root)) });
+  assert.equal(before.code, 0);
+  assert.match(JSON.parse(before.out[0]).hookSpecificOutput.permissionDecisionReason, /the agent hook itself failed .*Its checks did not run/);
+  assert.equal(JSON.parse(before.out[0]).hookSpecificOutput.permissionDecision, 'ask');
+  const after = await collect({ stdin: JSON.stringify(event('PostToolUse', { tool_input: { file_path: 'src/any.mjs' } }, root)) });
+  assert.equal(after.code, 2);
+  assert.match(after.err.join('\n'), /the agent hook itself failed/);
+  const stop = await collect({ stdin: JSON.stringify(event('Stop', {}, root)) });
+  assert.equal(stop.code, 0);
+  assert.deepEqual(Object.keys(JSON.parse(stop.out[0])), ['decision', 'reason']);
+  assert.equal(JSON.parse(stop.out[0]).decision, 'block');
+  const again = await collect({ stdin: JSON.stringify(event('Stop', { stop_hook_active: true }, root)) });
+  assert.deepEqual(again, { code: 0, out: [], err: [] }, 'said once, then the turn may end');
+  const shell = await collect({ stdin: JSON.stringify(event('PreToolUse', { tool_name: 'shell', tool_input: { command: 'ls' } }, root)) });
+  assert.deepEqual(shell, { code: 0, out: [], err: [] }, 'a tool call that edits no file is not held back');
+});
+
+test('bin/agent-hook.mjs never exits 1: a broken configuration blocks the end of the turn instead of passing as a broken hook', () => {
+  const root = brokenProject();
+  const hook = (input, args = []) => spawnSync(process.execPath, [`${ROOT}bin/agent-hook.mjs`, ...args], { input: JSON.stringify(input), cwd: root, env: { ...process.env, OHC_AGENT_HOOK: '' }, encoding: 'utf8' });
+  const stop = hook(event('Stop', {}, root));
+  assert.equal(stop.status, 0);
+  assert.equal(JSON.parse(stop.stdout).decision, 'block');
+  assert.equal(hook(event('PostToolUse', { tool_input: { file_path: 'a.mjs' } }, root)).status, 2);
+});
+
+test('for Codex, which has no "ask", a protected check is denied with the reason; for Claude Code it asks', async () => {
+  const { config, root } = guarded();
+  const stdin = JSON.stringify(event('PreToolUse', { tool_input: { file_path: 'test/acceptance.test.js' } }, root));
+  const codex = JSON.parse((await collect({ stdin, config, agent: 'codex' })).out[0]).hookSpecificOutput;
+  assert.equal(codex.permissionDecision, 'deny');
+  assert.match(codex.permissionDecisionReason, /is a protected check.*a person decides/);
+  assert.equal(JSON.parse((await collect({ stdin, config })).out[0]).hookSpecificOutput.permissionDecision, 'ask');
+  assert.match(readFileSync(`${ROOT}.codex/hooks.json`, 'utf8'), /agent-hook\.mjs\\" --agent codex/);
+  assert.doesNotMatch(readFileSync(`${ROOT}.claude/settings.json`, 'utf8'), /--agent/);
+});
+
+test('a failure at the end of a turn goes out as a block decision on stdout, never on stderr, and without stack lines', async () => {
+  const { config, root } = guarded();
+  const output = ['✔ fine (1ms)', '✖ failing tests:', 'test at example/test/store.test.js:1:1', '✖ reads the seed',
+    "  Error: ENOENT: No such file or directory, open 'seed.json'", '      at readFileSync (node:fs:435:20)', '      at file:///x/store.test.js:12:3', '  code: \'ENOENT\''].join('\n');
+  const said = { out: [], err: [] };
+  const hooked = { ...config, agentHook: { ...config.agentHook, onStop: ['run-tests'] } };
+  const r = await decide(event('Stop', {}, root), hooked, { run: (command) => ({ command, ok: false, output }) });
+  assert.doesNotMatch(r.message, /^\s+at /m, 'stack lines are noise for the agent');
+  assert.doesNotMatch(r.message, /✔ fine/, 'only from the list of failing tests on');
+  assert.match(r.message, /✖ reads the seed\n {2}Error: ENOENT/);
+  assert.equal(emit(r, { hook_event_name: 'Stop' }, { out: (m) => said.out.push(m), err: (m) => said.err.push(m) }), 0);
+  assert.deepEqual(said.err, [], 'Claude Code takes "No such file" on stderr for a missing hook script and lets the turn end');
+  assert.match(JSON.parse(said.out[0]).reason, /No such file or directory/);
+});
+
+test('a protected check changed through the shell and committed in the same session is still reported', async () => {
+  const { root, config, write } = repository();
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+  assert.deepEqual(await decide(event('SessionStart', { source: 'startup' }, root), config), { code: 0, message: '' });
+  write('test/acceptance.test.js', 'expects 4\n');
+  git('commit', '-qam', 'make it pass');
+  assert.equal(git('status', '--porcelain').stdout, '');
+  const r = await decide(event('Stop', {}, root), config);
+  assert.equal(r.code, 2);
+  assert.match(r.message, /test\/acceptance\.test\.js is a protected check and it changed without a person's yes/);
+  assert.match(r.message, /since the session started/);
+  await decide(event('SessionStart', { source: 'resume' }, root), config);
+  write('test/acceptance.test.js', 'expects 5\n');
+  git('commit', '-qam', 'again');
+  assert.equal((await decide(event('Stop', {}, root), config)).code, 2, 'resuming a session does not move the starting point');
+});
+
+test('the agent cannot lift the protection through its edit tools: the hook, what it runs and what watches it are protected', () => {
+  const config = loadConfig({ cwd: ROOT });
+  for (const file of ['src/agent-hook.mjs', 'bin/agent-hook.mjs', 'src/config.mjs', 'package.json', '.githooks/pre-push', '.github/workflows/ci.yml',
+    'test/triggers.test.js', 'test/agent-hook.test.js', 'tsconfig.json', 'eslint.config.js']) {
+    assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
+  }
+  const settings = JSON.parse(readFileSync(`${ROOT}.claude/settings.json`, 'utf8'));
+  for (const rule of ['Edit(/harness/*baseline.json)', 'Edit(/example/harness/**/*baseline.json)', 'Edit(/example/event-model/fingerprints.json)']) {
+    assert.ok(settings.permissions.deny.includes(rule), rule);
+  }
+  for (const name of ['PreToolUse', 'PostToolUse']) assert.equal(settings.hooks[name][0].hooks[0].onFailure, 'block', name);
+  assert.match(JSON.stringify(settings.hooks.SessionStart), /agent-hook\.mjs/);
 });

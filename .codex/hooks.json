@@ -1,12 +1,23 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\" --agent codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\"",
+            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\" --agent codex",
             "timeout": 30
           }
         ]
@@ -18,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\"",
+            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\" --agent codex",
             "timeout": 30
           }
         ]
@@ -29,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\"",
+            "command": "node \"$(git rev-parse --show-toplevel)/bin/agent-hook.mjs\" --agent codex",
             "timeout": 120
           }
         ]

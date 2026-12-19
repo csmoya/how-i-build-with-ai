@@ -80,8 +80,9 @@ The Git hook runs once you install it (`npm run hooks`). The agent hook is wired
 repository: it runs the fast discovery check right after the agent edits Quill's tools, so the agent hears about a
 lost query while it still has the context. In Claude Code the same script does two more things: an edit to a test a
 person agreed on, or to a baseline, waits for a person's yes; `npm test` runs when the agent ends a turn, so a
-failure sends it back to work; and a protected check changed through the shell is reported at that moment. The same
-three are wired for Codex, not yet checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+failure sends it back to work; and a protected check changed through the shell is reported at that moment. If the hook
+itself breaks, an edit waits and the turn does not end quietly. Codex is wired too, with a refusal where Claude Code
+asks, and has not been checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
 [`AGENTS.md`](AGENTS.md) gives the agent the one command and the rules.
 
 | Check | Before a push (hook installed) | CI | From the agent (hook) |

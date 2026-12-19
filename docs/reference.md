@@ -252,7 +252,9 @@ the query it adds:
 - +4 for a word in `_meta["anthropic/searchHint"]`
 - +2 for a word in the description
 
-There is no term frequency, and tools marked `anthropic/alwaysLoad` are never searched. The model runs in milliseconds
+There is no term frequency, and tools marked `anthropic/alwaysLoad` are never searched. These weights were read from
+how the search behaved, not from documentation: Anthropic's documentation does not describe `anthropic/searchHint`, so
+it can change without notice, which is why `ohc discovery --real` and not this model is the source of truth. The model runs in milliseconds
 inside `npm test`, so every change to a name, a description or a hint gets checked.
 
 The gate compares queries, not totals. [`tidier-tools.json`](../example/harness/discovery/tidier-tools.json) is Quill's
@@ -819,7 +821,7 @@ bin/ohc.mjs                 the CLI
 bin/agent-hook.mjs          the optional agent hook (opt-in; see docs/agent-hook.md)
 src/
   cli.mjs, config.mjs       command dispatch and harness.config.json
-  agent-hook.mjs            before an edit (protected checks ask a person), after it (fast gates), at the end of a turn (npm test)
+  agent-hook.mjs            session start (remember the commit), before an edit (protected checks ask a person), after it (fast gates), end of a turn (npm test, checks changed through the shell)
   code/                     acorn: functions and cyclomatic complexity; source file discovery
   coverage/                 lcov parsing and the coverage run
   ratchet.mjs               baselines: new, worse, improved

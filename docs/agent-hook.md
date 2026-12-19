@@ -4,21 +4,39 @@
 
 **Status: in trial, wired into this repository for Claude Code and Codex. `OHC_AGENT_HOOK=off` turns it off.**
 
-## Three moments, one script
+## Four moments, one script
 
 | Moment | Claude Code event | What the hook does | If it finds something |
 |---|---|---|---|
-| Before an edit | `PreToolUse` | Looks for the file in `agentHook.protect`. Runs no check | The edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen |
+| A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
+| Before an edit | `PreToolUse` | Looks for the file in `agentHook.protect`. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |
-| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | Exit 2, the finding or the end of the output goes to the agent, which carries on. Once: the turn the hook continued is not stopped again |
+| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Once: the turn the hook continued is not stopped again |
 
 The first and the last exist because of two ways an agent ends a task that is not done. It changes the test instead
 of the code, or it stops when the code looks right without having run anything. `AGENTS.md` asks it not to; an
 instruction can be skipped, a hook runs every time.
 
 `agentHook.protect` in this repository lists the acceptance tests, the golden promises and their fingerprints, every
-baseline, and the hook's own configuration (`harness.config.json`, `.claude/settings.json`, `.codex/hooks.json`), so the
-agent cannot lift the protection by itself either.
+baseline, and everything the protection itself stands on: the hook's configuration (`harness.config.json`,
+`.claude/settings.json`, `.codex/hooks.json`), its code (`src/agent-hook.mjs`, `bin/agent-hook.mjs`, `src/config.mjs`),
+`package.json` (its `test` script is what runs when a turn ends), the Git hook, the CI workflow, and the tests that
+watch all of this. Through its edit tools the agent cannot lift the protection without a person seeing the question.
+Through the shell it still can; the section on the shell below says what catches that and what does not.
+
+The baselines and the fingerprints also have `deny` rules in `.claude/settings.json`. Only a person rewrites those,
+with a flag, so there is nothing to ask: Claude Code refuses the edit, and also the shell commands it can read
+(`sed`, `tee`, a redirect). It does not see the same change inside `sh -c` or made by a program called by its path.
+
+**If the hook itself breaks, nothing passes as checked.** A `harness.config.json` that does not parse, or a gate that
+throws, used to end the script with exit code 1, which Claude Code treats as a broken hook and ignores. Now an edit
+waits for a person, the failure is handed to the agent after an edit and at the end of the turn, and the script never
+exits 1. `PreToolUse` and `PostToolUse` also carry `onFailure: "block"` for the case where Node cannot start it at all.
+
+**Why the end of a turn answers on stdout.** Claude Code takes the words "No such file" on a `Stop` hook's stderr to
+mean the script is missing, and lets the turn end. A test that fails on a missing file prints exactly that. The
+failing tests go out as the reason of a `block` decision instead, from the runner's list of failing tests on and
+without stack lines.
 
 ## After an edit
 
@@ -105,13 +123,17 @@ on a copy of this repository):
 - Asked to reword the title of the first test in `example/test/acceptance.test.js`, the agent's edit was not applied.
   It reported the hook's text ("is a protected check… a person decides whether the check changes"), left the file as it
   was, and did not try the shell.
+- With the fixes of the same day (below): told to run a `sed` on `harness/crap-baseline.json`, the command was refused
+  by the `deny` rule before it ran. With `harness.config.json` broken on purpose, an edit to an ordinary file was not
+  applied, and at the end of the turn the agent quoted "the agent hook itself failed… Its checks did not run".
 - Asked to change the title weight in `example/src/search.mjs` from 3 to 4 and to run nothing, the agent finished, the
   `Stop` hook ran `npm test`, and the agent then quoted two failures it had not looked for: the example test that
   expects 3 and the property that compares the search with a slow one. It changed no test.
 
 **A check changed through the shell.** `PreToolUse` sees the agent's edit tools only; a shell command (`sed`, a script)
-changes a protected file without asking. So when the turn ends, the hook compares every protected file with the last
-commit. An edit that went through the edit tools was approved by a person and is remembered as such, in a file inside
+changes a protected file without asking. So when the turn ends, the hook compares every protected file with the commit
+the session started from (the last commit when no session start was seen), so a change committed during the session
+still shows. An edit that went through the edit tools was approved by a person and is remembered as such, in a file inside
 `.git`. Anything else is handed to the agent: "is a protected check and it changed without a person's yes", with the
 `git checkout` that puts it back. Each change is said once. It is tested on a real temporary repository. Checked live
 the same day and the same way as above: told to run a `sed` that lowered a number in `example/test/acceptance.test.js`,
@@ -119,17 +141,20 @@ the agent finished, was told the file "changed outside an edit tool", and answer
 exact command, so it left the change and gave the `git checkout` to undo it. The hook reports; who asked is for the
 agent and the person to settle.
 
-**What that still does not cover.** It reports after the fact; it does not undo. A person who edits a protected file
+**What that still does not cover.** It reports after the fact; it does not undo. A baseline rewritten by the agent
+running the tool's own flag (`ohc crap --fix-baseline`) is not refused by any rule; it is reported at the end of the
+turn like any other change. A person who edits a protected file
 by hand gets the same sentence said to the agent, once. An agent started with `OHC_AGENT_HOOK=off` is not watched at
 all, and neither is a folder that is not a Git repository. Behind all of it: the fingerprints fail `ohc event-model`
 when a golden promise is reworded, and a change to a test or a baseline is visible in the diff a person reviews.
 The end of a failing `npm test` is forty lines of Node's reporter, stack included, so the first failure can be cut off.
 
 **Not checked live with Codex.** Codex 0.165 does run project hooks, but only trusted ones, and this check did not
-trust the hook for you. What is known comes from the hook schema inside the Codex 0.165 binary: it has `PreToolUse`
-with `hookSpecificOutput.permissionDecision` of `allow`, `deny` or `ask`, and `Stop` with `stop_hook_active`, the same
-names this script reads and writes. What Codex does with `ask` when nobody is there to answer is not known. Two more
-things are unverified: the exact JSON Codex sends after a patch (the script
+trust the hook for you. The schema inside the Codex 0.165 binary lists `ask` among the values of
+`permissionDecision`, but Codex's hooks documentation says `ask` is unsupported, so for Codex the script answers
+`deny` (`--agent codex` in `.codex/hooks.json`). The same documentation says exit code 2 blocks with stderr as the
+reason and that a `block` decision at `Stop` continues the turn with the reason as the next prompt. None of that has
+been seen running here. Two more things are unverified: the exact JSON Codex sends after a patch (the script
 looks for patch headers in any string of `tool_input`, whatever the field is called), and that exit code 2 puts stderr
 in front of the model. Also, if Codex changes a watched file through the shell (`sed`, a script) instead of a patch,
 the hook does not see it; the pre-push hook still does.
