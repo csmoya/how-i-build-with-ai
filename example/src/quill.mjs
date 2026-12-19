@@ -27,8 +27,9 @@ const findById = (list, id, kind) => {
 const HANDLERS = {
   get_overview(state) {
     const open = state.tasks.filter((t) => !t.done).length;
-    const latest = state.notes.slice(-3).reverse().map((n) => `- ${n.id} ${n.title}`).join('\n');
-    return reply(`${state.notes.length} notes, ${open} open tasks.\nLatest notes:\n${latest || '(none)'}`, { notes: state.notes.length, openTasks: open });
+    const latest = state.notes.slice(-3).reverse().map((n) => ({ id: n.id, title: n.title }));
+    const listed = latest.map((n) => `- ${n.id} ${n.title}`).join('\n');
+    return reply(`${state.notes.length} notes, ${open} open tasks.\nLatest notes:\n${listed || '(none)'}`, { notes: state.notes.length, openTasks: open, latest });
   },
   add_note(state, { title, body, tags = [] }) {
     const note = { id: `n${state.nextNote++}`, title: requireText(title, 'title'), body: requireText(body, 'body'), tags };

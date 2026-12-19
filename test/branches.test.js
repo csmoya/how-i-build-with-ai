@@ -73,7 +73,8 @@ test('a merged branch is to delete, also when it was squashed; --prune deletes t
   assert.match(r.text, /DELETE {5}squashed/);
   assert.match(r.text, /NO REASON {2}alive/);
   const pruned = await ohc('--prune', '--today', '2026-12-19');
-  assert.match(pruned.text, /deleted merged, squashed/);
+  assert.match(pruned.text, /deleted merged \([0-9a-f]{7}\), squashed \([0-9a-f]{7}\)/);
+  assert.match(pruned.text, /git branch <name> <commit> brings one back/);
   assert.deepEqual(git('branch', '--format=%(refname:short)').stdout.trim().split('\n').sort(), ['alive', 'main']);
 });
 
@@ -144,7 +145,7 @@ test('--prs: an open request is shown and is not a reason by itself; with a reas
   reasons({ 'in-review': { why: 'review on Monday', until: '2026-12-22', who: 'the reviewer' } });
   const r = await ohc('--prs', '--today', '2026-12-19');
   assert.equal(r.code, 0);
-  assert.match(r.text, /open {7}in-review · review on Monday · until 2026-12-22 · waiting on the reviewer · #12 open/);
+  assert.match(r.text, /open {7}in-review · review on Monday · until 2026-12-22 · waiting on the reviewer · 1 behind main · #12 open/);
 });
 
 test('--prs: a merged request with commits after it is not finished, and the line says the request was merged', async () => {
@@ -240,4 +241,78 @@ test('a turn that ends on a branch whose reason ran out sends it to the person i
   const r = await decide({ cwd: root, hook_event_name: 'Stop' }, config());
   assert.match(r.message, /a reason that ran out on 2020-01-01 \(waiting for legal\)/);
   assert.match(r.message, /Say so to the person in your reply and let them decide: finish it, delete it, or a new date\. Do not move the date yourself/);
+});
+
+// --- The rest of the list: worktrees, drift, limits, tasks, branches the session leaves ------------------------------
+
+test('a merged branch whose worktree holds changes in no commit is UNSAVED, and --prune leaves it alone', async () => {
+  const { git, branch, write, ohc, root } = repository();
+  branch('merged');
+  git('merge', '-q', '--no-ff', '-m', 'merge', 'merged');
+  git('worktree', 'add', '-q', `${root}-wt`, 'merged');
+  writeFileSync(`${root}-wt/notes.txt`, 'not in any commit\n');
+  const r = await ohc('--prune', '--today', '2026-12-19');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /UNSAVED {4}merged · nothing in its commits that main does not have, but its worktree has 1 change in no commit · worktree \S+-wt/);
+  assert.match(r.text, /1 with unsaved work/);
+  assert.match(git('branch').stdout, /merged/);
+  assert.ok(write);
+});
+
+test('a merged branch in a clean worktree goes with its worktree; a branch with work shows where it is checked out', async () => {
+  const { git, branch, ohc, root } = repository();
+  branch('merged'); branch('alive');
+  git('merge', '-q', '--no-ff', '-m', 'merge', 'merged');
+  git('worktree', 'add', '-q', `${root}-wt`, 'merged');
+  git('worktree', 'add', '-q', `${root}-alive`, 'alive');
+  assert.match((await ohc('--today', '2026-12-19')).text, /NO REASON {2}alive · .* · worktree \S+-alive/);
+  const r = await ohc('--prune', '--today', '2026-12-19');
+  assert.match(r.text, /deleted merged \([0-9a-f]{7}\)/);
+  assert.doesNotMatch(git('worktree', 'list').stdout, /-wt\b/);
+  assert.match(git('worktree', 'list').stdout, /-alive/);
+});
+
+test('a branch left open shows how far the base has moved and whether it would still merge', async () => {
+  const { git, branch, write, ohc } = repository();
+  branch('apart', 'src/code.mjs');
+  write('src/code.mjs', 'two\n'); git('commit', '-qam', 'main moves');
+  write('other.txt', 'x\n'); git('add', '-A'); git('commit', '-qm', 'main moves again');
+  assert.match((await ohc('--today', '2026-12-19')).text, /NO REASON {2}apart · 1 commit not in main · last commit \S+ · 2 behind main · CONFLICTS with main/);
+});
+
+test('branches.maxOpen and branches.maxDays: too many open reasons, or a date too far away, fail', async () => {
+  const { branch, reasons, ohc } = repository({ branches: { maxOpen: 1, maxDays: 14 } });
+  branch('a'); branch('b'); branch('c');
+  reasons({ a: { why: 'x', until: '2026-12-25' }, b: { why: 'y', until: '2026-12-26' }, c: { why: 'z', until: '2027-06-01' } });
+  const r = await ohc('--today', '2026-12-19');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /TOO FAR {4}c · until 2027-06-01 is more than 14 days away/);
+  assert.match(r.text, /LIMIT {6}2 branches open for a reason; the limit is 1/);
+});
+
+test('a reason can name its task; two branches on one task are reported, and branches.requireTask makes it obligatory', async () => {
+  const one = repository();
+  one.branch('a'); one.branch('b');
+  one.reasons({ a: { why: 'x', until: '2026-12-25', task: 'T-1' }, b: { why: 'y', until: '2026-12-25', task: 'T-1' } });
+  const r = await one.ohc('--today', '2026-12-19');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /open {7}a · x · until 2026-12-25 · task T-1/);
+  assert.match(r.text, /DUPLICATE {2}task T-1 is claimed by a, b/);
+  const strict = repository({ branches: { requireTask: true } });
+  strict.branch('a');
+  strict.reasons({ a: { why: 'x', until: '2026-12-25' } });
+  assert.match((await strict.ohc('--today', '2026-12-19')).text, /NO REASON {2}a/);
+});
+
+test('a branch made in this session and left behind is said at the end of the turn, also from another branch', async () => {
+  const { git, branch, config, root } = repository();
+  branch('before');
+  await decide({ cwd: root, hook_event_name: 'SessionStart', source: 'startup' }, config());
+  branch('made-here');
+  const r = await decide({ cwd: root, hook_event_name: 'Stop' }, config());
+  assert.equal(r.code, 2);
+  assert.match(r.message, /This session leaves the branch made-here, with 1 commit that is not in main and no reason on record/);
+  assert.doesNotMatch(r.message, /before/);
+  assert.equal((await decide({ cwd: root, hook_event_name: 'Stop' }, config())).code, 0);
+  assert.ok(git);
 });

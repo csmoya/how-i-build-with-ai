@@ -426,8 +426,18 @@ NO REASON  finish-the-list · 2 commits not in main · last commit 2026-12-19
   a branch gets forgotten.
 - **Open.** A reason and a date in the future. `"who"` is optional and says whose move it is; it is shown next to the
   reason, because a branch waits on somebody and that somebody is the one to remind.
+- **Unsaved.** Its commits are all in the base, but it is checked out in another worktree that holds changes in no
+  commit. Deleting it would lose them, so `--prune` never touches it; commit or discard what is there first. A finished
+  branch in a clean worktree goes with its worktree.
+- **Too far** (only with `branches.maxDays`). Its reason is dated further away than the limit allows.
 - **Rejected** (only with `--prs`). Its pull request was closed without merging and it still has the work. Git alone
   cannot know that. Delete it, or write why the work is kept.
+
+Each line of a branch that stays also says how far the base has moved since (`3 behind main`), whether merging it
+would now need a person (`CONFLICTS with main`), and where it is checked out. Two things only show across branches:
+more branches open for a reason than `branches.maxOpen`, and one task claimed by two branches (`"task"` in a reason
+names it; `branches.requireTask` makes it obligatory). Duplicated work is one of the most common reasons a request
+is turned down. `--prune` prints the commit of each branch it deletes; `git branch <name> <commit>` brings one back.
 
 `--prs`, or `"prs": true` under `branches` in the configuration, asks the forge for the latest pull request of each
 branch (GitHub, through `gh`) or merge request (GitLab, through `glab`). An open request is shown on the line and is
@@ -442,7 +452,7 @@ the [agent hook](agent-hook.md) tells the agent that the turn ends on a branch w
 to say what is left or to write the reason. It says it once per session, and again in the next one, until the branch
 is closed: a reminder to whoever holds the work is what has been measured to help, and closing things for being old is
 what has been measured to cost merged work. When a session starts it is told every branch left behind, not only its
-own. A reason that ran out is not the agent's to renew: it is told to pass it to the person, who decides between
+own, and at the end of a turn it answers for the branch it is on and for the ones it made during the session. A reason that ran out is not the agent's to renew: it is told to pass it to the person, who decides between
 finishing, deleting and a new date. The hook never merges or deletes for the agent.
 
 ### Protected checks in CI

@@ -163,6 +163,7 @@ export function atStart(input, config) {
   const head = m && git(config.root, 'rev-parse', 'HEAD')?.trim();
   if (m) for (const key of Object.keys(m.seen).filter((k) => k.startsWith(BRANCH_SAID))) delete m.seen[key];
   if (head) m.seen['(base)'] = head;
+  if (m) m.seen[BRANCHES_AT_START] = localBranches(config.root);
   m?.keep();
   const context = branchesLeftBehind(config);
   return context ? { ...QUIET, context } : QUIET;
@@ -215,16 +216,22 @@ function branchesLeftBehind(config) {
     `${expired ? 'Tell the person about the ones that ran out in your first reply: only they extend a date. ' : ''}Do not merge or delete a branch on your own.`].join('\n');
 }
 
-// The branch that is checked out, when it has work the base lacks and no reason that still holds, and was not said yet
-// in this session (a new session forgets what was said, so the notice comes back until the branch is closed).
-function unexplainedHere(config) {
+const BRANCHES_AT_START = '(branches)';
+const localBranches = (root) => lines(git(root, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'));
+
+// Branches with work the base lacks and no reason that still holds, that this session answers for: the one that is
+// checked out, and the ones it made (they were not there when it started). Each is said once per session; a new
+// session forgets what was said, so the notice comes back until the branch is closed.
+function unexplained(config) {
   const found = config.agentHook.branches ? inspect(config) : null;
-  const here = found?.branches.find((b) => b.name === found.current && LEFT_OPEN.includes(b.state));
-  const m = here ? memory(config.root) : null;
-  if (!found || !here || !m || m.seen[BRANCH_SAID + here.name] === here.state) return null;
-  m.seen[BRANCH_SAID + here.name] = here.state;
-  m.keep();
-  return { ...here, base: found.base };
+  const m = found ? memory(config.root) : null;
+  if (!found || !m) return [];
+  const before = m.seen[BRANCHES_AT_START];
+  const mine = (b) => b.name === found.current || (Array.isArray(before) && !b.remote && !before.includes(b.name));
+  const fresh = found.branches.filter((b) => LEFT_OPEN.includes(b.state) && mine(b) && m.seen[BRANCH_SAID + b.name] !== b.state);
+  for (const b of fresh) m.seen[BRANCH_SAID + b.name] = b.state;
+  if (fresh.length) m.keep();
+  return fresh.map((b) => ({ ...b, base: found.base, here: b.name === found.current }));
 }
 
 const WHAT_NOW = {
@@ -233,14 +240,13 @@ const WHAT_NOW = {
     + `{ "${b.name}": { "why": "...", "until": "YYYY-MM-DD", "who": "whose move it is" } }.`,
 };
 
-export function branchLeftOpen(config) {
-  const here = unexplainedHere(config);
-  if (!here) return [];
-  const one = here.commits === 1;
-  const why = here.reason ? `a reason that ran out on ${ranOut(here)}` : 'no reason on record';
-  return [`This turn ends on the branch ${here.name}, with ${plural(here.commits)} that ${one ? 'is' : 'are'} not in ${here.base} and ${why}. `
-    + `${WHAT_NOW[here.reason ? 'expired' : 'no-reason'](here, settings(config).reasons)} Do not merge or delete a branch on your own.`];
+function leftOpenText(b, file) {
+  const why = b.reason ? `a reason that ran out on ${ranOut(b)}` : 'no reason on record';
+  return `${b.here ? 'This turn ends on' : 'This session leaves'} the branch ${b.name}, with ${plural(b.commits)} that ${b.commits === 1 ? 'is' : 'are'} not in ${b.base} and ${why}. `
+    + `${WHAT_NOW[b.reason ? 'expired' : 'no-reason'](b, file)} Do not merge or delete a branch on your own.`;
 }
+
+export const branchLeftOpen = (config) => unexplained(config).map((b) => leftOpenText(b, settings(config).reasons));
 
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
 // hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued, so it never loops.

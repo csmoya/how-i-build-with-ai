@@ -1,1 +1,7 @@
-{}
+{
+  "branches-the-rest": {
+    "why": "The rest of the branch check, and the overview's latest notes; waiting for the owner's yes to push.",
+    "until": "2026-12-23",
+    "who": "the owner"
+  }
+}

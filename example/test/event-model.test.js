@@ -40,7 +40,8 @@ const CASES = {
     tool('add_note', { title: 'Two', body: 'Second note' });
     tool('add_task', { text: 'Water the plants' });
     tool('complete_task', { id: tool('add_task', { text: 'Pay the rent' }).structuredContent.id });
-    assert.deepEqual(tool('get_overview', {}).structuredContent, { notes: 2, openTasks: 1 });
+    const { notes, openTasks } = tool('get_overview', {}).structuredContent;
+    assert.deepEqual({ notes, openTasks }, { notes: 2, openTasks: 1 });
   },
   'search.title-first'({ tool }) {
     const inBody = tool('add_note', { title: 'Weekend plans', body: 'Maybe some sourdough baking.' }).structuredContent.id;
