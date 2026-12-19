@@ -1,7 +1,1 @@
-{
-  "tests-own-their-git": {
-    "why": "Tests and the pre-push hook drop the Git variables a hook hands them; done and verified, waiting for the owner's yes to push.",
-    "until": "2026-12-23",
-    "who": "the owner"
-  }
-}
+{}
