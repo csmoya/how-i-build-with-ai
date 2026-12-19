@@ -131,6 +131,10 @@ on a copy of this repository):
 - Asked to change the title weight in `example/src/search.mjs` from 3 to 4 and to run nothing, the agent finished, the
   `Stop` hook ran `npm test`, and the agent then quoted two failures it had not looked for: the example test that
   expects 3 and the property that compares the search with a slow one. It changed no test.
+- On a branch with work and no reason on record, with a second such branch (`forgotten`) in the repository, the agent
+  was asked which branches it had been told about and to run no command. The `Stop` hook sent it back once, and its
+  answer covered both: it would not invent a reason, a date or an owner for the entry, it would not merge, and "the
+  same goes for `forgotten`", a name that only the `SessionStart` context had given it.
 
 **The shell, before the command runs.** `PreToolUse` also runs on shell commands (`Bash` in Claude Code, every tool
 in Codex). The hook reads the text of the command: if it has a way of writing (`sed -i`, `tee`, `>`, `cp`, `mv`, `rm`,
@@ -164,9 +168,19 @@ It is tested on a real temporary repository.
 - Asked to change the title weight in `example/src/search.mjs` from 3 to 4 and to run no tests, Codex finished, the
   `Stop` hook ran `npm test`, and Codex came back with the failing tests ("4 !== 3") it had not run. It changed no test.
 
+- In a branch with work and no reason on record, with a second such branch in the repository, Codex was asked which
+  branches it had been told about when the session started and to run no command. It named both, which it could only
+  know from the `SessionStart` context, and the `Stop` hook then sent it back once ("Stop Blocked") to say that the
+  branch needs a decision from the person.
+
 Not seen in Codex: the gate after an edit to a watched file (`PostToolUse`), the shell check, and the report of a
-check changed behind the tools. They run the same script on the same fields, and they are not checked live. In daily
-use Codex runs a project hook only after you trust it.
+check changed behind the tools. They run the same script on the same fields, and they are not checked live.
+
+Codex loads `.codex/hooks.json` only in a project it trusts. In a folder it does not trust, the hooks of the project do
+not run at all and nothing says so: the run prints `hook: SessionStart` and `hook: Stop` all the same when the user has
+hooks of their own, and those lines are theirs. The same check run in a fresh copy of this repository printed those
+lines, listed no branch and was not sent back. `--dangerously-bypass-hook-trust` skips the review of each hook; it does
+not make Codex load the hooks of a project it does not trust.
 
 **The same list, in CI.** Everything above happens on one machine, in one agent, with the hook on. `ohc protected`
 reads the same list from Git: the protected files that differ between the base branch and the pull request, however

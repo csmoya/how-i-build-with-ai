@@ -7,12 +7,12 @@
   },
   "mutate": [
     "example/src/search.mjs",
-    "example/src/quill.mjs:26-87",
+    "example/src/quill.mjs:26-88",
     "example/src/schema.mjs"
   ],
   "_ranges": {
     "_comment": "Which functions each line range must contain. If one moves out, the range is mutating something else and the score is meaningless.",
-    "example/src/quill.mjs:26-87": ["remove_note", "add_task", "list_tasks", "callTool"]
+    "example/src/quill.mjs:26-88": ["remove_note", "add_task", "list_tasks", "callTool"]
   },
   "_testDirs": ["example/test"],
   "reporters": ["clear-text", "progress", "json"],

@@ -37,7 +37,11 @@ export const DEFAULTS = {
   // onStop: shell commands run when the agent ends a turn, a failure sends it back to work.
   agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [], branches: false },
   // branches: base is the branch work ends up in; reasons is the file that says why a branch stays open and until when.
-  branches: { base: 'main', reasons: 'harness/open-branches.json', prs: false },
+  // review: guide is what the owners ask of a review, votes how many verifiers check each finding, maxRounds when the loop stops,
+  // cases the changes with a known answer that the reviewer is scored on.
+  review: { base: 'main', guide: 'REVIEW.md', model: 'sonnet', votes: 1, maxRounds: 3, cases: null, timeout: 900 },
+  // maxOpen caps the branches open for a reason, maxDays how far a reason's date may be, requireTask makes a reason name its task.
+  branches: { base: 'main', reasons: 'harness/open-branches.json', prs: false, maxOpen: null, maxDays: null, requireTask: false },
   // differential: calls is your adapter (exports sequence(rnd)); seed is the state both versions start from (scenarios.seed when null).
   differential: { calls: null, seed: null, runs: 50, base: 'origin/main' },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',

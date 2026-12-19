@@ -12,6 +12,25 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: the reviewer's first job was its own code
+
+`ohc review` first ran on the change that added it. It reported two things that mattered, and both were true. A new
+file that Git did not track yet was not in the change it read, so a review of only new files said "nothing changed"
+and passed: a check that reports success without having measured, which is the first failure `REVIEW.md` names. And
+the reviewer was started inside the repository under review with that repository's own settings, so a change could
+have given its reviewer more tools than the three it is meant to have. The second round closed both by itself and
+found a third in code the change had not touched: a session that started with an unsaved or far-dated branch broke
+the hook. Tests: `test/review.test.js`, "Found by the reviewer on its own code"; `test/branches.test.js`, "a session
+starts without breaking on any state".
+
+## Found later: finished did not mean safe to delete
+
+The branch check called a branch finished when merging it would change nothing, and offered to delete it. Run on a
+real repository with two dozen branches, eight came out finished. Seven of them were checked out in worktrees with
+changes in no commit, up to 257 files. The commits were in the base; the work was not. The check now looks at the
+worktree of each branch and calls those `UNSAVED`, and `--prune` leaves them alone. The test that pins it:
+`test/branches.test.js`, "a merged branch whose worktree holds changes in no commit is UNSAVED".
+
 ## What I got wrong
 
 An outside review of this repository, in December 2026, found the problems below in the version at commit

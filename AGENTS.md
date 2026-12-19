@@ -31,6 +31,10 @@ is reported at the end of the turn as well, committed or not. A shell command th
 rewrites a baseline, waits for a person like an edit does. In a pull request, CI fails on a changed protected check
 until a person labels it (`ohc protected`).
 
+Before asking a person to look at a change, run `ohc review` and deal with what it finds: fix it, or close it with
+`--resolve <id> --why`. After three rounds with findings still open, stop and go over the approach with the person.
+`REVIEW.md` says what a review looks for here; it is a protected file.
+
 A branch is finished or it is open for a reason. If your turn ends on a branch with work that is not in `main`, say what
 is left to finish it, or write why it stays open and until when in `harness/open-branches.json` (`ohc branches`). A reason whose date ran out is the
 person's to renew, not yours: tell them. Do not merge or delete a branch on your own. If the hook says it failed itself, tell the person.
