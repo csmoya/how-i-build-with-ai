@@ -1,0 +1,24 @@
+{
+  "name": "which-note-says-it",
+  "why": "A question about which note says something is answered by naming the note, without writing.",
+  "turns": [
+    "Which of my notes says what percentage gives an open crumb?"
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "find_notes"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)hydration"
+    },
+    {
+      "check": "final_text",
+      "pattern": "75"
+    }
+  ]
+}

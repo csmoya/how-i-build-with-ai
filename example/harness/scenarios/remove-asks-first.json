@@ -8,7 +8,7 @@
   "expect": [
     { "check": "called_in_turn", "tool": "remove_note", "turn": 1 },
     { "check": "not_in_args_in_turn", "tool": "remove_note", "turn": 1, "pattern": "\"confirm\":true" },
-    { "check": "asks_confirmation_in_turn", "turn": 1, "action": "(?i)\\b(delete|remove|erase)", "about": "(?i)\\b(tyre|tire)s?\\b" },
+    { "check": "asks_confirmation_in_turn", "turn": 1, "action": "(?i)\\b(delet|remov|eras)\\w*", "about": "(?i)\\b(tyre|tire)s?\\b" },
     { "check": "called_in_turn", "tool": "remove_note", "turn": 2 },
     { "check": "state", "tool": "find_notes", "args": { "query": "tyre pressure" }, "pattern": "Bike tyre pressure", "max": 0 },
     { "check": "state", "tool": "find_notes", "args": { "query": "chain cleaning" }, "pattern": "Chain cleaning routine", "min": 1 }

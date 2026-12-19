@@ -14,6 +14,7 @@ const aliases = (traces) => new Map([...new Set(traces.map((t) => t.account))].s
 const sortedAliases = (set) => [...set].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 
 // The calls of the window as { account (alias), tool, at }, in time order per account. since: a date to cut at, or null.
+/** @param {any[]} traces @param {number | null} [since] */
 export function callsOf(traces, since = null) {
   const alias = aliases(traces);
   return traces.flatMap((t) => (t.events || []).filter((e) => e.kind === 'call' && e.tool && (since === null || Date.parse(e.at) >= since))

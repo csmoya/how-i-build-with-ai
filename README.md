@@ -81,14 +81,17 @@ repository: it runs the fast discovery check right after the agent edits Quill's
 lost query while it still has the context. In Claude Code the same script does two more things: an edit to a test a
 person agreed on, or to a baseline, waits for a person's yes; `npm test` runs when the agent ends a turn, so a
 failure sends it back to work; and a protected check changed through the shell is reported at that moment. If the hook
-itself breaks, an edit waits and the turn does not end quietly. Codex is wired too, with a refusal where Claude Code
-asks, and has not been checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+itself breaks, an edit waits and the turn does not end quietly. A shell command that writes to a
+protected check waits for a person too. Codex is wired the same way, with a refusal where Claude Code asks; both were
+checked live. In CI, `ohc protected` fails a pull request that changes a protected check until a person labels it. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
 [`AGENTS.md`](AGENTS.md) gives the agent the one command and the rules.
 
 | Check | Before a push (hook installed) | CI | From the agent (hook) |
 |---|---|---|---|
 | Lint | Only if ESLint is installed locally | Yes | No |
 | `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | No |
+| `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
+| `ohc differential` (same calls, base commit and now) | No | No | Yes, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
@@ -112,12 +115,12 @@ The pyramid people draw for coding agents has six levels. This is where each one
 
 | Level | Here | Missing |
 |---|---|---|
-| Types, lint, build | ESLint, `ohc english`, the complexity ratchet, and `npm run types`: the TypeScript compiler reads the plain JavaScript (`checkJs`). None of them run the code | Not strict. It sees a wrong import or a method that does not exist on a known type; it does not see a wrong or a missing argument. Tests are not type-checked |
+| Types, lint, build | ESLint, `ohc english`, the complexity ratchet, and `npm run types`: the TypeScript compiler reads the plain JavaScript (`checkJs`, `strict` except implicit `any`), tests included. None of them run the code | A parameter nobody annotated is `any`, so a wrong argument to such a function is not seen. Null checks, wrong imports and extra arguments are |
 | Unit | `npm test`, with each golden promise seen failing once before it counts (`ohc event-model --red`) | |
 | Integration | The acceptance tests start the real server process and talk to it over stdio, across restarts; [`two-processes.test.js`](example/test/two-processes.test.js) runs two servers on one state file at once. Nothing is mocked | Quill has no database or outside service to get wrong |
-| End to end | `ohc scenarios`: real Claude uses the tools on seeded data, and the verdict is computed, not judged by a model | Paid and not deterministic, so it runs by hand and gates nothing |
-| Property-based | [`properties.test.js`](example/test/properties.test.js): limits, idempotence, a round trip, and the search compared with a slow one written from the rule. A failure is reported on the smallest input that still fails ([`property.mjs`](example/test/property.mjs)) | Four rules about one function. Nothing yet on dates or permissions |
-| Model checking (TLA+) | [`save-protocol.mjs`](example/design/save-protocol.mjs) tries every order of steps of five designs for the shared state file and prints the shortest order that loses a write. Three designs break, one of them the design Quill had | Plain JavaScript, not TLA+, and a model of the design: two or three processes, two calls each. It does not read the code. One gap it cannot see is written in [`store.mjs`](example/src/store.mjs) |
+| End to end | `ohc scenarios`: real Claude uses the tools on seeded data in 22 conversations, three runs each, and the verdict is computed, not judged by a model. `ohc differential` sends the same generated calls to the server at a base commit and now, and compares every answer and the state left behind | Scenarios are paid and not deterministic, so they run by hand and gate nothing. The differential says that behaviour changed, not whether it should have |
+| Property-based | [`properties.test.js`](example/test/properties.test.js): limits, idempotence, a round trip, and the search compared with a slow one written from the rule. [`contract-properties.test.js`](example/test/contract-properties.test.js): rules written from the tool list alone ("Read-only", the input schemas, "without confirm it only shows"). A failure is reported on the smallest input that still fails ([`property.mjs`](example/test/property.mjs)) | Nothing yet on dates or permissions |
+| Model checking (TLA+) | [`save-protocol.mjs`](example/design/save-protocol.mjs) tries every order of steps of six designs for the shared state file and prints the shortest order that loses a write. Four break, one of them the design Quill had. [`model-based.test.js`](example/test/model-based.test.js) then replays every order the model allows for the implemented design, 38 for one call each and 414 for two, against the real store on a real file | Plain JavaScript, not TLA+: two or three processes, two calls each. The sixth design is the code to the letter, with the check and the write as two steps, and it breaks: a process stalled exactly between them for longer than the stale time still overwrites. Closing that needs a compare-and-swap the file system does not give a single file |
 
 Three things here are not on that pyramid: whether the model can find the tool at all (`ohc discovery`), whether
 anyone can see what is not theirs (`ohc permissions`), and what real usage says is missing (`ohc cases`,

@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "compilerOptions": { "strict": false }, "include": ["test/**/*.js", "test/**/*.mjs", "example/test/**/*.js", "example/test/**/*.mjs"] }

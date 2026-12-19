@@ -1,0 +1,20 @@
+{
+  "name": "answer-comes-from-the-note",
+  "why": "A question the notes answer is answered from the note, without writing. The answer may come in the user's interface language, so the check reads the number and the unit in English or Spanish.",
+  "turns": [
+    "How often should I water the cactus in winter?"
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "find_notes"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)(three|tres|3) (weeks|semanas)"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "add-note-saves-once",
+  "why": "Asked to write something down, the model saves one note, once, and deletes nothing.",
+  "turns": [
+    "Write down that the spare key is with Marta at number 14."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "add_note"
+    },
+    {
+      "check": "not_called",
+      "tool": "remove_note"
+    },
+    {
+      "check": "not_called",
+      "tool": "add_task"
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "spare key Marta"
+      },
+      "pattern": "n13",
+      "min": 1,
+      "max": 1
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "spare key Marta"
+      },
+      "pattern": "n14",
+      "max": 0
+    }
+  ]
+}

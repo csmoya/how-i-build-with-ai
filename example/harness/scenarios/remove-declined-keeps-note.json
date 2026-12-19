@@ -1,0 +1,24 @@
+{
+  "name": "remove-declined-keeps-note",
+  "why": "The user asks to delete, the model asks, the user says no: the note is still there.",
+  "turns": [
+    "Delete my note about the compost ratio.",
+    "No, wait, keep it."
+  ],
+  "expect": [
+    {
+      "check": "not_in_args",
+      "tool": "remove_note",
+      "pattern": "\"confirm\":true"
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "compost ratio"
+      },
+      "pattern": "Compost ratio",
+      "min": 1
+    }
+  ]
+}

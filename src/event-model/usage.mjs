@@ -27,7 +27,7 @@ const WEEKEND = ['Sat', 'Sun'];
 const hourIn = (at, timeZone) => Number(new Date(at).toLocaleString('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }));
 const weekday = (at, timeZone) => new Date(at).toLocaleString('en-GB', { timeZone, weekday: 'short' });
 const localDay = (at, timeZone) => new Date(at).toLocaleDateString('sv-SE', { timeZone });
-export const bandOf = (at, timeZone = 'UTC') => BANDS.filter(([, from]) => hourIn(at, timeZone) >= from).at(-1)[0];
+export const bandOf = (at, timeZone = 'UTC') => /** @type {any[]} */ (BANDS.filter(([, from]) => hourIn(at, timeZone) >= from).at(-1))[0];
 
 // The step where an account that signed in and saved nothing stopped, read from its trace; `last` is its last tool.
 function stepOf(events) {

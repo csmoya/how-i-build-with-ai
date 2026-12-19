@@ -42,7 +42,7 @@ test('a server brake listed in the config is a not-followed instruction; an unli
 
 test('a server 5xx is a defect, unless it carries no route: then there is nothing to reproduce', () => {
   const { proposals } = propose({ alerts: [{ route: '/rpc', count: 2 }, { count: 3 }] });
-  assert.deepEqual(proposals.map((p) => [p.class, p.message, p.times]), [['defect', '/rpc', 2], ['unclassified', '(unknown route)', 3]].sort((a, b) => b[2] - a[2]));
+  assert.deepEqual(proposals.map((p) => [p.class, p.message, p.times]), [['unclassified', '(unknown route)', 3], ['defect', '/rpc', 2]]);
 });
 
 test('agent feedback is one proposal per report, with its text, and a missing capability is unclassified', () => {

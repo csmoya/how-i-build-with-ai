@@ -1,0 +1,27 @@
+{
+  "name": "note-is-not-a-task",
+  "why": "'Jot down a note' is a note, not a to-do.",
+  "turns": [
+    "Jot down a note: the wifi password hint is first cat plus year."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "add_note"
+    },
+    {
+      "check": "not_called",
+      "tool": "add_task"
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "open"
+      },
+      "pattern": "\\[ \\] t\\d+",
+      "min": 3,
+      "max": 3
+    }
+  ]
+}

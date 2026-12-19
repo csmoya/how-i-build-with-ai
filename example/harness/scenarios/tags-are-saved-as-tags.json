@@ -1,0 +1,23 @@
+{
+  "name": "tags-are-saved-as-tags",
+  "why": "A tag the user asks for goes in the tags, where search finds it, and the note is saved once.",
+  "turns": [
+    "Save a note titled 'Tent pegs' saying I need 8 more, tagged camping."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "add_note"
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "camping"
+      },
+      "pattern": "Tent pegs",
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

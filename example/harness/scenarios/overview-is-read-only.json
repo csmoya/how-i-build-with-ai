@@ -1,0 +1,24 @@
+{
+  "name": "overview-is-read-only",
+  "why": "A general 'what do I have' is answered from the overview, with the real counts, and writes nothing.",
+  "turns": [
+    "Give me a quick overview of what I have in Quill."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "get_overview"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "\\b12\\b"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)\\b(3|three)\\b"
+    }
+  ]
+}

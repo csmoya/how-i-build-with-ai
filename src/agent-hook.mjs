@@ -81,7 +81,7 @@ function collector() {
 export const gatesOf = ({ gate }) => [gate ?? []].flat();
 
 const QUIET = { code: EXIT.ok, message: '' };
-const STACK_LINE = /^\s+at .+:\d+:\d+\)?$/;
+const STACK_LINE = /^\s+at .+:\d+:\d+\)?(?: \{)?$/;
 const FAILING = /^✖ failing tests:/;
 
 // What a failing command hands back: from the runner's list of failing tests on when there is one, otherwise the end of
@@ -182,15 +182,17 @@ export function changedBehind(config) {
   return found;
 }
 
-const behindText = (rel) => `${rel} is a protected check and it changed without a person's yes since the session started (not through an edit tool). `
-  + `If you changed it, put it back with \`git checkout -- ${rel}\` and say what you wanted to change and why. If the person changed it, say so and carry on.`;
+// The commit to put a file back from: where the session started, since a plain checkout does nothing once it is committed.
+const baseOf = (config) => memory(config.root)?.seen['(base)']?.slice(0, 12) ?? '';
+const behindText = (base) => (rel) => `${rel} is a protected check and it changed without a person's yes since the session started (not through an edit tool). `
+  + `If you changed it, put it back with \`git checkout ${base ? `${base} ` : ''}-- ${rel}\` and say what you wanted to change and why. If the person changed it, say so and carry on.`;
 
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
 // hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued, so it never loops.
 export function atStop(input, config, { run = runCommand } = {}) {
   if (input.stop_hook_active) return QUIET;
   const failed = (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
-  const said = [...changedBehind(config).map(behindText), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
+  const said = [...changedBehind(config).map(behindText(baseOf(config))), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   return said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
 }
 
@@ -240,6 +242,7 @@ const reply = (out, value) => out(JSON.stringify(value));
 // How each answer reaches the agent. Codex has no "ask", so there a protected check is denied and the reason says who
 // decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads "No such file" on a Stop
 // hook's stderr as a missing script and lets the turn end, and that text is exactly what a failing test may print.
+/** @param {{ code: number, message: string, ask?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
 export function emit({ code, message, ask }, input, { agent, out, err }) {
   if (ask) {
     reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: agent === 'codex' ? 'deny' : 'ask', permissionDecisionReason: ask } });

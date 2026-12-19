@@ -264,7 +264,7 @@ test('for Codex, which has no "ask", a protected check is denied with the reason
 test('a failure at the end of a turn goes out as a block decision on stdout, never on stderr, and without stack lines', async () => {
   const { config, root } = guarded();
   const output = ['✔ fine (1ms)', '✖ failing tests:', 'test at example/test/store.test.js:1:1', '✖ reads the seed',
-    "  Error: ENOENT: No such file or directory, open 'seed.json'", '      at readFileSync (node:fs:435:20)', '      at file:///x/store.test.js:12:3', '  code: \'ENOENT\''].join('\n');
+    "  Error: ENOENT: No such file or directory, open 'seed.json'", '      at readFileSync (node:fs:435:20)', '      at file:///x/store.test.js:12:3', '      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {', '  code: \'ENOENT\''].join('\n');
   const said = { out: [], err: [] };
   const hooked = { ...config, agentHook: { ...config.agentHook, onStop: ['run-tests'] } };
   const r = await decide(event('Stop', {}, root), hooked, { run: (command) => ({ command, ok: false, output }) });
@@ -287,6 +287,7 @@ test('a protected check changed through the shell and committed in the same sess
   assert.equal(r.code, 2);
   assert.match(r.message, /test\/acceptance\.test\.js is a protected check and it changed without a person's yes/);
   assert.match(r.message, /since the session started/);
+  assert.match(r.message, /put it back with `git checkout [0-9a-f]{12} -- test\/acceptance\.test\.js`/, 'a plain checkout does nothing once it is committed');
   await decide(event('SessionStart', { source: 'resume' }, root), config);
   write('test/acceptance.test.js', 'expects 5\n');
   git('commit', '-qam', 'again');

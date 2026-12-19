@@ -56,7 +56,7 @@ const addDays = (date, days) => new Date(Date.parse(date) + days * 86400000).toI
 export const readOn = (idea) => (idea.shipped && idea.metric?.readAfterDays ? addDays(idea.shipped, idea.metric.readAfterDays) : null);
 
 // Shipped ideas whose metric was due and nobody read it.
-export const unread = (ost, today) => (ost.ideas || []).filter((i) => i.status === 'done' && !i.result && readOn(i) && readOn(i) <= today);
+export const unread = (ost, today) => (ost.ideas || []).filter((i) => i.status === 'done' && !i.result && (readOn(i) ?? '9999') <= today);
 
 // Slices that only serve ideas whose metric moved nothing: code to remove rather than to split.
 export function noEffectSlices(model) {

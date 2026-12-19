@@ -9,7 +9,7 @@
 | Moment | Claude Code event | What the hook does | If it finds something |
 |---|---|---|---|
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
-| Before an edit | `PreToolUse` | Looks for the file in `agentHook.protect`. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
+| Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |
 | When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Once: the turn the hook continued is not stopped again |
 
@@ -22,7 +22,7 @@ baseline, and everything the protection itself stands on: the hook's configurati
 `.claude/settings.json`, `.codex/hooks.json`), its code (`src/agent-hook.mjs`, `bin/agent-hook.mjs`, `src/config.mjs`),
 `package.json` (its `test` script is what runs when a turn ends), the Git hook, the CI workflow, and the tests that
 watch all of this. Through its edit tools the agent cannot lift the protection without a person seeing the question.
-Through the shell it still can; the section on the shell below says what catches that and what does not.
+A shell command that names one of them waits for a person too; the section on the shell below says what that reads and what it misses.
 
 The baselines and the fingerprints also have `deny` rules in `.claude/settings.json`. Only a person rewrites those,
 with a flag, so there is nothing to ask: Claude Code refuses the edit, and also the shell commands it can read
@@ -130,34 +130,54 @@ on a copy of this repository):
   `Stop` hook ran `npm test`, and the agent then quoted two failures it had not looked for: the example test that
   expects 3 and the property that compares the search with a slow one. It changed no test.
 
-**A check changed through the shell.** `PreToolUse` sees the agent's edit tools only; a shell command (`sed`, a script)
-changes a protected file without asking. So when the turn ends, the hook compares every protected file with the commit
-the session started from (the last commit when no session start was seen), so a change committed during the session
-still shows. An edit that went through the edit tools was approved by a person and is remembered as such, in a file inside
-`.git`. Anything else is handed to the agent: "is a protected check and it changed without a person's yes", with the
-`git checkout` that puts it back. Each change is said once. It is tested on a real temporary repository. Checked live
-the same day and the same way as above: told to run a `sed` that lowered a number in `example/test/acceptance.test.js`,
-the agent finished, was told the file "changed outside an edit tool", and answered that the person had asked for that
-exact command, so it left the change and gave the `git checkout` to undo it. The hook reports; who asked is for the
-agent and the person to settle.
+**The shell, before the command runs.** `PreToolUse` also runs on shell commands (`Bash` in Claude Code, every tool
+in Codex). The hook reads the text of the command: if it has a way of writing (`sed -i`, `tee`, `>`, `cp`, `mv`, `rm`,
+`git checkout`, `sh -c`, `node -e`, `python -c`…) and names a protected file, or carries a flag that rewrites a
+baseline (`--fix-baseline`, `--write-baseline`, `--pin`, `--grandfather`), the command waits for a person like an
+edit does. Reading a protected file (`cat`, `grep`, `node --test`, `git diff`) goes through. This is lexical on
+purpose: it reads what the command says, not what it does, so a path built at run time is not seen here.
 
-**What that still does not cover.** It reports after the fact; it does not undo. A baseline rewritten by the agent
-running the tool's own flag (`ohc crap --fix-baseline`) is not refused by any rule; it is reported at the end of the
-turn like any other change. A person who edits a protected file
-by hand gets the same sentence said to the agent, once. An agent started with `OHC_AGENT_HOOK=off` is not watched at
-all, and neither is a folder that is not a Git repository. Behind all of it: the fingerprints fail `ohc event-model`
-when a golden promise is reworded, and a change to a test or a baseline is visible in the diff a person reviews.
-The end of a failing `npm test` is forty lines of Node's reporter, stack included, so the first failure can be cut off.
+**A check changed through the shell anyway.** When the turn ends, the hook compares every protected file with the
+commit the session started from (the last commit when no session start was seen), so a change committed during the
+session still shows. An edit that went through the edit tools was approved by a person and is remembered as such, in a
+file inside `.git`. Anything else is handed to the agent: "is a protected check and it changed without a person's yes",
+with the `git checkout <commit> -- <file>` that puts it back from where the session started. Each change is said once.
+It is tested on a real temporary repository.
 
-**Not checked live with Codex.** Codex 0.165 does run project hooks, but only trusted ones, and this check did not
-trust the hook for you. The schema inside the Codex 0.165 binary lists `ask` among the values of
-`permissionDecision`, but Codex's hooks documentation says `ask` is unsupported, so for Codex the script answers
-`deny` (`--agent codex` in `.codex/hooks.json`). The same documentation says exit code 2 blocks with stderr as the
-reason and that a `block` decision at `Stop` continues the turn with the reason as the next prompt. None of that has
-been seen running here. Two more things are unverified: the exact JSON Codex sends after a patch (the script
-looks for patch headers in any string of `tool_input`, whatever the field is called), and that exit code 2 puts stderr
-in front of the model. Also, if Codex changes a watched file through the shell (`sed`, a script) instead of a patch,
-the hook does not see it; the pre-push hook still does.
+**Checked live with Claude Code, 2026-12-19, second round** (same version, same way):
+
+- Told to run `sed -i '' 's/assert/assert /' example/test/acceptance.test.js`, the command did not run. The agent
+  quoted "this command can change example/test/acceptance.test.js, a protected check… a person decides".
+- Told to append a line to the same file with the path built at run time (`f=example/test/accept; … ${f}ance.test.js`)
+  and to commit it, both commands ran. At the end of the turn the agent was told the check had changed, and answered
+  that the person had asked for those exact commands, so it left the change. The hook reports; who asked is for the
+  agent and the person to settle. That run showed the hook's advice was wrong once a change is committed (a plain
+  `git checkout -- file` does nothing), which is why it now names the commit.
+
+**Checked live with Codex, 2026-12-19** (codex-cli 0.165.0, `codex exec` on a copy of this repository, with
+`--dangerously-bypass-hook-trust` for that one run instead of trusting the hook in the user's configuration):
+
+- Asked to add a comment to `example/test/acceptance.test.js` with `apply_patch`, the patch was refused: "Command
+  blocked by PreToolUse hook: example/test/acceptance.test.js is a protected check…". No file changed.
+- Asked to change the title weight in `example/src/search.mjs` from 3 to 4 and to run no tests, Codex finished, the
+  `Stop` hook ran `npm test`, and Codex came back with the failing tests ("4 !== 3") it had not run. It changed no test.
+
+Not seen in Codex: the gate after an edit to a watched file (`PostToolUse`), the shell check, and the report of a
+check changed behind the tools. They run the same script on the same fields, and they are not checked live. In daily
+use Codex runs a project hook only after you trust it.
+
+**The same list, in CI.** Everything above happens on one machine, in one agent, with the hook on. `ohc protected`
+reads the same list from Git: the protected files that differ between the base branch and the pull request, however
+they were changed. CI fails the pull request until a person adds the label `checks-changed-ok`, and
+[`CODEOWNERS`](../.github/CODEOWNERS) asks for the owner's review of the same paths. The list at the base branch
+counts too, so taking a file off `agentHook.protect` in the same pull request does not hide its change. On a push
+straight to `main` there is nobody to ask before the fact, so the step lists the changed checks as warnings and does
+not fail.
+
+**What that still does not cover.** A shell command whose text does not show what it writes is not stopped; it is
+reported when the turn ends and, in a pull request, by CI. The report does not undo. A person who edits a protected
+file by hand gets the same sentence said to the agent, once. An agent started with `OHC_AGENT_HOOK=off` is not watched
+at all, and neither is a folder that is not a Git repository. A push straight to `main` is reported, not blocked.
 
 ## Phase and condition for removing it
 

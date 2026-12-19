@@ -42,7 +42,7 @@ test('moments counts each account once per time band, splits visits at 30 minute
 
 test('a reading is one per day, keeps no emails and the board file reads back the same', () => {
   const usage = { windowDays: 14, outcome: { value: 5, of: 20 }, accounts: [{ id: 'a', entered: true, saved: false }], traces: [], email: 'x@y.z' };
-  const r = (on) => reading({ on, source: 's', usage });
+  const r = (on) => reading(/** @type {any} */ ({ on, source: 's', usage }));
   const all = addReading(addReading(addReading([], r('2026-12-10')), r('2026-12-01')), { ...r('2026-12-10'), windowDays: 7 });
   assert.deepEqual(all.map((x) => [x.on, x.windowDays]), [['2026-12-01', 14], ['2026-12-10', 7]]);
   const js = readingsJs(all);

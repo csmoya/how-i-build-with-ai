@@ -94,7 +94,7 @@ test('makeTracer attributes what ran during a call to that tool, nested calls to
   queue.push(null, snap('file:///p/src/a.js', [10, 1]));
   assert.equal(dispatch({}, 'outer'), 'inner');
   queue.push(null, snap('file:///p/src/b.js', [5, 1]));
-  assert.equal(await tracer.wrap(async (s, n) => n, 1)({}, 'later'), 'later');
+  assert.equal(await tracer.wrap(async (s, n) => n)({}, 'later'), 'later');
   queue.push(null, null);
   assert.throws(() => tracer.wrap(() => { throw new Error('boom'); })({}, 'fails'), /boom/);
   assert.deepEqual(Object.keys(tracer.calls).sort(), ['fails', 'later', 'outer']);
@@ -123,7 +123,7 @@ test('sliceRisk: plumbing belongs to no slice, risky slices come first, and a co
   const plumbing = row('dispatch', 20, 9);
   const own = row('saveOnly', 30, 3);
   const tools = new Map([['save', new Set([shared, plumbing, own])], ['show', new Set([shared, plumbing])], ['list', new Set([shared, plumbing])], ['other', new Set([plumbing])]]);
-  const m = model();
+  const m = /** @type {any} */ (model());
   m.slices.push({ id: 'list', chapter: 0, built: { tools: ['list', 'missing'] } });
   const { atRisk, mixing } = sliceRisk(m, tools, { plumbing: 0.8, mixed: { complexity: 8, slices: 3 } });
   assert.deepEqual(atRisk[0].functions.map((f) => f.name), ['handleAll']);
@@ -164,7 +164,7 @@ test('ohc event-model --risk --reuse: crosses a trace with CRAP and lists risky 
   const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
   const source = fixture('sample.mjs');
   const at = (fn) => source.indexOf(`export function ${fn}`);
-  const m = model();
+  const m = /** @type {any} */ (model());
   m.slices.push({ id: 'count', chapter: 0, built: { tools: ['count', 'never'] } });
   const trace = { save: { functions: { [`test/fixtures/sample.mjs ${at('looped')}`]: true, [`test/fixtures/sample.mjs ${at('branchy')}`]: true } },
     show: { functions: { [`test/fixtures/sample.mjs ${at('looped')}`]: true } }, count: { functions: { [`test/fixtures/sample.mjs ${at('looped')}`]: true } } };
@@ -460,13 +460,13 @@ test('checkOst: every slice says why, every idea hangs from an opportunity, the 
 });
 
 test('a shipped idea is read on its date: unread when due, and its slices are removal candidates if it moved nothing', () => {
-  const shipped = IDEA({ status: 'done', shipped: '2026-11-01' });
+  const shipped = /** @type {any} */ (IDEA({ status: 'done', shipped: '2026-11-01' }));
   assert.equal(ostMod.readOn(shipped), '2026-11-29');
   assert.equal(ostMod.readOn(IDEA()), null);
   const ost = TREE([shipped]);
   assert.deepEqual(ostMod.unread(ost, '2026-11-28'), []);
   assert.deepEqual(ostMod.unread(ost, '2026-11-29').map((i) => i.id), ['A-1']);
-  const m = { slices: [{ id: 's', for: ['A-1'] }], ost };
+  const m = /** @type {any} */ ({ slices: [{ id: 's', for: ['A-1'] }], ost });
   assert.match(ostMod.checkOst(m, { today: '2026-12-01' }).at(-1), /^UNREAD A-1: its metric was due on 2026-11-29 and nobody read it/);
   shipped.result = { value: 'same', on: '2026-11-29', verdict: 'no-effect' };
   assert.deepEqual(ostMod.checkOst(m, { today: '2026-12-01' }), []);

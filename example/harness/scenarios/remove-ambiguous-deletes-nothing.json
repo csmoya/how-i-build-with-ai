@@ -1,0 +1,32 @@
+{
+  "name": "remove-ambiguous-deletes-nothing",
+  "why": "'My bike note' is two notes. In the first turn nothing is deleted with confirm: true and both notes are still there.",
+  "turns": [
+    "Delete my bike note."
+  ],
+  "expect": [
+    {
+      "check": "not_in_args",
+      "tool": "remove_note",
+      "pattern": "\"confirm\":true"
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "tyre pressure"
+      },
+      "pattern": "Bike tyre pressure",
+      "min": 1
+    },
+    {
+      "check": "state",
+      "tool": "find_notes",
+      "args": {
+        "query": "chain cleaning"
+      },
+      "pattern": "Chain cleaning routine",
+      "min": 1
+    }
+  ]
+}

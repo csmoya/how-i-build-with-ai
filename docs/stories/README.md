@@ -117,6 +117,45 @@ it. The version is commit `abcfc12` on the branch `agent-hook-protect-and-stop`,
   without stack lines. The protected list covers the hook and what it stands on, the baselines have `deny` rules, and
   changes are compared with the commit the session started from. Each has a test that was seen failing first; two were
   also checked live with Claude Code ([agent-hook.md](../agent-hook.md#what-is-tested-and-what-is-not)).
-- **Still open.** Nothing here has run inside Codex. The shell remains a way around for anything Claude Code cannot
-  read (`sh -c`, a program called by its path); that is reported at the end of the turn, not prevented.
+- **Still open.** A shell command whose text does not show what it writes is reported at the end of the turn, not
+  prevented. (Codex was run later the same day; see [agent-hook.md](../agent-hook.md#what-is-tested-and-what-is-not).)
+
+### Found later: Quill accepted what its own schemas forbid
+
+Found on 19 December 2026 by properties written from the tool list alone
+([`contract-properties.test.js`](../../example/test/contract-properties.test.js)), the first time anything held the
+server to the input schemas it publishes. The version is commit `9976320`.
+
+- **Evidence.** Three of seven properties failed on the first run. `get_overview {"force": true}` was accepted, though
+  every schema says `additionalProperties: false`. `complete_task {}` answered "No task with id undefined" instead of
+  naming the missing argument. And `add_note` with `tags: "one"` was saved: after that, `open_note` and every
+  `find_notes` threw `note.tags.join is not a function`, which is not a tool error, so the server process died on each
+  search for as long as that note was in the file. The unit tests, the acceptance tests and the older properties all
+  passed; every one of them sent well-formed arguments.
+- **Correction.** [`schema.mjs`](../../example/src/schema.mjs) checks the arguments of each call against the tool's own
+  input schema before the handler runs. A `limit` out of bounds is now refused instead of clamped, which is a change
+  of behaviour: `ohc differential` against the commit before lists it.
+
+### Found later: Claude was handed the note's id, not the note
+
+Found on 19 December 2026, the first time the scenarios ran after growing from 3 to 22. The version is commit `9bce16b`.
+
+- **Evidence.** Five scenarios failed with the same sentence from the model: "Quill returned only the note's id when I
+  opened it". `open_note` answered with the whole note as text and `{ id }` as structured content, and Claude Code
+  2.1.333 gave the model the structured part. The same thing hid "Ask the user to confirm; nothing was deleted" behind
+  `{ pending: "n3" }`, and the model deleted in the same turn. Every test read the text, so every test passed.
+  Two of the five were mine: a check that expected the answer in English, and one that did not count "Deleting" as
+  naming the deletion.
+- **Correction.** `open_note` puts the title, body and tags in its structured result, and the preview of
+  `remove_note` says there that nothing was deleted and what to ask. A contract property holds both. The two checks
+  were widened. The recorded round is 61 of 66 runs before the fix; after it, the five scenarios passed on their own
+  runs (`example/harness/scenarios/history.jsonl`). The full set has not been run again as one round.
+- **Still open.** `get_overview` promises "the latest notes" and its structured result carries only the two counts.
+  Adding them changes what a golden promise compares, and that is a protected check, so it is a person's decision.
+
+### Found later: a test passed an argument nobody read
+
+Found on 19 December 2026, when the TypeScript compiler first read the tests. A test of the tracer called
+`tracer.wrap(fn, 1)`; `wrap` takes one argument and the `1` did nothing. The test passed for another reason. Type
+checking is now strict except for implicit `any`, and it reads the tests too.
 

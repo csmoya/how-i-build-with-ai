@@ -116,3 +116,26 @@ test('find_notes never returns more than the limit it was given, and five when i
     assert.ok(hits.length <= (limit ?? 5), `run ${i}: limit ${limit}, ${hits.length} hits`);
   });
 });
+
+// Found by the scenarios with real Claude on 19 December 2026: when a result carries structuredContent, Claude Code
+// hands the model that and not the text. open_note returned { id } there, so the model never saw the note.
+test('open_note "Read one note in full": the structured result, which is the part the model is given, is the whole note', () => {
+  forAll((g, i) => {
+    const state = seedState();
+    const note = g.pick(state.notes);
+    const { id, title, body, tags } = callTool(state, 'open_note', { id: note.id }).structuredContent;
+    assert.deepEqual({ id, title, body, tags }, note, `run ${i}: ${note.id}`);
+  });
+});
+
+test('open_note gives the whole note in its structured result, and remove_note says there that nothing was deleted yet', () => {
+  const state = seedState();
+  const opened = callTool(state, 'open_note', { id: 'n11' }).structuredContent;
+  assert.match(opened.body, /raise the tempo by 5 bpm a week/);
+  assert.deepEqual([opened.id, opened.title, opened.tags], ['n11', 'Guitar practice plan', ['music', 'guitar']]);
+  const preview = callTool(state, 'remove_note', { id: 'n3' }).structuredContent;
+  assert.equal(preview.deleted, false);
+  assert.equal(preview.title, 'Bike tyre pressure');
+  assert.match(preview.next, /Ask the user to confirm; nothing was deleted/);
+  assert.equal(callTool(state, 'remove_note', { id: 'n3', confirm: true }).structuredContent.deleted, 'n3');
+});

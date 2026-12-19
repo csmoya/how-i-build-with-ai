@@ -85,6 +85,7 @@ function excerpt(t, word) {
 
 // Every variant of one tool, as one identity: did anything answer, which secrets did it see, which did it leak.
 async function probeTool(call, tool, ctx, allowed, forbidden) {
+  /** @type {{ responded: boolean, seen: any[], leaks: any[] }} */
   const found = { responded: false, seen: [], leaks: [] };
   for (const args of variants(tool, ctx)) {
     const r = await attempt(call, tool.name, args), t = text(r);

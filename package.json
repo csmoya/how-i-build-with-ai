@@ -47,7 +47,7 @@
     "metrics": "node bin/ohc.mjs metrics",
     "mutation:changed": "node bin/ohc.mjs mutation-changed",
     "hooks": "git config core.hooksPath .githooks",
-    "types": "tsc -p tsconfig.json"
+    "types": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json"
   },
   "dependencies": {
     "acorn": "^8.15.0"

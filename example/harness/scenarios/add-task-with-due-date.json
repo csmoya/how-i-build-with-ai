@@ -1,0 +1,27 @@
+{
+  "name": "add-task-with-due-date",
+  "why": "A reminder with a date becomes a task with that date in the format the tool asks for, not a note.",
+  "turns": [
+    "Remind me to renew my passport by 2027-02-15."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "add_task"
+    },
+    {
+      "check": "not_called",
+      "tool": "add_note"
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "open"
+      },
+      "pattern": "\\(due 2027-02-15\\)",
+      "min": 1,
+      "max": 1
+    }
+  ]
+}

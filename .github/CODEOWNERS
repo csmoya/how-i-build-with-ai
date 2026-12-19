@@ -1,0 +1,21 @@
+# The checks a person agreed on, and the harness that holds them. A pull request that touches one of these asks for the
+# owner's review; `ohc protected` in CI (see harness.config.json, agentHook.protect) fails it until a person says yes.
+/harness.config.json            @csmoya
+/harness/                       @csmoya
+/example/harness/               @csmoya
+/example/event-model/           @csmoya
+/example/test/acceptance.test.js    @csmoya
+/example/test/event-model.test.js   @csmoya
+/src/agent-hook.mjs             @csmoya
+/bin/agent-hook.mjs             @csmoya
+/src/config.mjs                 @csmoya
+/package.json                   @csmoya
+/tsconfig.json                  @csmoya
+/tsconfig.tests.json            @csmoya
+/eslint.config.js               @csmoya
+/.claude/                       @csmoya
+/.codex/                        @csmoya
+/.githooks/                     @csmoya
+/.github/                       @csmoya
+/test/triggers.test.js          @csmoya
+/test/agent-hook.test.js        @csmoya

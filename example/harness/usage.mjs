@@ -14,7 +14,7 @@ const users = Array.from({ length: 15 }, (_, k) => {
   const days = k < 5 ? [1, 2, 3, 8, 9, 10] : k < 13 ? [2, 9] : [5, 6];
   // Within the visit they already make, a few also add a task (a1–a4), one completes it (a1) and some call a tool the
   // event model does not know (export_notes: a2, a3, a5). Nobody deletes or opens a note. This does not move the readings.
-  const extra = [k < 4 && call('add_task'), k === 0 && call('complete_task'), [1, 2, 4].includes(k) && call('export_notes')].filter(Boolean);
+  const extra = /** @type {Function[]} */ ([k < 4 && call('add_task'), k === 0 && call('complete_task'), [1, 2, 4].includes(k) && call('export_notes')].filter(Boolean));
   return { account: `a${k + 1}`, events: days.flatMap((d) => [connect(at(d, hour)), call('list_tasks')(at(d, hour, 1)), call('add_note')(at(d, hour, 3)),
     ...extra.map((c, i) => c(at(d, hour, 4 + i)))]) };
 });

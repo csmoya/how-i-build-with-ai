@@ -27,4 +27,6 @@ npm test && npm run gates && npm run types
 [`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of
 the person; after an edit to watched code the fast gates run and a failure comes back to you; when you end a turn,
 `npm test` runs, and a failure sends you back to work once. A protected check changed through the shell since the session started
-is reported at the end of the turn as well, committed or not. If the hook says it failed itself, tell the person.
+is reported at the end of the turn as well, committed or not. A shell command that writes to a protected check, or
+rewrites a baseline, waits for a person like an edit does. In a pull request, CI fails on a changed protected check
+until a person labels it (`ohc protected`). If the hook says it failed itself, tell the person.

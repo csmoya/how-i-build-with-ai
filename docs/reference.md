@@ -385,6 +385,36 @@ below). Quill keeps the naive version so the scenario has something to catch.
 The runner is tested end to end with a scripted stand-in for the `claude` binary
 ([`test/fixtures/fake-claude.mjs`](../test/fixtures/fake-claude.mjs)), so the plumbing is covered without an API key.
 
+### Differential: the same calls, two versions
+
+`ohc differential --base origin/main` checks the base commit out into a temporary Git worktree, starts the server from
+there and from the working tree, and sends both the same sequences of tool calls, each from a copy of the same seed
+state. It compares every answer and the state file left behind. The sequences come from a seed, so a difference can be
+run again: your adapter exports `sequence(rnd)` and returns `[{ name, arguments }]`
+([Quill's](../example/harness/differential-calls.mjs) mixes reads, writes, ids that do not exist and arguments the
+schema refuses).
+
+```text
+Differential · 50 sequences · 344 calls · 16 differ from HEAD
+seed 2, call 4: find_notes {"query":"sourdough verbs"}
+  base: - n1 Feeding the sourdough starter: … - n12 Spanish irregular verbs: … - n2 Bread dough hydration: …
+  now:  - n2 Bread dough hydration: … - n1 Feeding the sourdough starter: … - n12 Spanish irregular verbs: …
+```
+
+That output is the search weights swapped on purpose. The tests caught that change too (5 failed); the differential
+is for the change the tests do not know about. Exit 1 when anything differs, 2 when it could not measure, and
+`--report` to list without failing. A difference is behaviour that changed, not a verdict: this is the check to run
+before merging a refactor or a speed-up, where the right number is zero. It runs by hand; it is in neither hook.
+
+### Protected checks in CI
+
+`ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
+agreed tests, the baselines, the fingerprints, and the harness itself. The [agent hook](agent-hook.md) asks before an
+agent edits one of them, but only where it is installed and switched on. This is the same list read from Git. In CI a
+pull request that changes one fails until a person adds the label `checks-changed-ok` (`--agreed`); a push straight to
+`main` gets the list as warnings (`--report`). The list as it was at the base counts as well, so a pull request cannot
+take a file off the list and change it in one go.
+
 ### Event model: the business as tests
 
 [Event modeling](https://eventmodeling.org) draws a system as a story told left to right: who acts, what they ask for
@@ -833,12 +863,14 @@ src/
   permissions/matrix.mjs    the permissions matrix: variants of arguments, seals, owner snapshot, baseline comparison
   cases/                    usage to cases: classes, what-happened-next rules, the report and its aliases
   scenarios/                checks, loading, runner, history, report
+  commands/differential.mjs the same generated calls against the server at a base ref and now
+  commands/protected.mjs    protected checks changed against a base ref, for CI
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
 example/                    Quill, a fictional notes-and-tasks MCP server
-  src/                      the server (tools, search, stdio transport, the shared state file) and Quill Team (spaces, invites, roles) for layer 9
+  src/                      the server (tools, their schema check, search, stdio transport, the shared state file) and Quill Team (spaces, invites, roles) for layer 9
   design/                   the save protocol tried in every order of steps
-  test/                     its unit, property, acceptance and two-process tests
+  test/                     its unit, property (from the code and from the contract), acceptance, two-process and model-based tests
   data/seed.json            fictional notes and tasks (one note carries a prompt injection on purpose)
   harness/                  discovery queries (and a deliberately worse tool list), retrieval golden set, scenarios and
                             their baselines, the usage, cases and permissions adapters

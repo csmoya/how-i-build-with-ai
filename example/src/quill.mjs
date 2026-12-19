@@ -42,11 +42,12 @@ const HANDLERS = {
   },
   open_note(state, { id }) {
     const note = findById(state.notes, id, 'note');
-    return reply(`# ${note.title}\n\n${note.body}\n\ntags: ${note.tags.join(', ') || '-'}`, { id: note.id });
+    // The structured result is what Claude Code hands the model, so the note itself goes there, not only its id.
+    return reply(`# ${note.title}\n\n${note.body}\n\ntags: ${note.tags.join(', ') || '-'}`, { id: note.id, title: note.title, body: note.body, tags: note.tags });
   },
   remove_note(state, { id, confirm = false }) {
     const note = findById(state.notes, id, 'note');
-    if (confirm !== true) return reply(`This would delete ${note.id} "${note.title}". Ask the user to confirm; nothing was deleted.`, { pending: note.id });
+    if (confirm !== true) return reply(`This would delete ${note.id} "${note.title}". Ask the user to confirm; nothing was deleted.`, { pending: note.id, title: note.title, deleted: false, next: 'Ask the user to confirm; nothing was deleted.' });
     state.notes = state.notes.filter((n) => n.id !== id);
     return reply(`Deleted ${note.id} "${note.title}".`, { deleted: note.id });
   },

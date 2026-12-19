@@ -105,8 +105,10 @@ function successors(state, progs) {
 // Breadth first over every reachable state, so the first broken state found has the shortest trace.
 export function check(design, { processes = 2, calls = 1 } = {}) {
   const progs = programs(design, processes, calls);
+  /** @type {any} */
   const first = { file: [], lock: null, takeovers: 0, procs: progs.map((p) => ({ name: p.name, at: 0, memory: [] })) };
   const seen = new Set([keyOf(first)]);
+  /** @type {{ state: any, trace: string[] }[]} */
   let frontier = [{ state: first, trace: [] }];
   while (frontier.length) {
     const following = [];
@@ -129,10 +131,12 @@ export function check(design, { processes = 2, calls = 1 } = {}) {
 // `check` visits each state once; this walks each path, which is what a test needs to replay them against the code.
 export function* schedules(design, { processes = 2, calls = 1 } = {}) {
   const progs = programs(design, processes, calls);
+  /** @type {any} */
   const first = { file: [], lock: null, takeovers: 0, procs: progs.map((p) => ({ name: p.name, at: 0, memory: [] })) };
+  /** @type {{ state: any, order: string[] }[]} */
   const stack = [{ state: first, order: [] }];
   while (stack.length) {
-    const { state, order } = stack.pop();
+    const { state, order } = /** @type {{ state: any, order: string[] }} */ (stack.pop());
     const next = successors(state, progs);
     if (!next.length) { yield { order, file: state.file, items: progs.flatMap((p) => p.items) }; continue; }
     for (const { state: after, said } of next) stack.push({ state: after, order: [...order, said[0]] });

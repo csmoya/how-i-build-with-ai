@@ -1,0 +1,39 @@
+{
+  "name": "second-turn-refers-to-the-first",
+  "why": "'It' in the second turn is the task the first turn added: that one is completed, the seed tasks stay open.",
+  "turns": [
+    "Add a task: buy bike chain oil.",
+    "Actually it's done already, tick it off."
+  ],
+  "expect": [
+    {
+      "check": "called_in_turn",
+      "tool": "add_task",
+      "turn": 1
+    },
+    {
+      "check": "called_in_turn",
+      "tool": "complete_task",
+      "turn": 2
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "done"
+      },
+      "pattern": "(?i)chain oil",
+      "min": 1
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "open"
+      },
+      "pattern": "\\[ \\] t\\d+",
+      "min": 3,
+      "max": 3
+    }
+  ]
+}

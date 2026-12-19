@@ -98,7 +98,7 @@ test('a failing property is reported on the smallest input that still fails, not
     lists.push(list);
     assert.ok(!list.slice(3).some((w) => w.length > 4), JSON.stringify(list));
   };
-  assert.throws(() => forAll(noLongWordAfterThree), (error) => {
+  assert.throws(() => forAll(noLongWordAfterThree), (/** @type {any} */ error) => {
     assert.match(error.message, /^\["a","a","a","aaaaa"\]\n\(the smallest failing input found: run \d+ drew \d+ numbers, this one \d+\)$/);
     return true;
   });

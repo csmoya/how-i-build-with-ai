@@ -118,6 +118,7 @@ function finish(g, opts) {
 
 const asSlow = (g) => ({ tool: g.tool, times: g.times, accounts: g.accounts.size, maxMs: g.maxMs, first: g.first, last: g.last });
 
+/** @param {any} [input] @param {any} [options] */
 export function propose({ feedback = [], traces = [], alerts = [], resolved = [], summary = null } = {}, options = {}) {
   const opts = settings(options);
   const ctx = { opts, groups: new Map(), calls: 0, active: new Set(), clients: {} };

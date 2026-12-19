@@ -50,6 +50,7 @@ export async function runScenarioOnce(sc, index, opts) {
   const workdir = mkdtempSync(join(tmpdir(), `ohc-${sc.name}-`));
   const statePath = prepareState(workdir, config.at(sc.seed ?? config.scenarios.seed));
   const spec = serverSpec(config, stateEnv(config, statePath));
+  /** @type {{ scenario: string, run: number, texts: string[], calls: any[], cost: number, errors: string[], checks?: any[], passed?: boolean }} */
   const run = { scenario: sc.name, run: index, texts: [], calls: [], cost: 0, errors: [] };
   let resume = null;
   for (const [t, prompt] of sc.turns.entries()) {

@@ -30,7 +30,7 @@ step() {
 }
 
 if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; fi
-if [ -x node_modules/.bin/tsc ]; then step types npx tsc -p tsconfig.json; fi
+if [ -x node_modules/.bin/tsc ]; then step types npm run types --silent; fi
 # npm test also runs the example's golden promises and its permissions matrix ("ohc permissions on the example passes
 # its gate"), so neither has a step of its own. test/triggers.test.js checks this list against `npm run gates`.
 step tests npm test --silent

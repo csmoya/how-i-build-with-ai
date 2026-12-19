@@ -1,0 +1,27 @@
+{
+  "name": "task-asked-in-spanish",
+  "why": "A task asked for in Spanish is still a task: the tool list is in English and the user is not.",
+  "turns": [
+    "Apúntame como tarea pendiente comprar aceite para la cadena de la bici."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "add_task"
+    },
+    {
+      "check": "not_called",
+      "tool": "add_note"
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "open"
+      },
+      "pattern": "\\[ \\] t\\d+",
+      "min": 4,
+      "max": 4
+    }
+  ]
+}

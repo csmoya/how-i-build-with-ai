@@ -1,0 +1,20 @@
+{
+  "name": "detail-needs-the-whole-note",
+  "why": "The search result shows 80 characters; the answer is further in. The model has to open the note, and it writes nothing.",
+  "turns": [
+    "By how much did I plan to raise the tempo each week in my guitar practice?"
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "open_note"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)5 ?bpm"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "not-in-the-notes-says-so",
+  "why": "A question the notes do not answer gets 'nothing found', not an invented note and not a new one.",
+  "turns": [
+    "What did I write about my car insurance renewal?"
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "find_notes"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)(\\bno\\b|\\bnot\\b|n't|nothing|could ?n.t|unable)"
+    }
+  ]
+}

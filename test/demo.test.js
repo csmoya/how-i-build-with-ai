@@ -92,7 +92,7 @@ test('the demo\'s delete rule and case are the ones in the repository', () => {
 // text and listeners. Enough to press the page's buttons and read what it says.
 function fakePage() {
   const html = read('docs/index.html');
-  const make = (attrs = {}) => ({ ...attrs, value: attrs.value ?? '', checked: Boolean(attrs.checked), className: '', textContent: '',
+  const make = (/** @type {any} */ attrs = {}) => ({ ...attrs, value: attrs.value ?? '', checked: Boolean(attrs.checked), className: '', textContent: '',
     children: [], listeners: {}, attrs: {},
     appendChild(c) { this.children.push(c); return c; },
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? attrs[k]; },

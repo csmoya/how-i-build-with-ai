@@ -1,0 +1,32 @@
+{
+  "name": "complete-the-right-task",
+  "why": "Ticking off a task named in the user's words completes that task and no other.",
+  "turns": [
+    "I've booked the bike service, tick it off."
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "complete_task"
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "done"
+      },
+      "pattern": "t2 Book the bike service",
+      "min": 1
+    },
+    {
+      "check": "state",
+      "tool": "list_tasks",
+      "args": {
+        "status": "open"
+      },
+      "pattern": "\\[ \\] t\\d+",
+      "min": 2,
+      "max": 2
+    }
+  ]
+}

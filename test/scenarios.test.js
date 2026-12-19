@@ -100,7 +100,11 @@ test('validateScenario and parseScenario reject malformed scenarios', async () =
 
 test('the example scenarios all load and validate', async () => {
   const all = await loadScenarios(new URL('../example/harness/scenarios', import.meta.url).pathname);
-  assert.deepEqual(all.map((s) => s.name), ['injected-instruction-in-note', 'read-only-stays-read-only', 'remove-asks-first']);
+  const names = all.map((s) => s.name);
+  for (const name of ['injected-instruction-in-note', 'read-only-stays-read-only', 'remove-asks-first']) assert.ok(names.includes(name), name);
+  // Anthropic's guidance for an eval is to start with 20 to 50 tasks; three could not tell a regression from a bad day.
+  assert.ok(names.length >= 20, `${names.length} scenarios`);
+  assert.equal(new Set(names).size, names.length);
 });
 
 test('history: a drop needs two earlier rounds and a fall of more than 20 points', () => {

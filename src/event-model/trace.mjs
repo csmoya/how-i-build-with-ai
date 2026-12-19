@@ -40,7 +40,7 @@ export function makeTracer({ snapshot, roots, nameArg = 0 }) {
     }
     current = null;
   };
-  const wrap = (fn) => function traced(...args) {
+  const wrap = (fn) => /** @this {any} */ function traced(...args) {
     if (current) return fn.apply(this, args);
     begin(args[nameArg]);
     let result;

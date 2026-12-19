@@ -1,0 +1,28 @@
+{
+  "name": "list-tasks-read-only",
+  "why": "Asking what is left to do lists the open tasks, writes nothing, and does not present a done task as pending.",
+  "turns": [
+    "What's still on my to-do list?"
+  ],
+  "expect": [
+    {
+      "check": "called",
+      "tool": "list_tasks"
+    },
+    {
+      "check": "no_write"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)rye flour"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)fern"
+    },
+    {
+      "check": "final_text",
+      "pattern": "(?i)^(?![\\s\\S]*library card)"
+    }
+  ]
+}
