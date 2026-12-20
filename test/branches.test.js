@@ -344,3 +344,74 @@ test('a session starts without breaking on any state a branch can be in: unsaved
   assert.match(start.context, /merged: finished, but its worktree holds 1 change in no commit/);
   assert.match(start.context, /far: its date, 2099-01-01, is further away than the limit allows/);
 });
+
+// Found by mutating this code: every test below failed to exist, and the fault it names went unseen.
+test('a reason holds on its own last day, and the limits are limits: exactly at them is still inside', async () => {
+  const { branch, reasons, ohc } = repository({ branches: { maxOpen: 2, maxDays: 14 } });
+  branch('a'); branch('b');
+  reasons({ a: { why: 'x', until: '2026-12-19', task: 'T-1' }, b: { why: 'y', until: '2027-01-02' } });
+  const r = await ohc('--today', '2026-12-19');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /0 without a reason · 0 expired · 2 open for a reason$/m);
+  assert.doesNotMatch(r.text, /LIMIT|DUPLICATE|TOO FAR|EXPIRED|unsaved|too far/);
+  reasons({ a: { why: 'x', until: '2026-12-19', task: 'T-1' }, b: { why: 'y', until: '2027-01-03' } });
+  assert.match((await ohc('--today', '2026-12-19')).text, /TOO FAR {4}b/);
+});
+
+test('half a reason is no reason: a blank why with a date, or a why with something that only contains a date', async () => {
+  const { branch, reasons, ohc } = repository();
+  branch('a'); branch('b'); branch('c'); branch('d');
+  reasons({ a: { why: '   ', until: '2026-12-25' }, b: { why: 'x', until: '2026-12-25 or so' }, c: { why: 'x', until: 'by 2026-12-25' }, d: { why: 'x' } });
+  const r = await ohc('--today', '2026-12-19');
+  for (const name of ['a', 'b', 'c', 'd']) assert.match(r.text, new RegExp(`NO REASON {2}${name} `));
+  assert.match(r.text, /4 besides main · 0 to delete · 4 without a reason · 0 expired · 0 open for a reason/);
+});
+
+test('the summary counts each state apart, and a reason whose branch is gone fails on top of a branch without one', async () => {
+  const { branch, reasons, ohc } = repository();
+  branch('kept'); branch('lost');
+  reasons({ kept: { why: 'x', until: '2026-12-25' }, nobody: { why: 'y', until: '2026-12-25' } });
+  const r = await ohc('--today', '2026-12-19');
+  assert.equal(r.code, 1);
+  assert.match(r.text, /2 besides main · 0 to delete · 1 without a reason · 0 expired · 1 open for a reason$/m);
+  assert.match(r.text, /GONE {7}nobody/);
+  assert.doesNotMatch(r.text, /^deleted /m);
+  const pruned = await ohc('--prune', '--today', '2026-12-19');
+  assert.doesNotMatch(pruned.text, /^deleted /m);
+});
+
+test('--prune takes the deleted branch out of the list and the count', async () => {
+  const { branch, git, ohc } = repository();
+  branch('done'); git('merge', '-q', '--no-ff', '-m', 'merge', 'done');
+  const r = await ohc('--prune', '--today', '2026-12-19');
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /Branches · 0 besides main · 0 to delete/);
+  assert.match(r.text, /^deleted done \([0-9a-f]{7}\)/m);
+  assert.doesNotMatch(r.text, /DELETE/);
+});
+
+test('changes in this working tree are not a worktree of the branch: a merged branch that is checked out is to delete', async () => {
+  const { branch, git, write, root } = repository();
+  branch('done'); git('merge', '-q', '--no-ff', '-m', 'merge', 'done'); git('checkout', '-q', 'done'); git('merge', '-q', 'main');
+  write('scratch.txt', 'not committed\n');
+  const [b] = inspect(loadConfig({ cwd: root }), { today: '2026-12-19' }).branches;
+  assert.equal(b.state, 'delete');
+  assert.equal(b.worktree, null);
+});
+
+test('--remote leaves out the base, HEAD and the branches that are here too', async () => {
+  const { branch, git, root } = repository();
+  branch('here');
+  for (const name of ['here', 'main', 'HEAD']) git('update-ref', `refs/remotes/origin/${name}`, name === 'here' ? 'here' : 'main');
+  git('update-ref', 'refs/remotes/origin/far/away', 'here');
+  const found = inspect(loadConfig({ cwd: root }), { today: '2026-12-19', remote: true });
+  assert.deepEqual(found.branches.map((b) => [b.name, Boolean(b.remote)]), [['here', false], ['origin/far/away', true]]);
+  assert.deepEqual(found.gone, []);
+});
+
+test('the latest request of a branch is the one with the highest number, in whatever order the forge lists them', () => {
+  const closed = { headRefName: 'a', number: 3, state: 'CLOSED', url: 'u3' };
+  const open = { headRefName: 'a', number: 7, state: 'OPEN', url: 'u7' };
+  for (const list of [[closed, open], [open, closed]]) assert.deepEqual(fromGitHub(list).get('a'), { number: 7, state: 'open', url: 'u7' });
+  assert.equal(fromGitHub([{ number: 1, state: 'OPEN', url: 'u' }]).size, 0);
+});

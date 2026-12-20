@@ -64,6 +64,8 @@ test('get_overview counts notes and open tasks', () => {
   // The model is handed the structured part, not the text: what the text lists, the structured part must carry.
   assert.deepEqual(latest, state.notes.slice(-3).reverse().map((n) => ({ id: n.id, title: n.title })));
   for (const n of latest) assert.match(text(overview), new RegExp(`${n.id} ${n.title}`));
+  // One note per line: run together, the last title and the next id read as one.
+  assert.ok(text(overview).endsWith(latest.map((n) => `- ${n.id} ${n.title}`).join('\n')));
   assert.deepEqual(callTool(emptyState(), 'get_overview').structuredContent, { notes: 0, openTasks: 0, latest: [] });
   assert.match(text(callTool(emptyState(), 'get_overview')), /\(none\)/);
 });
