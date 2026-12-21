@@ -146,6 +146,12 @@ open docs/index.html     # the demo
 node bin/ohc.mjs         # the list of commands
 ```
 
+If you work here with Claude Code, the agent writes with [ponytail](https://github.com/DietrichGebert/ponytail),
+someone else's plugin, pinned to a release: the smallest change that solves the task, without cutting validation or
+security. The checks here judge what it wrote. Install it once per clone with
+`claude plugin install ponytail@ponytail --scope project`; [the agent hook page](docs/agent-hook.md#how-the-agent-writes-ponytail-not-a-copy)
+says why it is a plugin and not a copy, and how Codex gets it.
+
 To use it on your own project, install it with `npm install -D github:csmoya/how-i-build-with-ai` and write a
 `harness.config.json`; [the reference](docs/reference.md#use-it-on-your-own-project) has the steps.
 

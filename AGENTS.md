@@ -20,6 +20,9 @@ npm test && npm run gates && npm run types
 - **Never write a baseline yourself.** The baselines in `harness/` and `example/harness/` change only through their
   own flags (`--fix-baseline`, `--write-baseline`), run by a person.
 - **Names and comments in English** (`ohc english` checks it). Strings may be in any language.
+- **Write the smallest change that solves the task.** The ponytail plugin carries this rule
+  ([`docs/agent-hook.md`](docs/agent-hook.md#how-the-agent-writes-ponytail-not-a-copy)); this file does not copy it.
+  What a check here protects is never the part to cut.
 - **Nothing from Memory Brain.** Quill and all its data are invented. No private code, queries, numbers or names.
 
 ## What the hooks do while you work

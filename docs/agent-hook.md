@@ -71,6 +71,40 @@ every edit they would stall the agent, so they stay in the pre-push hook and CI.
 To turn it off for a session, start the agent with `OHC_AGENT_HOOK=off`. To remove it, delete those two files. The
 same script works in your own project: copy the blocks and point the command at `bin/agent-hook.mjs`.
 
+## How the agent writes: ponytail, not a copy
+
+This hook checks what the agent wrote. It says nothing about how much the agent should write. That part comes from
+[ponytail](https://github.com/DietrichGebert/ponytail), an MIT plugin maintained by someone else: take the smallest
+change that fully solves the task, reuse what the repository already has, and never cut validation, error handling or
+security. This repository does not copy its prompt. It declares the plugin, so an improvement upstream reaches the agent
+without a rewrite here.
+
+| Moment | ponytail (how the agent writes) | This hook (what gets checked) |
+|---|---|---|
+| A session starts | Loads its rules into the session | Remembers the commit, lists branches left behind |
+| A subagent starts | Loads the same rules into the subagent | Nothing |
+| Before an edit | Nothing | Asks a person about a protected check |
+| After an edit | Nothing | Runs the fast gates |
+| The turn ends | Nothing | Runs `npm test` |
+
+- **Claude Code.** [`.claude/settings.json`](../.claude/settings.json) declares the ponytail marketplace, pinned to
+  release `v5.4.0` and to its commit, `4b36f09c2754e7663f93afe1ee8b79b684e59356` (Claude Code 2.1.324 or later reads the commit), and
+  enables the plugin. Declaring it installs nothing: once per clone, trust the folder and run
+  `claude plugin install ponytail@ponytail --scope project`. Until then `/plugin` lists it as not installed and the
+  session runs without it. The commit, not the tag, is what gets installed, because upstream can move a tag. A new
+  release arrives here only when a person changes both in a pull request: it is a prompt and hooks written by someone
+  else, in the context of every edit, and they go through the same review as any other change.
+- **Codex** does not install plugins from a project's files. Run once:
+  `codex plugin marketplace add DietrichGebert/ponytail` and `codex plugin add ponytail@ponytail`, then trust its two
+  hooks in `/hooks`.
+- **Off for a session:** `PONYTAIL_DEFAULT_MODE=off`. The band ponytail draws above the prompt in Claude Code is hidden
+  with `/ponytail band off`. Its local cost board writes CSV files under `~/.config/ponytail/band/` and sends nothing
+  unless you give it a webhook.
+- **`ohc review` does not load it.** The reviewer starts with `--setting-sources user`, so neither this hook nor ponytail
+  reaches it: the reviewer judges the change, not the style that wrote it.
+- **Not measured yet.** Ponytail publishes its own benchmark. Whether it changes anything on this repository's gates is
+  an open question; the trial below can answer it by running the same tasks with `PONYTAIL_DEFAULT_MODE=off` and on.
+
 ## In your own project
 
 Install the package and keep everything that is yours (which files to watch, your own fast checks) in your
