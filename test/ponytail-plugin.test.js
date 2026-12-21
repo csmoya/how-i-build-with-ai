@@ -21,3 +21,11 @@ test('the docs name the release and the commit the settings pin', () => {
   const { ref, sha } = settings.extraKnownMarketplaces.ponytail.source;
   assert.ok(doc.includes(ref) && doc.includes(sha), 'docs/agent-hook.md says which release and which commit are pinned');
 });
+
+test('the docs install it with --scope local: --scope project rewrites the settings and drops the pinned sha', () => {
+  for (const file of ['../README.md', '../docs/agent-hook.md']) {
+    const doc = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(doc, /claude plugin install ponytail@ponytail --scope local/, file);
+    assert.doesNotMatch(doc, /claude plugin install ponytail@ponytail --scope project/, file);
+  }
+});

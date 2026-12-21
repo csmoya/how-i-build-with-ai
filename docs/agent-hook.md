@@ -90,8 +90,9 @@ without a rewrite here.
 - **Claude Code.** [`.claude/settings.json`](../.claude/settings.json) declares the ponytail marketplace, pinned to
   release `v5.4.0` and to its commit, `4b36f09c2754e7663f93afe1ee8b79b684e59356` (Claude Code 2.1.324 or later reads the commit), and
   enables the plugin. Declaring it installs nothing: once per clone, trust the folder and run
-  `claude plugin install ponytail@ponytail --scope project`. Until then `/plugin` lists it as not installed and the
-  session runs without it. The commit, not the tag, is what gets installed, because upstream can move a tag. A new
+  `claude plugin install ponytail@ponytail --scope local`. Until then `/plugin` lists it as not installed and the
+  session runs without it. Use `--scope local`, not `--scope project`: the project scope rewrites this settings file
+  and drops the pinned commit. The commit, not the tag, is what gets installed, because upstream can move a tag. A new
   release arrives here only when a person changes both in a pull request: it is a prompt and hooks written by someone
   else, in the context of every edit, and they go through the same review as any other change.
 - **Codex** does not install plugins from a project's files. Run once:
