@@ -28,28 +28,25 @@ not a test of the server. It is a layer 5 scenario with real Claude.
 
 ## The negative test, and seeing it fail
 
-`remove.truthy-is-no` is a negative test: it sends what the promise forbids and checks that nothing happened. To see
-that it asserts something, break the rule. In [`example/src/quill.mjs`](../../example/src/quill.mjs), change
-`if (confirm !== true)` to `if (!confirm)`, so any truthy value deletes, and run the golden promises (output trimmed):
+Both send what the promise forbids and check that nothing happened. To see that `remove.two-steps` asserts something,
+break the rule: make [`example/src/quill.mjs`](../../example/src/quill.mjs) delete on the first call, with no
+confirmation, and run the golden promises (output trimmed):
 
 ```bash
+perl -pi -e 's/confirm !== true/false/' example/src/quill.mjs
 node --test example/test/event-model.test.js
 ```
 
 ```text
-✔ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
-✖ golden remove.truthy-is-no: given a saved note, when delete comes with confirm "yes" instead of true, then nothing is deleted
+✖ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
+✔ golden remove.truthy-is-no: given a saved note, when delete comes with confirm "yes" instead of true, then nothing is deleted
 ℹ pass 8
 ℹ fail 1
-  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-  + []
-  - [
-  -   'n1'
-  - ]
+  AssertionError [ERR_ASSERTION]: shows exactly which note would go
 ```
 
-The note was deleted on a "yes" string. A unit test in [`example/test/quill.test.js`](../../example/test/quill.test.js)
-("remove_note treats a truthy non-boolean confirm as no") fails too. Put the line back with
+The note was deleted without asking. `remove.truthy-is-no` stays green because two checks hold it: that line, and the
+tool's own schema, which refuses a "yes" before the line is reached. Put the line back with
 `git checkout example/src/quill.mjs`. The harness records this kind of red for every golden promise
 (`ohc event-model --red`), and refuses a golden promise whose case was never seen failing for its current wording.
 

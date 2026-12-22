@@ -1,6 +1,6 @@
 # Optional agent hook
 
-[README](../README.md#when-each-check-runs) · [Reference](reference.md)
+[README](../README.md) · [When each check runs](reference.md#when-each-check-runs) · [Reference](reference.md)
 
 **Status: in trial, wired into this repository for Claude Code and Codex. `OHC_AGENT_HOOK=off` turns it off.**
 

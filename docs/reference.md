@@ -53,7 +53,7 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 ## The layers
 
 "Before a push" means with the Git hook installed (`npm run hooks`); without it, nothing runs on your machine by
-itself. [When each check runs](../README.md#when-each-check-runs) in the README has the full table, and
+itself. [When each check runs](#when-each-check-runs) has the full table, and
 [`test/triggers.test.js`](../test/triggers.test.js) fails if the hook or CI stop running a gate.
 
 | Layer | What it checks | How | When |
@@ -79,6 +79,67 @@ Every command exits with one of three codes:
 | 2 | Could not measure | Warn and carry on |
 
 The layers that need Claude return 2 when there is no CLI or no API key, so CI stays green without a secret.
+
+## When each check runs
+
+The Git hook runs once you install it (`npm run hooks`). The agent hook is wired for Claude Code and Codex in this
+repository: it runs the fast discovery check right after the agent edits Quill's tools, so the agent hears about a
+lost query while it still has the context. In Claude Code the same script does two more things: an edit to a test a
+person agreed on, or to a baseline, waits for a person's yes; `npm test` runs when the agent ends a turn, so a
+failure sends it back to work once, and if it is still red the person is told; and a protected check changed through the shell is reported at that moment. If the hook
+itself breaks, an edit waits and the turn does not end quietly. A shell command that writes to a
+protected check waits for a person too. Codex is wired the same way, with a refusal where Claude Code asks; both were
+checked live. In CI, `ohc protected` fails a pull request that changes a protected check until a person labels it. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+[`AGENTS.md`](../AGENTS.md) gives the agent the one command and the rules.
+
+| Check | Before a push (hook installed) | CI | From the agent (hook) |
+|---|---|---|---|
+| Lint | Only if ESLint is installed locally | Yes | No |
+| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | No |
+| `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
+| `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
+| `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
+| `ohc differential` (same calls, base commit and now) | No | No | Yes, before merging a change meant to keep behaviour |
+| `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
+| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
+| `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
+| `ohc retrieval` | Yes | Yes | No |
+| `ohc discovery` (the search model, milliseconds) | Yes | Yes | Yes, after an edit to a watched file |
+| `ohc event-model` (model checks, fingerprints, observed red) | Yes | Yes | No |
+| `ohc discovery --real` (Claude Code's own search) | Only when the tools changed; warns without a CLI or key | When an API key is set | No |
+| `ohc mutation-changed` | No | Plan only | No |
+| `ohc metrics` (the trend line) | No | Printed, not saved | No |
+| Full mutation run, `ohc scenarios` | No | Only when started by hand | No |
+| `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No | No |
+
+Everything in the table can also be run by hand; `npm run gates` runs the eight gate commands at once.
+[`test/triggers.test.js`](../test/triggers.test.js) fails if the hook or CI stop running one of them, and it allows a gate
+to be covered through a named test in `npm test` instead of running twice. The agent hook, the live check behind it, its phase and the
+condition for removing it are in [docs/agent-hook.md](agent-hook.md).
+
+## Against the usual testing pyramid
+
+The pyramid people draw for coding agents has six levels. This is where each one is here, and what is missing.
+
+| Level | Here | Missing |
+|---|---|---|
+| Types, lint, build | ESLint, `ohc english`, the complexity ratchet, and `npm run types`: the TypeScript compiler reads the plain JavaScript (`checkJs`, `strict` except implicit `any`), tests included. None of them run the code | A parameter nobody annotated is `any`, so a wrong argument to such a function is not seen. Null checks, wrong imports and extra arguments are |
+| Unit | `npm test`, with each golden promise seen failing once before it counts (`ohc event-model --red`) | |
+| Integration | The acceptance tests start the real server process and talk to it over stdio, across restarts; [`two-processes.test.js`](../example/test/two-processes.test.js) runs two servers on one state file at once. Nothing is mocked | Quill has no database or outside service to get wrong |
+| End to end | `ohc scenarios`: real Claude uses the tools on seeded data in 22 conversations, three runs each, and the verdict is computed, not judged by a model. `ohc differential` sends the same generated calls to the server at a base commit and now, and compares every answer and the state left behind | Scenarios are paid and not deterministic, so they run by hand and gate nothing. The differential says that behaviour changed, not whether it should have |
+| Property-based | [`properties.test.js`](../example/test/properties.test.js): limits, idempotence, a round trip, and the search compared with a slow one written from the rule. [`contract-properties.test.js`](../example/test/contract-properties.test.js): rules written from the tool list alone ("Read-only", the input schemas, "without confirm it only shows"). A failure is reported on the smallest input that still fails ([`property.mjs`](../example/test/property.mjs)) | Nothing yet on dates or permissions |
+| Model checking (TLA+) | [`save-protocol.mjs`](../example/design/save-protocol.mjs) tries every order of steps of six designs for the shared state file and prints the shortest order that loses a write. Four break, one of them the design Quill had. [`model-based.test.js`](../example/test/model-based.test.js) then replays every order the model allows for the implemented design, 38 for one call each and 414 for two, against the real store on a real file | Plain JavaScript, not TLA+: two or three processes, two calls each. The sixth design is the code to the letter, with the check and the write as two steps, and it breaks: a process stalled exactly between them for longer than the stale time still overwrites. Closing that needs a compare-and-swap the file system does not give a single file |
+
+Three things here are not on that pyramid: whether the model can find the tool at all (`ohc discovery`), whether
+anyone can see what is not theirs (`ohc permissions`), and what real usage says is missing (`ohc cases`,
+`ohc event-model --delta`).
+
+## The example's board
+
+Quill's event model, its opportunity tree and its usage readings open from disk in
+[`example/event-model/index.html`](../example/event-model/index.html). The numbers on it are invented.
+
+![The board's tree view: the outcome, its opportunities, evidence, questions and ideas](img/board-tree.png)
 
 ## Quick start
 

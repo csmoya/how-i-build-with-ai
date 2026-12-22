@@ -84,8 +84,8 @@ test('the demo\'s delete rule and case are the ones in the repository', () => {
   const app = read('docs/demo/app.js');
   assert.match(read('example/src/quill.mjs'), /if \(confirm !== true\) return reply\(/);
   assert.match(app, /shipped: function \(confirm\) \{ return confirm !== true; \}/);
-  assert.match(read('example/test/event-model.test.js'), /tool\('remove_note', \{ id, confirm: 'yes' \}\);\n\s+assert\.deepEqual\(state\.notes\.map\(\(n\) => n\.id\), \[id\]\);/);
-  assert.match(app, /removeNote\(notes, \{ id: 'n1', confirm: 'yes' \}, rule\)/);
+  assert.match(read('example/test/event-model.test.js'), /'remove\.two-steps'[\s\S]{0,200}tool\('remove_note', \{ id \}\)[^\n]+\n\s+assert\.deepEqual\(state\.notes\.map\(\(n\) => n\.id\), \[id\]\);/);
+  assert.match(app, /removeNote\(notes, \{ id: 'n1' \}, rule\)/);
 });
 
 // A minimal stand-in for the browser: the elements of index.html that app.js touches, with values, checked state,
@@ -151,9 +151,9 @@ test('pressing the demo: break the contract, read the gate, restore it; break th
   page.presets.find((b) => b.getAttribute('data-preset') === 'spanish').fire('click');
   assert.equal(page.text('verdict-code'), 'exit code 0');
 
-  assert.match(page.text('case-line'), /^✔ golden remove\.truthy-is-no/);
+  assert.match(page.text('case-line'), /^✔ golden remove\.two-steps/);
   page.check('rule', 'broken');
-  assert.match(page.text('case-line'), /^✖ golden remove\.truthy-is-no/);
+  assert.match(page.text('case-line'), /^✖ golden remove\.two-steps/);
   assert.match(page.text('case-detail'), /Expected notes \[n1\], got \[\]/);
   page.check('rule', 'shipped');
   assert.match(page.text('case-line'), /^✔/);

@@ -12,6 +12,15 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: the failure the docs told you to cause had stopped failing
+
+Story C, the product walkthrough and the demo all said: change `if (confirm !== true)` to `if (!confirm)` in Quill and
+watch `remove.truthy-is-no` go red. That was true when it was written. Since 19 December 2026 Quill checks the arguments
+against the tool's own schema first, so a "yes" is refused before that line is reached, the change breaks nothing, and
+the test stays green. Nobody had run the page again. It was found on 22 December by running every command the new
+README was going to quote. The three pages now use a change that does fail, and `test/docs.test.js` makes that change on
+a copy of the repository and requires the red the pages show.
+
 ## Found later: the tests ran on the real repository
 
 A push from a linked worktree failed in the pre-push hook with dozens of tests red that were green a minute before.
@@ -57,7 +66,7 @@ the correction in this one. The reviewer is not named.
 - **Correction.** The pre-push hook runs `ohc event-model`. The permissions matrix stays covered through its named test
   in `npm test`, instead of running twice. [`test/triggers.test.js`](../../test/triggers.test.js) checks every gate of
   `npm run gates` against the hook and CI, and the README has one
-  [table of what runs where](../../README.md#when-each-check-runs).
+  [table of what runs where](../reference.md#when-each-check-runs).
 
 ### A question mark counted as asking for confirmation
 

@@ -153,14 +153,14 @@ node bin/ohc.mjs discovery --tools example/harness/discovery/tidier-tools.json</
             after a clear yes call again with confirm: true.</p>
           <footer>The contract of “Delete a note”, as the model reads it</footer>
         </blockquote>
-        <p>The promise <code>remove.truthy-is-no</code>: given a saved note, when delete comes with confirm
-          <code>"yes"</code> instead of <code>true</code>, then nothing is deleted. Break the rule and run the case.</p>
+        <p>The promise <code>remove.two-steps</code>: given a saved note, when they ask to delete it without
+          <code>confirm</code>, then it is still there and they are shown exactly which note would go. Break the rule and run the case.</p>
 
         <form class="rule" onsubmit="return false">
           <fieldset>
             <legend>The rule in “Delete a note”</legend>
             <label class="choice"><input type="radio" name="rule" value="shipped" checked> As shipped: <code>if (confirm !== true)</code> only previews</label>
-            <label class="choice"><input type="radio" name="rule" value="broken"> Broken: <code>if (!confirm)</code>, so any truthy value deletes</label>
+            <label class="choice"><input type="radio" name="rule" value="broken"> Broken: <code>if (false)</code>, so the first call deletes</label>
           </fieldset>
           <button type="button" id="run-case" class="button">Run the case</button>
         </form>

@@ -127,15 +127,16 @@ STALE 04-tidy-up.feature · the Gherkin a person reads no longer matches the mod
 
 **Problem.** A case that has never failed may assert nothing.
 
-Break the rule in [`example/src/quill.mjs`](../../example/src/quill.mjs): change `if (confirm !== true)` to
-`if (!confirm)`. Then:
+Break the rule in [`example/src/quill.mjs`](../../example/src/quill.mjs), so that a note is deleted on the first call,
+without a confirmation:
 
 ```bash
+perl -pi -e 's/confirm !== true/false/' example/src/quill.mjs
 node --test example/test/event-model.test.js
 ```
 
 ```text
-✖ golden remove.truthy-is-no: given a saved note, when delete comes with confirm "yes" instead of true, then nothing is deleted
+✖ golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go
 ℹ pass 8
 ℹ fail 1
 ```

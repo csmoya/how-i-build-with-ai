@@ -157,5 +157,5 @@ findings, and a person has to tell which.
 ## What runs where
 
 The checks in steps 1 and 2 run before a push (with the Git hook) and in CI. The examiner, mutation and the scenarios
-with real Claude run by hand. The full table is in the [README](../../README.md#when-each-check-runs), and
+with real Claude run by hand. The full table is in the [reference](../reference.md#when-each-check-runs), and
 [`test/triggers.test.js`](../../test/triggers.test.js) fails if the hook or CI stop running a gate.

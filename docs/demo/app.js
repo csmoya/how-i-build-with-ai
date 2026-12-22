@@ -2,7 +2,7 @@
 //   1. Discovery: Quill's tool list, a preset or your own edit, scored by the repository's search model (search.js)
 //      and judged by the same rule as the discovery gate: no query in the baseline may be lost.
 //   2. Deleting a note: the rule copied from example/src/quill.mjs, shipped or broken, and the golden case
-//      remove.truthy-is-no copied from example/test/event-model.test.js, run against it.
+//      remove.two-steps copied from example/test/event-model.test.js, run against it.
 /* global window, document */
 (function () {
   var data = window.OHC_QUILL;
@@ -148,10 +148,10 @@
 
   // ---- 2. Deleting a note ----
   // The rule as shipped in example/src/quill.mjs is `if (confirm !== true)`: anything but the boolean true only previews.
-  // The broken rule is `if (!confirm)`: any truthy value, the string "yes" included, deletes.
+  // The broken rule is `if (false)`: the first call deletes, with nobody asked.
   var RULES = {
     shipped: function (confirm) { return confirm !== true; },
-    broken: function (confirm) { return !confirm; },
+    broken: function () { return false; },
   };
 
   function removeNote(notes, args, rule) {
@@ -164,12 +164,12 @@
   function runDeleteCase() {
     var rule = document.querySelector('input[name="rule"]:checked').value;
     var notes = [{ id: 'n1', title: 'Bike tyre pressure', body: 'Road tyres around 6 bar.' }];
-    var after = removeNote(notes, { id: 'n1', confirm: 'yes' }, rule);
+    var after = removeNote(notes, { id: 'n1' }, rule);
     var ids = after.notes.map(function (n) { return n.id; });
     var ok = ids.length === 1 && ids[0] === 'n1';
     var out = $('case-out');
     out.className = ok ? 'verdict pass' : 'verdict fail';
-    $('case-line').textContent = (ok ? '✔ ' : '✖ ') + 'golden remove.truthy-is-no: given a saved note, when delete comes with confirm "yes" instead of true, then nothing is deleted';
+    $('case-line').textContent = (ok ? '✔ ' : '✖ ') + 'golden remove.two-steps: given a saved note, when they ask to delete it without confirm, then it is still there and they are shown exactly which note would go';
     $('case-detail').textContent = ok
       ? 'Server: ' + after.said + ' Notes left: [n1].'
       : 'Server: ' + after.said + ' Expected notes [n1], got [' + ids.join(', ') + ']. The case fails, as it must when the rule is broken.';
