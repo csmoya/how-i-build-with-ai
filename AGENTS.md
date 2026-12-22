@@ -23,6 +23,8 @@ npm test && npm run gates && npm run types
 - **Write the smallest change that solves the task.** The ponytail plugin carries this rule
   ([`docs/agent-hook.md`](docs/agent-hook.md#how-the-agent-writes-ponytail-not-a-copy)); this file does not copy it.
   What a check here protects is never the part to cut.
+- **Nothing lives on one computer.** Before you call work done, run `ohc only-here` and tell the person what is not
+  pushed. Pushing, and creating a repository to push to, waits for their yes.
 - **Nothing from Memory Brain.** Quill and all its data are invented. No private code, queries, numbers or names.
 
 ## What the hooks do while you work

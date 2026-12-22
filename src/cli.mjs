@@ -17,6 +17,7 @@ export const COMMANDS = {
   cases: { load: () => import('./commands/cases.mjs'), about: 'real usage to test cases: proposes what the harness is missing, ranked and classified (no tests written)' },
   review: { load: () => import('./commands/review.mjs'), about: 'a reviewer with a fresh context reads the change for bugs and for security; a second one checks its findings' },
   branches: { load: () => import('./commands/branches.mjs'), about: 'every branch still there is finished (delete it) or open for a written reason with a date' },
+  'only-here': { load: () => import('./commands/only-here.mjs'), about: 'work that exists only on this computer: no remote, not pushed, in no commit; reads, pushes nothing' },
   differential: { load: () => import('./commands/differential.mjs'), about: 'the same generated calls against the server at a base ref and now: every answer and the final state compared' },
   protected: { load: () => import('./commands/protected.mjs'), about: 'protected checks (tests, baselines, the harness itself) changed against a base ref; for CI' },
   scenarios: { load: () => import('./commands/scenarios.mjs'), about: 'QA scenarios run with real Claude, judged by deterministic checks' },

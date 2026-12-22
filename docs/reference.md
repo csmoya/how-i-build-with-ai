@@ -99,6 +99,7 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
 | `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
 | `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
+| `ohc only-here` (work that exists only on this computer) | No | No, CI only sees what was pushed | By hand, before calling work done, and on a schedule over every repository |
 | `ohc differential` (same calls, base commit and now) | No | No | Yes, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
@@ -567,6 +568,37 @@ what has been measured to cost merged work. When a session starts it is told eve
 own, and at the end of a turn it answers for the branch it is on and for the ones it made during the session. A reason that ran out is not the agent's to renew: it is told to pass it to the person, who decides between
 finishing, deleting and a new date. The hook never merges or deletes for the agent.
 
+### Only here: what would go with this computer
+
+An agent makes branches, worktrees and commits faster than anyone pushes them. A finished branch and a green test run
+say nothing about where the work is: if it is on one disk, it goes with the disk. `ohc only-here` lists it.
+
+```bash
+ohc only-here            # this repository, with all its worktrees
+ohc only-here ~/code/*   # every folder of projects at once
+```
+
+```text
+Only here · 2 repositories · 5 findings
+NOT IN GIT /home/ana/code/prototype
+NO REMOTE  /home/ana/code/planner · 89 commits
+UNPUSHED   /home/ana/code/notes · fix-search · 3 commits
+UNSAVED    /home/ana/code/notes-fix-search · 14 files in no commit
+STASH      /home/ana/code/notes · 1 entry
+```
+
+- **It asks the remote, not Git's memory of it.** After a branch is deleted on the server, `git status` can still call
+  it pushed. Here its commits count as only on this computer.
+- **A remote that is a folder is not a copy.** `git clone ../other` leaves a remote on the same disk.
+- **It pushes nothing.** What goes up, and to which repository, is a person's decision: a file in no commit may hold a
+  key or someone's data. A remote's address is not printed either, because it can carry a key.
+- **It does not look at files Git ignores.** An `.env`, a local database or the results of a run need a copy of their
+  own, and an `.env` does not belong in Git.
+- **It does not know who can read the remote.** Whether that repository is private is yours to check.
+
+It exits 1 when something is only here, and 2 when a remote could not be read, never a pass. A backup of the disk
+covers what this lists and what it cannot see; have both.
+
 ### Protected checks in CI
 
 `ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
@@ -1028,6 +1060,7 @@ src/
   commands/protected.mjs    protected checks changed against a base ref, for CI
   review/                   the fresh-context review: what is asked, how answers are sorted, rounds, the reviewer
   branches.mjs              branches that are still there: finished, open for a reason, or neither
+  only-here.mjs             work that exists only on this computer: no remote, not pushed, in no commit
   forge.mjs                 the pull or merge request of each branch, from gh or glab
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation
