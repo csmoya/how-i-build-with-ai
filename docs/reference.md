@@ -85,8 +85,8 @@ The layers that need Claude return 2 when there is no CLI or no API key, so CI s
 The Git hook runs once you install it (`npm run hooks`). The agent hook is wired for Claude Code and Codex in this
 repository: it runs the fast discovery check right after the agent edits Quill's tools, so the agent hears about a
 lost query while it still has the context. In Claude Code the same script does two more things: an edit to a test a
-person agreed on, or to a baseline, waits for a person's yes; `npm test` runs when the agent ends a turn, so a
-failure sends it back to work once, and if it is still red the person is told; and a protected check changed through the shell is reported at that moment. If the hook
+person agreed on, or to a baseline, waits for a person's yes; the tests, the types and the linter run when the agent ends a turn
+that changed a file, so a failure sends it back to work, and after three times, or once it stops changing files, the person is told; and a protected check changed through the shell is reported at that moment. If the hook
 itself breaks, an edit waits and the turn does not end quietly. A shell command that writes to a
 protected check waits for a person too. Codex is wired the same way, with a refusal where Claude Code asks; both were
 checked live. In CI, `ohc protected` fails a pull request that changes a protected check until a person labels it. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
@@ -94,8 +94,8 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 
 | Check | Before a push (hook installed) | CI | From the agent (hook) |
 |---|---|---|---|
-| Lint | Only if ESLint is installed locally | Yes | No |
-| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | No |
+| Lint | Only if ESLint is installed locally | Yes | When the agent ends a turn, only if ESLint is installed locally |
+| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | Yes, when the agent ends a turn |
 | `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
 | `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
 | `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |

@@ -34,7 +34,7 @@ export const DEFAULTS = {
   // allow: words or whole names that are meant (a brand, a field of an outside API); baseline: what was there already.
   english: { paths: null, exclude: [], allow: [], baseline: 'harness/english-baseline.json' },
   // protect: files, folders or globs the agent may not edit without a person saying yes (tests agreed on, baselines);
-  // onStop: shell commands run when the agent ends a turn, a failure sends it back to work.
+  // onStop: shell commands run when the agent ends a turn and a file changed, a failure sends it back to work, three times at most.
   agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [], branches: false },
   // branches: base is the branch work ends up in; reasons is the file that says why a branch stays open and until when.
   // review: guide is what the owners ask of a review, votes how many verifiers check each finding, maxRounds when the loop stops,

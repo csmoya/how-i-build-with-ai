@@ -167,7 +167,7 @@ test('this repo protects its golden promises, acceptance tests and baselines, an
     assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
   }
   assert.equal(protectedFile(`${ROOT}example/src/quill.mjs`, config), false);
-  assert.deepEqual(config.agentHook.onStop, ['npm test --silent']);
+  assert.deepEqual(config.agentHook.onStop, ['npm test --silent', 'npm run types --silent', 'test ! -x node_modules/.bin/eslint || npx eslint .']);
   for (const file of ['.claude/settings.json', '.codex/hooks.json']) {
     const wired = JSON.parse(readFileSync(`${ROOT}${file}`, 'utf8')).hooks;
     for (const name of ['PreToolUse', 'PostToolUse', 'Stop']) assert.match(JSON.stringify(wired[name]), /bin\/agent-hook\.mjs/, `${file} ${name}`);
@@ -204,6 +204,68 @@ test('a protected check changed behind the edit tools is reported when the turn 
   assert.deepEqual(await decide(event('Stop', {}, root), config), { code: 0, message: '' }, 'said once, not at every turn');
   write('test/acceptance.test.js', 'expects 5\n');
   assert.equal((await decide(event('Stop', {}, root), config)).code, 2, 'a further change is a new finding');
+});
+
+// The end of a turn on a real repository, with a command that fails until `red` is emptied, and a count of its runs.
+function turns() {
+  const { root, config: base, write } = repository();
+  const config = { ...base, agentHook: { ...base.agentHook, onStop: ['run-tests'] } };
+  const state = { red: true, runs: 0 };
+  const run = (command) => { state.runs += 1; return { command, ok: !state.red, output: 'got 45\n' }; };
+  // Every later stop comes after another attempt, a changed file, unless `idle` says the agent changed nothing.
+  const stop = (active, session = 's1', idle = false) => {
+    if (active && !idle) write('src/quill.mjs', `attempt ${state.runs}\n`);
+    return decide(event('Stop', { stop_hook_active: active, session_id: session }, root), config, { run });
+  };
+  return { root, state, stop, write };
+}
+
+test('a failing turn is sent back three times, and then the person is told', async () => {
+  const { stop } = turns();
+  for (const active of [false, true, true]) assert.equal((await stop(active)).code, 2);
+  const last = await stop(true);
+  assert.equal(last.code, 0);
+  assert.match(last.tell, /ended in red.*sent back 3 times\. Failing: `run-tests`/);
+});
+
+test('a folder Git lists as one entry, like a repository inside this one, does not break the end of a turn', async () => {
+  const { state, stop, root } = turns();
+  mkdirSync(`${root}/nested`);
+  spawnSync('git', ['init', '-q', `${root}/nested`]);
+  writeFileSync(`${root}/nested/a.txt`, 'a\n');
+  state.red = false;
+  assert.deepEqual(await stop(false), { code: 0, message: '' });
+});
+
+test('each turn and each session has its own three rounds', async () => {
+  const { stop, write } = turns();
+  for (const active of [false, true, true]) await stop(active);
+  assert.equal((await stop(false, 's2')).code, 2, 'another session on the same checkout starts from zero');
+  assert.ok((await stop(true)).tell, 'and does not give the first one more');
+  write('src/quill.mjs', 'next turn\n');
+  for (const active of [false, true, true]) assert.equal((await stop(active)).code, 2, 'a new turn starts from zero');
+  assert.ok((await stop(true)).tell);
+});
+
+test('the commands do not run again until a file changes: after green, and after the person was told', async () => {
+  const { state, stop, write } = turns();
+  state.red = false;
+  await stop(false);
+  assert.deepEqual(await stop(false), { code: 0, message: '' });
+  assert.equal(state.runs, 1, 'a turn that only talked runs nothing');
+  state.red = true;
+  write('src/quill.mjs', 'broken\n');
+  assert.equal((await stop(false)).code, 2);
+  assert.match((await stop(true, 's1', true)).tell, /sent back once\. Failing/, 'it changed nothing: the decision is the person\'s, not another round');
+  assert.deepEqual(await stop(false), { code: 0, message: '' }, 'the person already knows');
+  write('src/new.mjs', 'one\n');
+  assert.equal((await stop(false)).code, 2, 'a new file counts');
+  state.red = false;
+  await stop(true);
+  const { runs } = state;
+  write('src/new.mjs', 'two\n');
+  await stop(false);
+  assert.equal(state.runs, runs + 1, 'and so does a change inside a file Git does not track yet');
 });
 
 test('a protected check edited with the edit tools, so with the person\'s yes, is not reported; a new one counts too', async () => {

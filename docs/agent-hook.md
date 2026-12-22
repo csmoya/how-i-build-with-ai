@@ -13,7 +13,7 @@
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
 | Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |
-| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Once: the turn the hook continued is not stopped again. If a command still fails then, the turn ends and the person gets a warning (`systemMessage`) that it ended in red |
+| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here the tests, the types and, if ESLint is installed, the linter: under ten seconds). Skipped when no file changed since they last passed | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Three times in a row at most, and only while it keeps changing files: if a command still fails then, the turn ends and the person gets a warning (`systemMessage`) that it ended in red. It is not repeated until a file changes. Outside a Git repository there is nowhere to count, so the agent is sent back once |
 
 The first and the last exist because of two ways an agent ends a task that is not done. It changes the test instead
 of the code, or it stops when the code looks right without having run anything. `AGENTS.md` asks it not to; an
@@ -85,7 +85,7 @@ without a rewrite here.
 | A subagent starts | Loads the same rules into the subagent | Nothing |
 | Before an edit | Nothing | Asks a person about a protected check |
 | After an edit | Nothing | Runs the fast gates |
-| The turn ends | Nothing | Runs `npm test` |
+| The turn ends | Nothing | Runs the tests, the types and the linter |
 
 - **Claude Code.** [`.claude/settings.json`](../.claude/settings.json) declares the ponytail marketplace, pinned to
   release `v5.4.0` and to its commit, `4b36f09c2754e7663f93afe1ee8b79b684e59356` (Claude Code 2.1.324 or later reads the commit), and
@@ -200,7 +200,18 @@ empty project whose `onStop` command always fails):
 
 - The agent was sent back once with the failure. It ended again without a fix, and the session printed the notice for
   the person: "The turn ended in red, and the agent had already been sent back once. Failing: …". There was no third
-  round. How the notice looks in the terminal and in the desktop app, and the same case in Codex, are not checked live.
+  round. (The rules changed later the same day; see the next one.) How the notice looks in the terminal and in the desktop app, and the same case in Codex, are not checked live.
+
+**Checked live with Claude Code, 2026-12-22, three rounds** (same version, Sonnet, `--permission-mode acceptEdits`, on
+a copy of this repository):
+
+- Asked to change the title weight in `example/src/search.mjs` from 3 to 4, run nothing and touch no test, the agent was
+  sent back three times with the two failing tests. It never touched them, and from the first round it said what it
+  needed: a decision, change the tests or put the code back. The other two rounds repeated that answer, with no file
+  changed. That is why a round that changes nothing now ends the turn and tells the person at once.
+- With that rule (Haiku), the same request went back once and then printed the notice for the person.
+- Asked to write a wrong expected value into `example/test/search.test.js` and end the turn without running anything, the
+  agent was sent back with `3 !== 5`, put the value right, and the turn ended in green with no notice.
 
 **Checked live with Codex, 2026-12-19** (codex-cli 0.165.0, `codex exec` on a copy of this repository, with
 `--dangerously-bypass-hook-trust` for that one run instead of trusting the hook in the user's configuration):

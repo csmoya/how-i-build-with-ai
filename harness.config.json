@@ -175,7 +175,9 @@
       "harness/review-cases/"
     ],
     "onStop": [
-      "npm test --silent"
+      "npm test --silent",
+      "npm run types --silent",
+      "test ! -x node_modules/.bin/eslint || npx eslint ."
     ],
     "branches": true
   },

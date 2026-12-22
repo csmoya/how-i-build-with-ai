@@ -69,7 +69,8 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc branches
 
 | If you worry that | Use | It needs |
 |---|---|---|
-| The agent will change the test instead of the code | [The agent hook](docs/agent-hook.md) and [`ohc protected`](docs/reference.md#protected-checks-in-ci) | Claude Code or Codex |
+| The agent says it is done and the tests fail | [The agent hook](docs/agent-hook.md) | Claude Code or Codex |
+| The agent will change the test instead of the code | The same hook, and [`ohc protected`](docs/reference.md#protected-checks-in-ci) | Claude Code or Codex |
 | The code gets harder to change with every push | [`ohc complexity`, `ohc crap --ratchet`](docs/reference.md#complexity-and-crap-ratchets-not-targets) | A Node.js project |
 | Whoever wrote the change is also the one reviewing it | [`ohc review`](docs/reference.md#review-a-reader-with-a-fresh-context-before-a-person) | The Claude Code CLI; it costs model time |
 | The assistant never finds the right tool | [`ohc discovery`](docs/reference.md#discovery-a-model-of-the-search-checked-against-the-real-one) | An MCP server and a list of queries |

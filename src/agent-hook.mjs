@@ -17,7 +17,7 @@
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
@@ -253,15 +253,60 @@ function leftOpenText(b, file) {
 
 export const branchLeftOpen = (config) => unexplained(config).map((b) => leftOpenText(b, settings(config).reasons));
 
-const stillRed = (failed) => `The turn ended in red, and the agent had already been sent back once. Failing: ${failed.map((r) => `\`${r.command}\``).join(', ')}.`;
+// How many times in a row a failing command sends the agent back before the person is told.
+const ROUNDS = 3;
+const CHECKED = '(checked)';
+const roundsKey = (input) => `(rounds) ${input.session_id ?? ''}`;
+// How many times this turn was already sent back, and the tree it was sent back with. Without a repository there is no
+// count: once is all it gets.
+const roundsSoFar = (input, m) => (input.stop_hook_active && m?.seen[roundsKey(input)]) || { count: 0, tree: null };
 
-// Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
-// hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued: it is not
-// stopped again, so it never loops, but if a command still fails the person is told that the turn ended in red.
+// Another round is worth it when there are rounds left and the agent changed something in the last one. An agent that
+// ends again on the same tree has said why it stops: what is missing is a decision, and that is the person's.
+function worthARound(input, m, before, tree) {
+  if (!input.stop_hook_active) return true;
+  return Boolean(m) && before.count < ROUNDS && before.tree !== tree;
+}
+
+// The state of the working tree: the commit, and the size and date of every file that differs from it or is new. Not the
+// content: an untracked file can be a video, and Git lists a repository inside this one as a folder.
+function fingerprint(root) {
+  const stamp = (rel) => { const s = lstatSync(join(root, rel), { throwIfNoEntry: false }); return `${rel} ${s?.size} ${s?.mtimeMs}`; };
+  const files = changedSince(root).map(stamp);
+  return createHash('sha256').update([git(root, 'rev-parse', 'HEAD'), ...files].join('\n')).digest('hex');
+}
+
+const runAll = (config, run) => (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
+
+// Runs agentHook.onStop, unless the tree is the one that last passed or that the person was already told about, and says
+// whether a failure goes back to the agent (`again`) or to the person. The rounds are counted per session, inside .git.
+function checkTurn(input, config, run) {
+  const m = memory(config.root);
+  const tree = m && fingerprint(config.root);
+  if (m && m.seen[CHECKED] === tree) return { failed: [], again: false, rounds: 0 };
+  const failed = runAll(config, run);
+  const before = roundsSoFar(input, m);
+  const again = failed.length > 0 && worthARound(input, m, before, tree);
+  if (m) {
+    delete m.seen[roundsKey(input)];
+    if (again) m.seen[roundsKey(input)] = { count: before.count + 1, tree };
+    else m.seen[CHECKED] = tree;
+    m.keep();
+  }
+  return { failed, again, rounds: before.count || 1 };
+}
+
+const stillRed = (failed, rounds) => `The turn ended in red, and the agent had already been sent back ${rounds === 1 ? 'once' : `${rounds} times`}. Failing: ${failed.map((r) => `\`${r.command}\``).join(', ')}.`;
+
+// Stop: the commands in agentHook.onStop run, and protected checks changed behind the edit tools are reported; either
+// hands text back and the agent goes on. What is not a failing command is said only on the first stop of a turn
+// (`stop_hook_active` marks the later ones). It never loops: after ROUNDS, or a round that changed no file, the turn
+// ends and the person is told.
 export function atStop(input, config, { run = runCommand } = {}) {
-  const failed = (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
-  if (input.stop_hook_active) return failed.length ? { ...QUIET, tell: stillRed(failed) } : QUIET;
-  const said = [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
+  const { failed, again, rounds } = checkTurn(input, config, run);
+  if (failed.length && !again) return { ...QUIET, tell: stillRed(failed, rounds) };
+  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config)];
+  const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   return said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
 }
 
