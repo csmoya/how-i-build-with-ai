@@ -139,10 +139,24 @@ test('at the end of a turn the stop commands run: a failure exits 2 with the end
   const r = await decide(event('Stop', {}, root), config, { run: fail });
   assert.equal(r.code, 2);
   assert.match(r.message, /`run-tests` fails at the end of the turn:\nExpected total 40, got 45/);
-  assert.deepEqual(await decide(event('Stop', { stop_hook_active: true }, root), config, { run: () => assert.fail('ran again') }), { code: 0, message: '' },
-    'the turn the hook itself continued is not stopped a second time');
+  assert.deepEqual(await decide(event('Stop', { stop_hook_active: true }, root), config, { run: pass }), { code: 0, message: '' }, 'fixed: nothing to say');
   const none = { ...config, agentHook: { ...config.agentHook, onStop: [] } };
   assert.deepEqual(await decide(event('Stop', {}, root), none, { run: () => assert.fail('ran') }), { code: 0, message: '' });
+});
+
+test('a turn the hook already continued that is still red ends, and the person is told instead of the agent', async () => {
+  const { config, root } = guarded();
+  const fail = (command) => ({ command, ok: false, output: 'Expected total 40, got 45\n' });
+  for (const agent of ['claude', 'codex']) {
+    const said = { out: [], err: [] };
+    const r = await decide(event('Stop', { stop_hook_active: true }, root), config, { run: fail });
+    assert.equal(emit(r, { hook_event_name: 'Stop' }, { agent, out: (m) => said.out.push(m), err: (m) => said.err.push(m) }), 0);
+    assert.deepEqual(said.err, []);
+    assert.equal(said.out.length, 1);
+    const printed = JSON.parse(said.out[0]);
+    assert.deepEqual(Object.keys(printed), ['systemMessage'], 'no decision: a second block would loop');
+    assert.match(printed.systemMessage, /ended in red.*Failing: `run-tests`\./);
+  }
 });
 
 test('this repo protects its golden promises, acceptance tests and baselines, and runs npm test when a turn ends', () => {

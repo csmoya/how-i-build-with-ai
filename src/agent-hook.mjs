@@ -253,11 +253,14 @@ function leftOpenText(b, file) {
 
 export const branchLeftOpen = (config) => unexplained(config).map((b) => leftOpenText(b, settings(config).reasons));
 
+const stillRed = (failed) => `The turn ended in red, and the agent had already been sent back once. Failing: ${failed.map((r) => `\`${r.command}\``).join(', ')}.`;
+
 // Stop: protected checks changed behind the edit tools are reported, and the commands in agentHook.onStop run; either
-// hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued, so it never loops.
+// hands text back and the agent goes on. `stop_hook_active` marks the turn this hook already continued: it is not
+// stopped again, so it never loops, but if a command still fails the person is told that the turn ended in red.
 export function atStop(input, config, { run = runCommand } = {}) {
-  if (input.stop_hook_active) return QUIET;
   const failed = (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
+  if (input.stop_hook_active) return failed.length ? { ...QUIET, tell: stillRed(failed) } : QUIET;
   const said = [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   return said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
 }
@@ -308,9 +311,11 @@ const reply = (out, value) => out(JSON.stringify(value));
 // How each answer reaches the agent. Codex has no "ask", so there a protected check is denied and the reason says who
 // decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads "No such file" on a Stop
 // hook's stderr as a missing script and lets the turn end, and that text is exactly what a failing test may print.
-/** @param {{ code: number, message: string, ask?: string, context?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
-export function emit({ code, message, ask, context }, input, { agent, out, err }) {
+/** @param {{ code: number, message: string, ask?: string, context?: string, tell?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
+export function emit({ code, message, ask, context, tell }, input, { agent, out, err }) {
   if (context) reply(out, { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } });
+  // `systemMessage` is shown to the person, not to the agent, in Claude Code and in Codex.
+  if (tell) reply(out, { systemMessage: tell });
   if (ask) {
     reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: agent === 'codex' ? 'deny' : 'ask', permissionDecisionReason: ask } });
     return EXIT.ok;

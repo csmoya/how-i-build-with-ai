@@ -13,7 +13,7 @@
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
 | Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |
-| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Once: the turn the hook continued is not stopped again |
+| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here, `npm test`, about three seconds) | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Once: the turn the hook continued is not stopped again. If a command still fails then, the turn ends and the person gets a warning (`systemMessage`) that it ended in red |
 
 The first and the last exist because of two ways an agent ends a task that is not done. It changes the test instead
 of the code, or it stops when the code looks right without having run anything. `AGENTS.md` asks it not to; an
@@ -194,6 +194,13 @@ It is tested on a real temporary repository.
   that the person had asked for those exact commands, so it left the change. The hook reports; who asked is for the
   agent and the person to settle. That run showed the hook's advice was wrong once a change is committed (a plain
   `git checkout -- file` does nothing), which is why it now names the commit.
+
+**Checked live with Claude Code, 2026-12-22** (Claude Code 2.1.333, Haiku, `claude -p --output-format stream-json` in an
+empty project whose `onStop` command always fails):
+
+- The agent was sent back once with the failure. It ended again without a fix, and the session printed the notice for
+  the person: "The turn ended in red, and the agent had already been sent back once. Failing: …". There was no third
+  round. How the notice looks in the terminal and in the desktop app, and the same case in Codex, are not checked live.
 
 **Checked live with Codex, 2026-12-19** (codex-cli 0.165.0, `codex exec` on a copy of this repository, with
 `--dangerously-bypass-hook-trust` for that one run instead of trusting the hook in the user's configuration):
