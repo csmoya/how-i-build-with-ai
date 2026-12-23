@@ -112,9 +112,9 @@ const WORD_BREAK = /[\s'"`;|&<>()=,]+/;
 // such as a commit message; what is quoted for `sh -c` is a command and is read.
 const PACKAGE_MANAGER = /(?:^|[\s;&|(`/])(npm|pnpm|yarn|bun|npx|pnpx|bunx)(?=\s)([^;&|)`\n]*)/g;
 const RUNS_TEXT = /(?:^|[\s;&|(/])(?:ba|z)?sh\s+-\w*c\s/;
-const QUOTED_SENTENCE = /"[^"]*\s[^"]*"|'[^']*\s[^']*'/g;
+const QUOTED = /"[^"]*"|'[^']*'/g;
 const INSTALLS = /^(?:install|install-test|i|in|it|add|create|init|dlx|link|exec|x)$/;
-const TAKES_VALUE = /^(?:--prefix|--dir|--cwd|--workspace|--filter|--omit|--include|--tag|--loglevel|-C|-w)$/;
+const TAKES_VALUE = /^(?:--prefix|--dir|--cwd|--workspace|--filter|--omit|--include|--tag|--loglevel|-C)$/;
 
 const words = (text) => text.replace(/\d?>+\s*\S*/g, ' ').split(/[\s'"]+/).filter(Boolean)
   .filter((w, i, all) => !TAKES_VALUE.test(w) && !TAKES_VALUE.test(all[i - 1] ?? ''));
@@ -127,10 +127,10 @@ function downloads(args, root) {
   const at = args.findIndex((w, i) => !w.startsWith('-') && !/^(?:-p|--package)$/.test(args[i - 1] ?? ''));
   const own = at < 0 ? args : args.slice(0, at);
   if (own.some((w) => /^--no(?:-install)?$/.test(w))) return null;
-  const named = own.findIndex((w) => /^(?:-p|--package)(?:=|$)/.test(w));
-  const spec = named < 0 ? args[at] : own[named].split('=')[1] ?? own[named + 1];
-  const place = named < 0 ? 'node_modules/.bin' : 'node_modules';
-  return spec && !(BARE_NAME.test(spec) && existsSync(join(root, place, spec))) ? spec : null;
+  const missing = (place) => (spec) => !(BARE_NAME.test(spec) && existsSync(join(root, place, spec)));
+  const packages = own.flatMap((w, i) => (/^(?:-p|--package)$/.test(w) ? own[i + 1] ?? [] : w.match(/^(?:-p|--package)=(.+)$/)?.[1] ?? []));
+  if (packages.length) return packages.find(missing('node_modules')) ?? null;
+  return at < 0 ? null : [args[at]].find(missing('node_modules/.bin')) ?? null;
 }
 
 function broughtBy(manager, args, root) {
@@ -146,7 +146,7 @@ function broughtBy(manager, args, root) {
 
 // The first package a command line would bring into the project or run from the registry; null when there is none.
 export function broughtIn(command, root) {
-  const text = RUNS_TEXT.test(command) ? command.replace(/["']/g, ' ') : command.replace(QUOTED_SENTENCE, ' ');
+  const text = RUNS_TEXT.test(command) ? command.replace(/["']/g, ' ') : command.replace(QUOTED, (q) => (/\s/.test(q) ? ' ' : q));
   for (const [, manager, rest] of text.matchAll(PACKAGE_MANAGER)) {
     const found = broughtBy(manager, words(rest), root);
     if (found) return found;

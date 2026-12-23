@@ -460,7 +460,8 @@ test('a command that brings in a package waits for a person, before its code can
   for (const command of ['npm install left-pad', 'npm i -D left-pad@1.3.0', 'cd app && npm add "left-pad"', 'npm --silent install left-pad', 'CI=1 npm i left-pad 2>&1 | tail -3',
     'sh -c "npm i left-pad"', 'pnpm add left-pad', 'yarn add left-pad', 'bun add left-pad', 'npx -y left-pad', 'npx --package=left-pad pad', 'npx -y -p github:acme/left-pad pad',
     'npm exec -- left-pad', 'pnpm dlx left-pad', 'npm create left-pad', 'if true; then npm i left-pad; fi', 'env npm i left-pad', '/usr/bin/npm install left-pad', './node_modules/.bin/npx left-pad',
-    'FOO="a b" npm i left-pad', 'corepack pnpm add left-pad', 'npm --cache /tmp/c install left-pad', 'pnpx left-pad', 'npm install-test left-pad', 'npx left-pad --no', 'npx -y left-pad --no-install', 'npm uninstall x; npm install left-pad']) {
+    'FOO="a b" npm i left-pad', 'corepack pnpm add left-pad', 'echo "a" && npm i left-pad && echo "b c"', "echo 'x'; npx left-pad; echo 'y z'", 'pnpm add -w left-pad',
+    'npx -p @acme/tool -p left-pad tool', 'npm --cache /tmp/c install left-pad', 'pnpx left-pad', 'npm install-test left-pad', 'npx left-pad --no', 'npx -y left-pad --no-install', 'npm uninstall x; npm install left-pad']) {
     assert.match((await decide(shell(command, root), config)).ask ?? '', /brings in (?:github:acme\/)?left-pad/, command);
   }
   // Installed, but not known to be that version; and a path is not a package the project has.
