@@ -108,9 +108,12 @@ const REWRITES_BASELINE = /--(?:fix-baseline|write-baseline|pin|grandfather)\b/;
 const WORD_BREAK = /[\s'"`;|&<>()=,]+/;
 
 // Packages. An install changes package.json without naming it, and `npx` changes nothing at all, so neither is seen by
-// WRITES. Only a command that starts with the package manager counts: the same words inside a commit message do not.
-const PACKAGE_MANAGER = /(?:^|[;&|(`\n]|\b(?:ba|z)?sh\s+-\w*c\s+["']?)\s*(?:sudo\s+|\w+=\S*\s+)*(npm|pnpm|yarn|bun|npx|pnpx|bunx)(?=\s)([^;&|)`\n]*)/g;
-const INSTALLS = /^(?:install|install-test|i|in|it|add|create|init|dlx|link)$/;
+// WRITES. The manager's name counts anywhere in the command (after env, time, a path) except inside a quoted sentence,
+// such as a commit message; what is quoted for `sh -c` is a command and is read.
+const PACKAGE_MANAGER = /(?:^|[\s;&|(`/])(npm|pnpm|yarn|bun|npx|pnpx|bunx)(?=\s)([^;&|)`\n]*)/g;
+const RUNS_TEXT = /(?:^|[\s;&|(/])(?:ba|z)?sh\s+-\w*c\s/;
+const QUOTED_SENTENCE = /"[^"]*\s[^"]*"|'[^']*\s[^']*'/g;
+const INSTALLS = /^(?:install|install-test|i|in|it|add|create|init|dlx|link|exec|x)$/;
 const TAKES_VALUE = /^(?:--prefix|--dir|--cwd|--workspace|--filter|--omit|--include|--tag|--loglevel|-C|-w)$/;
 
 const words = (text) => text.replace(/\d?>+\s*\S*/g, ' ').split(/[\s'"]+/).filter(Boolean)
@@ -134,14 +137,17 @@ function broughtBy(manager, args, root) {
   const registry = args.find((w) => w.startsWith('--registry'));
   if (registry) return `packages from another source (${registry})`;
   if (/x$/.test(manager)) return downloads(args, root);
-  const [verb, ...rest] = args.slice(Math.max(0, args.findIndex((w) => !w.startsWith('-'))));
+  // A word right after a flag may be that flag's value (`--cache /tmp/c`), unless it is one of the verbs.
+  const at = args.findIndex((w, i) => !w.startsWith('-') && (INSTALLS.test(w) || !args[i - 1]?.startsWith('-')));
+  const [verb, ...rest] = at < 0 ? [] : args.slice(at);
   if (verb === 'exec' || verb === 'x') return downloads(rest, root);
   return INSTALLS.test(verb ?? '') ? rest.find((w) => !w.startsWith('-')) ?? null : null;
 }
 
 // The first package a command line would bring into the project or run from the registry; null when there is none.
 export function broughtIn(command, root) {
-  for (const [, manager, rest] of command.matchAll(PACKAGE_MANAGER)) {
+  const text = RUNS_TEXT.test(command) ? command.replace(/["']/g, ' ') : command.replace(QUOTED_SENTENCE, ' ');
+  for (const [, manager, rest] of text.matchAll(PACKAGE_MANAGER)) {
     const found = broughtBy(manager, words(rest), root);
     if (found) return found;
   }

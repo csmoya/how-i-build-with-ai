@@ -459,7 +459,8 @@ test('a command that brings in a package waits for a person, before its code can
   const { config, root } = withPackages();
   for (const command of ['npm install left-pad', 'npm i -D left-pad@1.3.0', 'cd app && npm add "left-pad"', 'npm --silent install left-pad', 'CI=1 npm i left-pad 2>&1 | tail -3',
     'sh -c "npm i left-pad"', 'pnpm add left-pad', 'yarn add left-pad', 'bun add left-pad', 'npx -y left-pad', 'npx --package=left-pad pad', 'npx -y -p github:acme/left-pad pad',
-    'npm exec -- left-pad', 'pnpm dlx left-pad', 'npm create left-pad', 'pnpx left-pad', 'npm install-test left-pad', 'npx left-pad --no', 'npx -y left-pad --no-install', 'npm uninstall x; npm install left-pad']) {
+    'npm exec -- left-pad', 'pnpm dlx left-pad', 'npm create left-pad', 'if true; then npm i left-pad; fi', 'env npm i left-pad', '/usr/bin/npm install left-pad', './node_modules/.bin/npx left-pad',
+    'FOO="a b" npm i left-pad', 'corepack pnpm add left-pad', 'npm --cache /tmp/c install left-pad', 'pnpx left-pad', 'npm install-test left-pad', 'npx left-pad --no', 'npx -y left-pad --no-install', 'npm uninstall x; npm install left-pad']) {
     assert.match((await decide(shell(command, root), config)).ask ?? '', /brings in (?:github:acme\/)?left-pad/, command);
   }
   // Installed, but not known to be that version; and a path is not a package the project has.
@@ -470,7 +471,7 @@ test('a command that brings in a package waits for a person, before its code can
 test('installing what the project already names, and running what is already installed, asks nothing', async () => {
   const { config, root } = withPackages();
   for (const command of ['npm install', 'npm ci', 'npm install --silent > install.log 2>&1', 'npm test', 'npm run install-hooks left-pad', 'npm init -y', 'npx tsc -p tsconfig.json',
-    'npx --no-install left-pad', 'npm view left-pad version', 'grep -n "npm install left-pad" README.md', 'git commit -m "npm install left-pad"', 'yarn', 'pnpm install']) {
+    'npx --no-install left-pad', 'npm view left-pad version', 'npm --prefix app test', 'which npm', 'npm install --prefix app', 'grep -n "npm install left-pad" README.md', 'git commit -m "npm install left-pad"', 'yarn', 'pnpm install']) {
     assert.deepEqual(await decide(shell(command, root), config), { code: 0, message: '' }, command);
   }
 });

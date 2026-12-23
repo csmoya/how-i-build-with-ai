@@ -183,7 +183,7 @@ nothing, so the rule above sees neither, and the package's code has run before a
 in `protect`, a command that names a package to add (`npm`, `pnpm`, `yarn`, `bun`), runs one the project does not have
 (`npx`, `dlx`, `npm exec`) or points at another `--registry` waits for a person. `npm install` and `npm ci` alone, and
 `npx` of something already in `node_modules` (by its name, with no version), go through. It reads the command, like the rest: an install inside a
-script is not seen, and it does not judge the package. [`.npmrc`](../.npmrc) adds that a version less than seven days
+script, or a name that comes from a variable or `xargs`, is not seen, and it does not judge the package. [`.npmrc`](../.npmrc) adds that a version less than seven days
 old is not installed; that does nothing against a bad package that has been up for months.
 
 **A check changed through the shell anyway.** When the turn ends, the hook compares every protected file with the

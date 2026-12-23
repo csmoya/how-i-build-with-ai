@@ -30,21 +30,35 @@ export const textOf = (result) => (result?.content ?? []).map((c) => c.text ?? '
 
 const noCommonVersion = (reason, supported = []) => new Error(`${reason} (this client speaks ${VERSION} and ${HANDSHAKE_VERSION}; the server says ${supported.join(', ') || 'nothing'})`);
 
-// What the server says about itself, or null when it is of the handshake era: any other error, or no answer in time.
+// The server's answer to the probe, or null when it is of the handshake era: any error but the new era's own.
 // shortcut: a server that exits on a request before `initialize` is not started again; do that if one turns up.
-async function discover(request, meta, probeMs) {
-  let timer;
-  const silence = new Promise((resolve) => { timer = setTimeout(resolve, probeMs, null); });
+async function discover(request, meta) {
   try {
-    const found = await Promise.race([request('server/discover', { _meta: meta }), silence]);
-    if (!found || found.supportedVersions?.includes(VERSION)) return found;
+    const found = await request('server/discover', { _meta: meta });
+    if (found.supportedVersions?.includes(VERSION)) return found;
     if (found.supportedVersions?.includes(HANDSHAKE_VERSION)) return null;
     throw noCommonVersion('No MCP version in common', found.supportedVersions);
   } catch (e) {
     if (!e.rpc) throw e;
     if (MODERN_ERRORS.includes(e.rpc.code)) throw noCommonVersion(e.message, e.rpc.data?.supported);
     return null;
-  } finally { clearTimeout(timer); }
+  }
+}
+
+// Silence is an old server that ignores what it does not know, or a new one still starting. So after `probeMs` the
+// handshake is tried, and if it is refused, the answer to the probe has come by then: they are answered in order.
+async function open(request, meta, hello, probeMs) {
+  const probe = discover(request, meta);
+  let timer;
+  const silence = new Promise((resolve) => { timer = setTimeout(resolve, probeMs, 'silence'); });
+  const found = await Promise.race([probe, silence]).finally(() => clearTimeout(timer));
+  if (found && found !== 'silence') return { found };
+  probe.catch(() => {});
+  try { return { hello: await request('initialize', hello) }; } catch (e) {
+    const late = found === 'silence' && e.rpc ? await Promise.race([probe, new Promise((resolve) => { setTimeout(resolve, 50, null); })]) : null;
+    if (!late) throw e;
+    return { found: late };
+  }
 }
 
 export async function connectStdio({ command, args = [], env = {}, cwd = process.cwd(), clientName = 'how-i-build-with-ai', probeMs = 5000 }) {
@@ -64,12 +78,9 @@ export async function connectStdio({ command, args = [], env = {}, cwd = process
   });
   const clientInfo = { name: clientName, version: '1' };
   const meta = { [`${META}protocolVersion`]: VERSION, [`${META}clientInfo`]: clientInfo, [`${META}clientCapabilities`]: {} };
-  let found, initialized;
-  try {
-    found = await discover(request, meta, probeMs);
-    initialized = found ? { ...found, protocolVersion: VERSION, serverInfo: found._meta?.[`${META}serverInfo`] }
-      : await request('initialize', { protocolVersion: HANDSHAKE_VERSION, capabilities: {}, clientInfo });
-  } catch (e) { child.kill(); throw e; }
+  const { found, hello } = await open(request, meta, { protocolVersion: HANDSHAKE_VERSION, capabilities: {}, clientInfo }, probeMs)
+    .catch((e) => { child.kill(); throw e; });
+  const initialized = found ? { ...found, protocolVersion: VERSION, serverInfo: found._meta?.[`${META}serverInfo`] } : hello;
   if (!found) send({ jsonrpc: '2.0', method: 'notifications/initialized' });
   const ask = found ? (method, params = {}) => request(method, { ...params, _meta: { ...params._meta, ...meta } }) : request;
   return {

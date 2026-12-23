@@ -91,6 +91,15 @@ test('a server that only speaks the older MCP still gets its handshake, whether 
   }
 });
 
+test('a server of the new era that is slow to start is not taken for an old one', async () => {
+  const spec = fake(`(m, version) => version !== '2026-07-28' ? { error: { code: -32601, message: 'no initialize' } } : { result: { supportedVersions: ['2026-07-28'], tools: [${TOOL}] } }`);
+  spec.args[1] = `setTimeout(() => {${spec.args[1]}}, 600)`;
+  await withServer({ ...spec, probeMs: 100 }, async (c) => {
+    assert.equal(c.initialized.protocolVersion, '2026-07-28');
+    assert.equal((await c.listTools()).length, 1);
+  });
+});
+
 test('a modern server with no version in common says so, instead of being tried with a handshake it does not have', async () => {
   await assert.rejects(withServer(fake(`() => (${refuse})`), () => assert.fail('connected')), /-32022.*2027-01-01/);
   await assert.rejects(withServer(fake(`() => ({ result: { supportedVersions: ['2027-01-01'] } })`), () => assert.fail('connected')), /2027-01-01/);
