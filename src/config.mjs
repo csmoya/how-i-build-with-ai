@@ -27,6 +27,9 @@ export const DEFAULTS = {
   // kept error messages (an error without one before that day is not a defect), or null.
   cases: { adapter: null, outDir: 'reports/cases', resolved: 'harness/cases-resolved.json', days: 28, brakes: {},
     slowMs: 2000, burstMs: 2000, windowMs: 600000, messagesSince: null },
+  // checks: the table of a change (ohc checks). run: { name: command } always runs; byHand: { name: { command, when } } is
+  // listed as NOT RUN, with when to run it, until --with asks for it.
+  checks: { run: {}, byHand: {} },
   // agentHook: the hook a coding agent runs after each edit (bin/agent-hook.mjs). watch: files, folders ending in / or
   // globs that, when edited, run the fast gate named in `gate` (one of FAST_GATES in src/agent-hook.mjs, or null for none)
   // and every shell command in `commands`, your own checks that take seconds. Empty watch: the hook does nothing.

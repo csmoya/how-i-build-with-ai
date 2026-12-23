@@ -99,8 +99,9 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
 | `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
 | `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
+| `ohc checks` (one table per change: passed, failed and not run) | No | No | By hand, once, when a change is handed over |
 | `ohc only-here` (work that exists only on this computer) | No | No, CI only sees what was pushed | By hand, before calling work done, and on a schedule over every repository |
-| `ohc differential` (same calls, base commit and now) | No | No | Yes, before merging a change meant to keep behaviour |
+| `ohc differential` (same calls, base commit and now) | No | No | By hand, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
@@ -599,6 +600,34 @@ STASH      /home/ana/code/notes · 1 entry
 It exits 1 when something is only here, and 2 when a remote could not be read, never a pass. A backup of the disk
 covers what this lists and what it cannot see; have both.
 
+### Checks: one table per change, with what did not run
+
+Every command already tells "failed" from "could not measure", and that difference used to be lost on the way to the
+person: "all green" covered a linter that was not installed. `ohc checks` runs the list in `checks.run` and prints one
+table to paste when a change is handed over.
+
+```text
+Checks · 10 passed · 0 failed · 5 not run · content 4f0c1d2e9ab7 (not committed)
+
+| Check | Command | Result | Why |
+|---|---|---|---|
+| tests | `npm test --silent` | passed | |
+| lint | `if [ -x node_modules/.bin/eslint ]; …` | NOT RUN | lint (ESLint is not installed) |
+| review | `node bin/ohc.mjs review` | NOT RUN | by hand: before a person looks at the change; costs model time |
+```
+
+- **What nobody ran is in the table too.** `checks.byHand` lists what costs money or needs judgment. `--with review`
+  runs one of them and puts its result in the table; the flag repeats.
+- **It is tied to the content, not to the commit.** The first line carries the Git tree of the files, new ones
+  included, so it does not change when you commit. `git rev-parse HEAD^{tree}` starts with the same twelve characters
+  if the checks ran on what was committed. If a file changes while they run, there is no table. Files Git ignores are in
+  neither: a change in one of those is not seen.
+- **It does not prove who wrote it.** An agent can still type a table by hand. Running the command again settles it.
+
+It exits 1 when a check failed, and 2 when one in `checks.run` did not run. CI does not print it: each step there
+already has its own result. Whether a table leads to better decisions than the agent's message is not known. If it
+tells you nothing new in twenty changes, take it out.
+
 ### Protected checks in CI
 
 `ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
@@ -1057,6 +1086,7 @@ src/
   cases/                    usage to cases: classes, what-happened-next rules, the report and its aliases
   scenarios/                checks, loading, runner, history, report
   commands/differential.mjs the same generated calls against the server at a base ref and now
+  commands/checks.mjs       one table per change: what passed, what failed, what did not run
   commands/protected.mjs    protected checks changed against a base ref, for CI
   review/                   the fresh-context review: what is asked, how answers are sorted, rounds, the reviewer
   branches.mjs              branches that are still there: finished, open for a reason, or neither

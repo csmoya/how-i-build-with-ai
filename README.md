@@ -72,6 +72,7 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc only-here
 | If you worry that | Use | It needs |
 |---|---|---|
 | The agent says it is done and the tests fail | [The agent hook](docs/agent-hook.md) | Claude Code or Codex |
+| The agent says all is well and does not say what it never ran | [`ohc checks`](docs/reference.md#checks-one-table-per-change-with-what-did-not-run) | Your list of commands |
 | The agent will change the test instead of the code | The same hook, and [`ohc protected`](docs/reference.md#protected-checks-in-ci) | Claude Code or Codex |
 | The code gets harder to change with every push | [`ohc complexity`, `ohc crap --ratchet`](docs/reference.md#complexity-and-crap-ratchets-not-targets) | A Node.js project |
 | The computer breaks and the work was only there | [`ohc only-here`](docs/reference.md#only-here-what-would-go-with-this-computer) | Git |

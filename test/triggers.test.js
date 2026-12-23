@@ -67,3 +67,10 @@ test('the trigger table in README.md names every gate', () => {
   assert.ok(table.length < readme.length, 'README has a "When each check runs" section');
   for (const g of gates) assert.ok(table.includes(`ohc ${nameOf(g)}`), `README trigger table names ohc ${nameOf(g)}`);
 });
+
+test('the table of `ohc checks` covers every gate and everything that runs when a turn ends', () => {
+  const { checks, agentHook } = loadConfig({ cwd: new URL('.', ROOT).pathname });
+  const listed = Object.values(checks.run);
+  for (const command of [...gates, ...agentHook.onStop]) assert.ok(listed.some((l) => l.includes(command)), `checks.run has ${command}`);
+  for (const [name, c] of Object.entries(checks.byHand)) assert.ok(c.command && c.when, `${name} says what to run and when`);
+});

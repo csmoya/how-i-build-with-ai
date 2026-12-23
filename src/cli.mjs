@@ -20,6 +20,7 @@ export const COMMANDS = {
   'only-here': { load: () => import('./commands/only-here.mjs'), about: 'work that exists only on this computer: no remote, not pushed, in no commit; reads, pushes nothing' },
   differential: { load: () => import('./commands/differential.mjs'), about: 'the same generated calls against the server at a base ref and now: every answer and the final state compared' },
   protected: { load: () => import('./commands/protected.mjs'), about: 'protected checks (tests, baselines, the harness itself) changed against a base ref; for CI' },
+  checks: { load: () => import('./commands/checks.mjs'), about: 'one table per change: what passed, what failed and what did not run, tied to the content it ran on' },
   scenarios: { load: () => import('./commands/scenarios.mjs'), about: 'QA scenarios run with real Claude, judged by deterministic checks' },
 };
 

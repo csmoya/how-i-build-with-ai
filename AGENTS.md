@@ -27,6 +27,16 @@ npm test && npm run gates && npm run types
   pushed. Pushing, and creating a repository to push to, waits for their yes.
 - **Nothing from Memory Brain.** Quill and all its data are invented. No private code, queries, numbers or names.
 
+- **Hand over with the table, once per change.** When the change is ready for a person, run `node bin/ohc.mjs checks`
+  after the last edit and paste its table as printed, `NOT RUN` rows included. Do not retell it as "all green". If you
+  edit a file afterwards, run it again: the content in its first line no longer matches.
+- **The second time a person corrects the same thing, propose one thing that keeps it corrected,** and let them decide:
+  a test or a gate, seen failing first, if code can check it; a case in `harness/review-cases/` if a review should have
+  seen it; a rule in this file only if it takes judgment. A rule says where it came from, why, and the date to review
+  it. When a check covers a rule, propose deleting the rule; when its date comes, tell the person.
+  (From: rules here had no origin and no end. Why: a rule nobody dates is never removed. Review: 2027-03-23, and drop it
+  if no correction became a check by then.)
+
 ## What the hooks do while you work
 
 [`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of

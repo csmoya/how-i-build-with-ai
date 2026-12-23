@@ -135,6 +135,39 @@
     },
     "messagesSince": "2026-12-02"
   },
+  "checks": {
+    "run": {
+      "tests": "npm test --silent",
+      "types": "if [ -x node_modules/.bin/tsc ]; then npm run types --silent; else echo 'NOT RUN: types (TypeScript is not installed)'; fi",
+      "lint": "if [ -x node_modules/.bin/eslint ]; then npx eslint .; else echo 'NOT RUN: lint (ESLint is not installed)'; fi",
+      "complexity": "node bin/ohc.mjs complexity",
+      "crap": "node bin/ohc.mjs crap --ratchet",
+      "stryker-ranges": "node bin/ohc.mjs stryker-ranges",
+      "retrieval": "node bin/ohc.mjs retrieval",
+      "discovery": "node bin/ohc.mjs discovery",
+      "event-model": "node bin/ohc.mjs event-model",
+      "permissions": "node bin/ohc.mjs permissions",
+      "english": "node bin/ohc.mjs english"
+    },
+    "byHand": {
+      "review": {
+        "command": "node bin/ohc.mjs review",
+        "when": "before a person looks at the change; costs model time"
+      },
+      "differential": {
+        "command": "node bin/ohc.mjs differential",
+        "when": "when the change should keep the behaviour of the server"
+      },
+      "real discovery": {
+        "command": "node bin/ohc.mjs discovery --real",
+        "when": "when a tool's name or description changed; costs model time"
+      },
+      "scenarios": {
+        "command": "node bin/ohc.mjs scenarios",
+        "when": "before shipping anything the model sees; costs model time"
+      }
+    }
+  },
   "agentHook": {
     "watch": [
       "src/",
