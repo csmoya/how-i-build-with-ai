@@ -34,8 +34,12 @@ step() {
   fi
 }
 
-if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; fi
-if [ -x node_modules/.bin/tsc ]; then step types npm run types --silent; fi
+# What did not run is named in the last line, the one a person reads: "all green" is only for when everything ran.
+not_run=""
+missed() { not_run="${not_run:+$not_run, }$1"; }
+
+if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; else missed "lint (ESLint is not installed)"; fi
+if [ -x node_modules/.bin/tsc ]; then step types npm run types --silent; else missed "types (TypeScript is not installed)"; fi
 # npm test also runs the example's golden promises and its permissions matrix ("ohc permissions on the example passes
 # its gate"), so neither has a step of its own. test/triggers.test.js checks this list against `npm run gates`.
 step tests npm test --silent
@@ -61,5 +65,10 @@ if [ $code -eq 1 ]; then
 elif [ $code -ne 0 ]; then
   tail -3 "$log_dir/discovery-real.log" >&2
   echo "pre-push: WARNING: could not measure discovery with real Claude Code; pushing anyway." >&2
+  missed "real discovery (could not measure)"
 fi
-echo "pre-push: all green." >&2
+if [ -n "$not_run" ]; then
+  echo "pre-push: what ran is green. NOT RUN: $not_run." >&2
+else
+  echo "pre-push: all green." >&2
+fi

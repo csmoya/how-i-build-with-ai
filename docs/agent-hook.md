@@ -13,7 +13,7 @@
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
 | Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
 | After an edit | `PostToolUse` | Runs the fast gates when the file is in `agentHook.watch` | Exit 2, the gate's findings go to the agent |
-| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here the tests, the types and, if ESLint is installed, the linter: under ten seconds). Skipped when no file changed since they last passed | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Three times in a row at most, and only while it keeps changing files: if a command still fails then, the turn ends and the person gets a warning (`systemMessage`) that it ended in red. It is not repeated until a file changes. Outside a Git repository there is nowhere to count, so the agent is sent back once |
+| When the turn ends | `Stop` | Looks for protected checks that changed since the last commit without a person's yes, then runs every command in `agentHook.onStop` (here the tests, the types and, if ESLint is installed, the linter: under ten seconds). A command that prints a line starting with `NOT RUN` is reported to the person once per session. Skipped when no file changed since they last passed | A `block` decision on stdout with the finding or the failing tests as the reason; the agent carries on. Three times in a row at most, and only while it keeps changing files: if a command still fails then, the turn ends and the person gets a warning (`systemMessage`) that it ended in red. It is not repeated until a file changes. Outside a Git repository there is nowhere to count, so the agent is sent back once |
 
 The first and the last exist because of two ways an agent ends a task that is not done. It changes the test instead
 of the code, or it stops when the code looks right without having run anything. `AGENTS.md` asks it not to; an
@@ -22,8 +22,8 @@ instruction can be skipped, a hook runs every time.
 `agentHook.protect` in this repository lists the acceptance tests, the golden promises and their fingerprints, every
 baseline, and everything the protection itself stands on: the hook's configuration (`harness.config.json`,
 `.claude/settings.json`, `.codex/hooks.json`), its code (`src/agent-hook.mjs`, `bin/agent-hook.mjs`, `src/config.mjs`),
-`package.json` (its `test` script is what runs when a turn ends), the Git hook, the CI workflow, and the tests that
-watch all of this. Through its edit tools the agent cannot lift the protection without a person seeing the question.
+`package.json` (its `test` script is what runs when a turn ends), the Git hook, the CI workflow, the tests that
+watch all of this, and the agent's own instructions (`AGENTS.md`, `CLAUDE.md`). Through its edit tools the agent cannot lift the protection without a person seeing the question.
 A shell command that names one of them waits for a person too; the section on the shell below says what that reads and what it misses.
 
 The baselines and the fingerprints also have `deny` rules in `.claude/settings.json`. Only a person rewrites those,
@@ -85,7 +85,7 @@ without a rewrite here.
 | A subagent starts | Loads the same rules into the subagent | Nothing |
 | Before an edit | Nothing | Asks a person about a protected check |
 | After an edit | Nothing | Runs the fast gates |
-| The turn ends | Nothing | Runs the tests, the types and the linter |
+| The turn ends | Nothing | Runs the tests, the types and, if ESLint is installed, the linter |
 
 - **Claude Code.** [`.claude/settings.json`](../.claude/settings.json) declares the ponytail marketplace, pinned to
   release `v5.4.0` and to its commit, `4b36f09c2754e7663f93afe1ee8b79b684e59356` (Claude Code 2.1.324 or later reads the commit), and

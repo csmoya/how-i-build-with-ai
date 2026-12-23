@@ -12,6 +12,16 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: "all green" with checks that never ran
+
+The pre-push hook ended with "all green" on a machine without ESLint, where the linter had been skipped without a
+word, and also right after warning that real discovery could not be measured. The end-of-turn hook skipped the linter
+in the same silence, while `AGENTS.md` said it ran. CI did run it. And `AGENTS.md` itself, the file with the agent's
+rules, was not a protected check, so the agent could edit its own instructions without a person seeing it. Found on
+23 December 2026 by reading the code against what the pages claim. Now the last line names what did not run, the
+person is told once per session, and `AGENTS.md` and `CLAUDE.md` wait for a yes like any other check. Tests:
+`test/pre-push.test.js`; `test/agent-hook.test.js`, "a check that says NOT RUN is told to the person once per session".
+
 ## Found later: the failure the docs told you to cause had stopped failing
 
 Story C, the product walkthrough and the demo all said: change `if (confirm !== true)` to `if (!confirm)` in Quill and

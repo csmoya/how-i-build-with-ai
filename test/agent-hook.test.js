@@ -167,7 +167,10 @@ test('this repo protects its golden promises, acceptance tests and baselines, an
     assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
   }
   assert.equal(protectedFile(`${ROOT}example/src/quill.mjs`, config), false);
-  assert.deepEqual(config.agentHook.onStop, ['npm test --silent', 'npm run types --silent', 'test ! -x node_modules/.bin/eslint || npx eslint .']);
+  const [tests, types, lint, ...rest] = config.agentHook.onStop;
+  assert.deepEqual([tests, types, rest], ['npm test --silent', 'npm run types --silent', []]);
+  const { root } = project(TOOLS);
+  assert.deepEqual(runCommand(lint, root), { command: lint, ok: true, output: 'NOT RUN: lint (ESLint is not installed)\n' });
   for (const file of ['.claude/settings.json', '.codex/hooks.json']) {
     const wired = JSON.parse(readFileSync(`${ROOT}${file}`, 'utf8')).hooks;
     for (const name of ['PreToolUse', 'PostToolUse', 'Stop']) assert.match(JSON.stringify(wired[name]), /bin\/agent-hook\.mjs/, `${file} ${name}`);
@@ -226,6 +229,27 @@ test('a failing turn is sent back three times, and then the person is told', asy
   const last = await stop(true);
   assert.equal(last.code, 0);
   assert.match(last.tell, /ended in red.*sent back 3 times\. Failing: `run-tests`/);
+});
+
+test('a check that says NOT RUN is told to the person once per session, also when another one fails', async () => {
+  const { config, root, write } = repository();
+  let red = true;
+  const run = (command) => ({ command, ok: !red, output: red ? 'Expected 40, got 45\n' : '' });
+  const both = { ...config, agentHook: { ...config.agentHook, onStop: ['run-tests', 'lint'] } };
+  const stop = (active) => decide(event('Stop', { session_id: 's1', stop_hook_active: active }, root), both,
+    { run: (c) => (c === 'lint' ? { command: c, ok: true, output: 'NOT RUN: lint (ESLint is not installed)\n' } : run(c)) });
+  const first = await stop(false);
+  assert.equal(first.code, 2, 'the failure still goes to the agent');
+  assert.equal(first.tell, 'NOT RUN: lint (ESLint is not installed)');
+  const printed = [];
+  emit(first, { hook_event_name: 'Stop' }, { out: (m) => printed.push(JSON.parse(m)), err: () => assert.fail('stderr') });
+  assert.deepEqual(printed, [{ decision: 'block', reason: first.message, systemMessage: first.tell }], 'one answer, not two');
+  red = false;
+  write('src/quill.mjs', 'fixed\n');
+  assert.deepEqual(await stop(true), { code: 0, message: '' }, 'said once');
+  await decide(event('SessionStart', { source: 'startup' }, root), both);
+  write('src/quill.mjs', 'another session\n');
+  assert.deepEqual(await stop(false), { code: 0, message: '', tell: 'NOT RUN: lint (ESLint is not installed)' });
 });
 
 test('a folder Git lists as one entry, like a repository inside this one, does not break the end of a turn', async () => {
@@ -372,9 +396,11 @@ test('a protected check changed through the shell and committed in the same sess
 
 test('the agent cannot lift the protection through its edit tools: the hook, what it runs and what watches it are protected', () => {
   const config = loadConfig({ cwd: ROOT });
+  const owned = readFileSync(`${ROOT}.github/CODEOWNERS`, 'utf8').split('\n').filter((l) => l.startsWith('/')).map((l) => l.split(/\s+/)[0]);
   for (const file of ['src/agent-hook.mjs', 'bin/agent-hook.mjs', 'src/config.mjs', 'package.json', '.githooks/pre-push', '.github/workflows/ci.yml',
-    'test/triggers.test.js', 'test/agent-hook.test.js', 'tsconfig.json', 'eslint.config.js']) {
+    'test/triggers.test.js', 'test/agent-hook.test.js', 'test/pre-push.test.js', 'tsconfig.json', 'eslint.config.js', 'AGENTS.md', 'CLAUDE.md']) {
     assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
+    assert.ok(owned.some((o) => (o.endsWith('/') ? `/${file}`.startsWith(o) : o === `/${file}`)), `${file} has an owner in CODEOWNERS`);
   }
   const settings = JSON.parse(readFileSync(`${ROOT}.claude/settings.json`, 'utf8'));
   for (const rule of ['Edit(/harness/*baseline.json)', 'Edit(/example/harness/**/*baseline.json)', 'Edit(/example/event-model/fingerprints.json)']) {

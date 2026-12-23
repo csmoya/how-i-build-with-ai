@@ -15,7 +15,7 @@ npm test && npm run gates && npm run types
   writing the code. A test that was never red has not shown that it checks anything.
 - **Do not change a check to make it pass.** The files in `agentHook.protect` of
   [`harness.config.json`](harness.config.json) are checks a person agreed on: the acceptance tests, the golden promises
-  and their fingerprints, every baseline, and the hook's own configuration. If one of them disagrees with the code, say
+  and their fingerprints, every baseline, the hook's own configuration, and this file. If one of them disagrees with the code, say
   which of the two you think is wrong and why, and stop there. A person decides whether the check changes.
 - **Never write a baseline yourself.** The baselines in `harness/` and `example/harness/` change only through their
   own flags (`--fix-baseline`, `--write-baseline`), run by a person.
@@ -31,7 +31,7 @@ npm test && npm run gates && npm run types
 
 [`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of
 the person; after an edit to watched code the fast gates run and a failure comes back to you; when you end a turn,
-the tests, the types and the linter run if a file changed, and a failure sends you back to work, three times at most and only while you keep changing files; after that the person is told. If the fix is a person's decision, say which one and stop. A protected check changed through the shell since the session started
+the tests, the types and, if ESLint is installed, the linter run if a file changed (the person is told when it is not), and a failure sends you back to work, three times at most and only while you keep changing files; after that the person is told. If the fix is a person's decision, say which one and stop. A protected check changed through the shell since the session started
 is reported at the end of the turn as well, committed or not. A shell command that writes to a protected check, or
 rewrites a baseline, waits for a person like an edit does. In a pull request, CI fails on a changed protected check
 until a person labels it (`ohc protected`).

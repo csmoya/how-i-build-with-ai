@@ -161,7 +161,7 @@ function approve(input, config) {
 export function atStart(input, config) {
   const m = ['resume', 'compact'].includes(input.source) ? null : memory(config.root);
   const head = m && git(config.root, 'rev-parse', 'HEAD')?.trim();
-  if (m) for (const key of Object.keys(m.seen).filter((k) => k.startsWith(BRANCH_SAID))) delete m.seen[key];
+  if (m) for (const key of Object.keys(m.seen).filter((k) => k.startsWith(BRANCH_SAID) || k === NOT_RUN_SAID)) delete m.seen[key];
   if (head) m.seen['(base)'] = head;
   if (m) m.seen[BRANCHES_AT_START] = localBranches(config.root);
   m?.keep();
@@ -276,15 +276,27 @@ function fingerprint(root) {
   return createHash('sha256').update([git(root, 'rev-parse', 'HEAD'), ...files].join('\n')).digest('hex');
 }
 
-const runAll = (config, run) => (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root)).filter((r) => !r.ok);
+const runAll = (config, run) => (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root));
+
+// A command that passes because its tool is missing says so with a line that starts with NOT RUN. The person hears it
+// once per session: a check that is skipped in silence reads as a check that passed.
+const NOT_RUN_SAID = '(not run)';
+function notRun(results, m) {
+  const said = results.filter((r) => r.ok).flatMap((r) => lines(r.output)).filter((l) => l.startsWith('NOT RUN')).join('\n');
+  if (!said || m?.seen[NOT_RUN_SAID] === said) return '';
+  if (m) m.seen[NOT_RUN_SAID] = said;
+  return said;
+}
 
 // Runs agentHook.onStop, unless the tree is the one that last passed or that the person was already told about, and says
 // whether a failure goes back to the agent (`again`) or to the person. The rounds are counted per session, inside .git.
 function checkTurn(input, config, run) {
   const m = memory(config.root);
   const tree = m && fingerprint(config.root);
-  if (m && m.seen[CHECKED] === tree) return { failed: [], again: false, rounds: 0 };
-  const failed = runAll(config, run);
+  if (m && m.seen[CHECKED] === tree) return { failed: [], again: false, rounds: 0, missing: '' };
+  const results = runAll(config, run);
+  const failed = results.filter((r) => !r.ok);
+  const missing = notRun(results, m);
   const before = roundsSoFar(input, m);
   const again = failed.length > 0 && worthARound(input, m, before, tree);
   if (m) {
@@ -293,7 +305,7 @@ function checkTurn(input, config, run) {
     else m.seen[CHECKED] = tree;
     m.keep();
   }
-  return { failed, again, rounds: before.count || 1 };
+  return { failed, again, rounds: before.count || 1, missing };
 }
 
 const stillRed = (failed, rounds) => `The turn ended in red, and the agent had already been sent back ${rounds === 1 ? 'once' : `${rounds} times`}. Failing: ${failed.map((r) => `\`${r.command}\``).join(', ')}.`;
@@ -303,11 +315,12 @@ const stillRed = (failed, rounds) => `The turn ended in red, and the agent had a
 // (`stop_hook_active` marks the later ones). It never loops: after ROUNDS, or a round that changed no file, the turn
 // ends and the person is told.
 export function atStop(input, config, { run = runCommand } = {}) {
-  const { failed, again, rounds } = checkTurn(input, config, run);
-  if (failed.length && !again) return { ...QUIET, tell: stillRed(failed, rounds) };
+  const { failed, again, rounds, missing } = checkTurn(input, config, run);
+  if (failed.length && !again) return { ...QUIET, tell: [stillRed(failed, rounds), missing].filter(Boolean).join('\n') };
   const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config)];
   const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
-  return said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
+  const answer = said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
+  return missing ? { ...answer, tell: missing } : answer;
 }
 
 // PostToolUse: runs the configured gates and the project's own commands when a watched file was edited. Returns the
@@ -360,12 +373,13 @@ const reply = (out, value) => out(JSON.stringify(value));
 export function emit({ code, message, ask, context, tell }, input, { agent, out, err }) {
   if (context) reply(out, { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } });
   // `systemMessage` is shown to the person, not to the agent, in Claude Code and in Codex.
-  if (tell) reply(out, { systemMessage: tell });
+  const toPerson = tell ? { systemMessage: tell } : {};
   if (ask) {
     reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: agent === 'codex' ? 'deny' : 'ask', permissionDecisionReason: ask } });
     return EXIT.ok;
   }
-  if (code === HOOK_BLOCK && input.hook_event_name === 'Stop') { reply(out, { decision: 'block', reason: message }); return EXIT.ok; }
+  if (code === HOOK_BLOCK && input.hook_event_name === 'Stop') { reply(out, { decision: 'block', reason: message, ...toPerson }); return EXIT.ok; }
+  if (tell) reply(out, toPerson);
   if (message) err(message);
   return code;
 }

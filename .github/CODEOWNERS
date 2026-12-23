@@ -19,3 +19,6 @@
 /.github/                       @csmoya
 /test/triggers.test.js          @csmoya
 /test/agent-hook.test.js        @csmoya
+/test/pre-push.test.js          @csmoya
+/AGENTS.md                      @csmoya
+/CLAUDE.md                      @csmoya

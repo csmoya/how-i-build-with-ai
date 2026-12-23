@@ -166,18 +166,21 @@
       ".github/",
       "test/triggers.test.js",
       "test/agent-hook.test.js",
+      "test/pre-push.test.js",
       "example/test/acceptance.test.js",
       "example/test/event-model.test.js",
       "example/event-model/fingerprints.json",
       "harness/*baseline.json",
       "example/harness/**/*baseline.json",
       "REVIEW.md",
+      "AGENTS.md",
+      "CLAUDE.md",
       "harness/review-cases/"
     ],
     "onStop": [
       "npm test --silent",
       "npm run types --silent",
-      "test ! -x node_modules/.bin/eslint || npx eslint ."
+      "if [ -x node_modules/.bin/eslint ]; then npx eslint .; else echo 'NOT RUN: lint (ESLint is not installed)'; fi"
     ],
     "branches": true
   },
