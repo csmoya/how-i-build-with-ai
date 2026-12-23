@@ -182,7 +182,7 @@ purpose: it reads what the command says, not what it does, so a path built at ru
 nothing, so the rule above sees neither, and the package's code has run before any later check. When `package.json` is
 in `protect`, a command that names a package to add (`npm`, `pnpm`, `yarn`, `bun`), runs one the project does not have
 (`npx`, `dlx`, `npm exec`) or points at another `--registry` waits for a person. `npm install` and `npm ci` alone, and
-`npx` of something already in `node_modules`, go through. It reads the command, like the rest: an install inside a
+`npx` of something already in `node_modules` (by its name, with no version), go through. It reads the command, like the rest: an install inside a
 script is not seen, and it does not judge the package. [`.npmrc`](../.npmrc) adds that a version less than seven days
 old is not installed; that does nothing against a bad package that has been up for months.
 
