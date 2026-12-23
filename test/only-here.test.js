@@ -22,7 +22,7 @@ function pushed() {
   const { root } = tempProject({ 'code.mjs': 'one\n' });
   const far = join(temp(), 'far.git');
   git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
-  git(root, 'init', '-q', '--bare', far);
+  git(root, 'init', '-q', '--bare', '-b', 'main', far);
   git(root, 'remote', 'add', 'origin', URL_WITH_KEY);
   git(root, 'config', `url.${far}.insteadOf`, URL_WITH_KEY);
   git(root, 'push', '-q', 'origin', 'main');
