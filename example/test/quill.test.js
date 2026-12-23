@@ -79,6 +79,43 @@ test('JSON-RPC: initialize, tools/list, unknown method, notifications', () => {
   assert.deepEqual(q.handle({ jsonrpc: '2.0', id: 4, method: 'ping' }).result, {});
 });
 
+const P = 'io.modelcontextprotocol/';
+const modern = (method, params = {}, version = '2026-07-28') => ({ jsonrpc: '2.0', id: 9, method,
+  params: { ...params, _meta: { [`${P}protocolVersion`]: version, [`${P}clientCapabilities`]: {} } } });
+
+test('initialize answers with a version Quill speaks, never with one it was only asked for', () => {
+  const asked = (protocolVersion) => createQuill().handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion } }).result.protocolVersion;
+  assert.equal(asked('2025-06-18'), '2025-06-18');
+  assert.equal(asked('2025-11-25'), '2025-11-25');
+  for (const unknown of ['2099-01-01', '2026-07-28', undefined]) assert.equal(asked(unknown), '2025-11-25', String(unknown));
+});
+
+test('MCP 2026-07-28: no handshake, and every result carries the fields a client of that version needs', () => {
+  const q = createQuill();
+  const found = q.handle(modern('server/discover')).result;
+  assert.deepEqual([found.resultType, found.supportedVersions, found.capabilities, found.cacheScope], ['complete', ['2026-07-28'], { tools: {} }, 'public']);
+  assert.ok(Number.isInteger(found.ttlMs) && found.ttlMs >= 0);
+  assert.match(found.instructions, /get_overview first/);
+  assert.equal(found._meta[`${P}serverInfo`].name, 'quill');
+  const list = q.handle(modern('tools/list')).result;
+  assert.deepEqual([list.resultType, list.cacheScope, list.tools.length], ['complete', 'public', TOOLS.length]);
+  assert.ok(Number.isInteger(list.ttlMs));
+  const saved = q.handle(modern('tools/call', { name: 'add_note', arguments: { title: 'Kettle', body: 'Descale.' } })).result;
+  assert.deepEqual([saved.resultType, saved.structuredContent, saved.ttlMs], ['complete', { id: 'n1' }, undefined]);
+  for (const gone of ['initialize', 'ping']) assert.equal(q.handle(modern(gone)).error.code, -32601, gone);
+});
+
+test('MCP 2026-07-28: a version Quill does not speak and a request without its fields are refused, and nothing is saved', () => {
+  const q = createQuill();
+  const call = { name: 'add_note', arguments: { title: 'Kettle', body: 'Descale.' } };
+  const { error } = q.handle(modern('tools/call', call, '2099-01-01'));
+  assert.deepEqual([error.code, error.data], [-32022, { supported: ['2026-07-28', '2025-11-25', '2025-06-18'], requested: '2099-01-01' }]);
+  const incomplete = modern('tools/call', call);
+  delete incomplete.params._meta[`${P}clientCapabilities`];
+  assert.equal(q.handle(incomplete).error.code, -32602);
+  assert.equal(q.state.notes.length, 0);
+});
+
 test('every write tool exists, and only get_overview is always loaded', () => {
   const names = TOOLS.map((t) => t.name);
   for (const w of WRITE_TOOLS) assert.ok(names.includes(w), w);

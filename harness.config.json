@@ -192,6 +192,7 @@
       "bin/agent-hook.mjs",
       "src/config.mjs",
       "package.json",
+      ".npmrc",
       "tsconfig.json",
       "tsconfig.tests.json",
       "eslint.config.js",

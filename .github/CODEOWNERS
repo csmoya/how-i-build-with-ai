@@ -10,6 +10,7 @@
 /bin/agent-hook.mjs             @csmoya
 /src/config.mjs                 @csmoya
 /package.json                   @csmoya
+/.npmrc                         @csmoya
 /tsconfig.json                  @csmoya
 /tsconfig.tests.json            @csmoya
 /eslint.config.js               @csmoya

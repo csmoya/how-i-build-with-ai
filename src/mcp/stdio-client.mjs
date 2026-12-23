@@ -3,7 +3,13 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const PROTOCOL_VERSION = '2025-06-18';
+// MCP 2026-07-28 has no handshake: every request carries its version. Older servers need `initialize` first. The client
+// asks which one it is talking to with `server/discover`, as the specification says to do over stdio.
+const VERSION = '2026-07-28';
+const HANDSHAKE_VERSION = '2025-06-18';
+const META = 'io.modelcontextprotocol/';
+// Header mismatch, missing capability, unsupported version: only a server of the new era answers with these.
+const MODERN_ERRORS = [-32020, -32021, -32022];
 
 function settle(pending, line) {
   let msg;
@@ -11,7 +17,7 @@ function settle(pending, line) {
   const waiter = pending.get(msg.id);
   if (!waiter) return;
   pending.delete(msg.id);
-  if (msg.error) waiter.reject(new Error(`${msg.error.code}: ${msg.error.message}`));
+  if (msg.error) waiter.reject(Object.assign(new Error(`${msg.error.code}: ${msg.error.message}`), { rpc: msg.error }));
   else waiter.resolve(msg.result);
 }
 
@@ -22,7 +28,26 @@ function rejectAll(pending, reason) {
 
 export const textOf = (result) => (result?.content ?? []).map((c) => c.text ?? '').join('\n');
 
-export async function connectStdio({ command, args = [], env = {}, cwd = process.cwd(), clientName = 'how-i-build-with-ai' }) {
+const noCommonVersion = (reason, supported = []) => new Error(`${reason} (this client speaks ${VERSION} and ${HANDSHAKE_VERSION}; the server says ${supported.join(', ') || 'nothing'})`);
+
+// What the server says about itself, or null when it is of the handshake era: any other error, or no answer in time.
+// shortcut: a server that exits on a request before `initialize` is not started again; do that if one turns up.
+async function discover(request, meta, probeMs) {
+  let timer;
+  const silence = new Promise((resolve) => { timer = setTimeout(resolve, probeMs, null); });
+  try {
+    const found = await Promise.race([request('server/discover', { _meta: meta }), silence]);
+    if (!found || found.supportedVersions?.includes(VERSION)) return found;
+    if (found.supportedVersions?.includes(HANDSHAKE_VERSION)) return null;
+    throw noCommonVersion('No MCP version in common', found.supportedVersions);
+  } catch (e) {
+    if (!e.rpc) throw e;
+    if (MODERN_ERRORS.includes(e.rpc.code)) throw noCommonVersion(e.message, e.rpc.data?.supported);
+    return null;
+  } finally { clearTimeout(timer); }
+}
+
+export async function connectStdio({ command, args = [], env = {}, cwd = process.cwd(), clientName = 'how-i-build-with-ai', probeMs = 5000 }) {
   const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   const pending = new Map();
   let nextId = 0;
@@ -37,13 +62,21 @@ export async function connectStdio({ command, args = [], env = {}, cwd = process
     pending.set(id, { resolve, reject });
     send({ jsonrpc: '2.0', id, method, params });
   });
-  const initialized = await request('initialize', { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: clientName, version: '1' } });
-  send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  const clientInfo = { name: clientName, version: '1' };
+  const meta = { [`${META}protocolVersion`]: VERSION, [`${META}clientInfo`]: clientInfo, [`${META}clientCapabilities`]: {} };
+  let found, initialized;
+  try {
+    found = await discover(request, meta, probeMs);
+    initialized = found ? { ...found, protocolVersion: VERSION, serverInfo: found._meta?.[`${META}serverInfo`] }
+      : await request('initialize', { protocolVersion: HANDSHAKE_VERSION, capabilities: {}, clientInfo });
+  } catch (e) { child.kill(); throw e; }
+  if (!found) send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  const ask = found ? (method, params = {}) => request(method, { ...params, _meta: { ...params._meta, ...meta } }) : request;
   return {
     initialized,
-    request,
-    listTools: async () => (await request('tools/list')).tools,
-    callTool: (name, args = {}) => request('tools/call', { name, arguments: args }),
+    request: ask,
+    listTools: async () => (await ask('tools/list')).tools,
+    callTool: (name, args = {}) => ask('tools/call', { name, arguments: args }),
     close: () => new Promise((resolve) => { child.once('exit', resolve); child.stdin.end(); }),
   };
 }

@@ -56,3 +56,46 @@ test('serverSpec makes file arguments absolute and leaves the rest alone', () =>
   assert.deepEqual(spec.env, { A: '1', B: '2' });
   assert.deepEqual(stateEnv({ server: { stateEnv: null } }, '/x'), {});
 });
+
+// A server of one era or the other, or of neither, in a few lines: what it answers to each method.
+const P = 'io.modelcontextprotocol/';
+const fake = (answer) => ({ command: process.execPath, args: ['-e', `
+  const answer = ${answer};
+  require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+    const m = JSON.parse(line);
+    const r = m.id === undefined ? null : answer(m, m.params?._meta?.['${P}protocolVersion']);
+    if (r) console.log(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r }));
+  });`] });
+const TOOL = `{ name: 'a', description: 'b', inputSchema: { type: 'object' } }`;
+const refuse = `{ error: { code: -32022, message: 'Unsupported protocol version', data: { supported: ['2027-01-01'] } } }`;
+
+test('a server that only speaks MCP 2026-07-28 is read without a handshake', async () => {
+  const spec = fake(`(m, version) => version !== '2026-07-28' ? ${refuse}
+    : m.method === 'server/discover' ? { result: { resultType: 'complete', supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, _meta: { '${P}serverInfo': { name: 'new' } } } }
+    : m.method === 'tools/list' ? { result: { resultType: 'complete', tools: [${TOOL}] } }
+    : { result: { resultType: 'complete', content: [{ type: 'text', text: JSON.stringify(m.params.arguments) + typeof m.params._meta['${P}clientCapabilities'] }] } }`);
+  await withServer(spec, async (c) => {
+    assert.deepEqual([c.initialized.protocolVersion, c.initialized.serverInfo.name], ['2026-07-28', 'new']);
+    assert.deepEqual((await c.listTools()).map((t) => t.name), ['a']);
+    assert.equal(textOf(await c.callTool('a', { x: 1 })), '{"x":1}object');
+  });
+});
+
+test('a server that only speaks the older MCP still gets its handshake, whether it refuses the probe or says nothing', async () => {
+  for (const unknown of [`{ error: { code: -32601, message: 'no' } }`, `{ error: { code: -32602, message: 'before initialize' } }`, 'null']) {
+    const spec = { ...fake(`(m, version) => version ? ${unknown} : m.method === 'initialize' ? { result: { protocolVersion: m.params.protocolVersion, serverInfo: { name: 'old' } } } : { result: { tools: [${TOOL}] } }`), probeMs: 1500 };
+    await withServer(spec, async (c) => {
+      assert.deepEqual([c.initialized.protocolVersion, c.initialized.serverInfo.name], ['2025-06-18', 'old'], unknown);
+      assert.equal((await c.listTools()).length, 1);
+    });
+  }
+});
+
+test('a modern server with no version in common says so, instead of being tried with a handshake it does not have', async () => {
+  await assert.rejects(withServer(fake(`() => (${refuse})`), () => assert.fail('connected')), /-32022.*2027-01-01/);
+  await assert.rejects(withServer(fake(`() => ({ result: { supportedVersions: ['2027-01-01'] } })`), () => assert.fail('connected')), /2027-01-01/);
+});
+
+test('Quill is read in its current version by the client every gate uses', async () => {
+  await withServer(serverSpec(loadConfig({ cwd: ROOT })), async (c) => assert.equal(c.initialized.protocolVersion, '2026-07-28'));
+});

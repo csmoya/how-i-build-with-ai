@@ -107,10 +107,52 @@ const WRITES = /(?:^|[\s;&|(`])(?:sed\s+(?:-\w*i|--in-place)|perl\s+-\w*i|tee|mv
 const REWRITES_BASELINE = /--(?:fix-baseline|write-baseline|pin|grandfather)\b/;
 const WORD_BREAK = /[\s'"`;|&<>()=,]+/;
 
+// Packages. An install changes package.json without naming it, and `npx` changes nothing at all, so neither is seen by
+// WRITES. Only a command that starts with the package manager counts: the same words inside a commit message do not.
+const PACKAGE_MANAGER = /(?:^|[;&|(`\n]|\b(?:ba|z)?sh\s+-\w*c\s+["']?)\s*(?:sudo\s+|\w+=\S*\s+)*(npm|pnpm|yarn|bun|npx|bunx)(?=\s)([^;&|)`\n]*)/g;
+const INSTALLS = /^(?:install|i|in|add|create|init|dlx)$/;
+const TAKES_VALUE = /^(?:--prefix|--dir|--cwd|--workspace|--filter|--omit|--include|--tag|--loglevel|-C|-w)$/;
+
+const words = (text) => text.replace(/\d?>+\s*\S*/g, ' ').split(/[\s'"]+/).filter(Boolean)
+  .filter((w, i, all) => !TAKES_VALUE.test(w) && !TAKES_VALUE.test(all[i - 1] ?? ''));
+const nameOf = (spec) => spec.replace(/(?<=.)@.*$/, '');
+
+// What `npx` and its relatives would download: nothing when the project already has it, or when told not to.
+function downloads(args, root) {
+  if (args.some((w) => /^--no(?:-install)?$/.test(w))) return null;
+  // What follows the program's name is for the program: the -p of `npx tsc -p tsconfig.json` names no package.
+  const at = args.findIndex((w, i) => !w.startsWith('-') && !/^(?:-p|--package)$/.test(args[i - 1] ?? ''));
+  const own = at < 0 ? args : args.slice(0, at);
+  const named = own.findIndex((w) => /^(?:-p|--package)(?:=|$)/.test(w));
+  const spec = named < 0 ? args[at] : own[named].split('=')[1] ?? own[named + 1];
+  const place = named < 0 ? 'node_modules/.bin' : 'node_modules';
+  return spec && !existsSync(join(root, place, nameOf(spec))) ? spec : null;
+}
+
+function broughtBy(manager, args, root) {
+  const registry = args.find((w) => w.startsWith('--registry'));
+  if (registry) return `packages from another source (${registry})`;
+  if (/x$/.test(manager)) return downloads(args, root);
+  const [verb, ...rest] = args.slice(Math.max(0, args.findIndex((w) => !w.startsWith('-'))));
+  if (verb === 'exec' || verb === 'x') return downloads(rest, root);
+  return INSTALLS.test(verb ?? '') ? rest.find((w) => !w.startsWith('-')) ?? null : null;
+}
+
+// The first package a command line would bring into the project or run from the registry; null when there is none.
+export function broughtIn(command, root) {
+  for (const [, manager, rest] of command.matchAll(PACKAGE_MANAGER)) {
+    const found = broughtBy(manager, words(rest), root);
+    if (found) return found;
+  }
+  return null;
+}
+
 function shellAsk(input, config) {
   const command = shellCommand(input);
   if (!command) return null;
   if (REWRITES_BASELINE.test(command)) return 'this command rewrites a baseline, which is a protected check. A baseline moves when a person decides it does: say why you think it should.';
+  const brought = protectedFile(join(config.root, 'package.json'), config) ? broughtIn(command, config.root) : null;
+  if (brought) return `this command brings in ${brought}, and its code can run before anyone looks at it. Say what it is for and what else would do; a person decides.`;
   if (!WRITES.test(command)) return null;
   const cwd = input.cwd ?? process.cwd();
   const file = command.split(WORD_BREAK).filter(Boolean).map((w) => resolve(cwd, w)).find((f) => protectedFile(f, config));

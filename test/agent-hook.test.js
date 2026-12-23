@@ -443,3 +443,35 @@ test('the flags that rewrite a baseline wait for a person too, whatever file the
   assert.equal(settings.hooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit|Bash');
   assert.equal(settings.hooks.PostToolUse[0].matcher, 'Edit|Write|MultiEdit');
 });
+
+// ---- Packages. `npm install x` changes package.json without naming it, and the package's code runs before any later check.
+
+const withPackages = () => {
+  const { config, root } = guarded();
+  mkdirSync(`${root}/node_modules/.bin`, { recursive: true });
+  writeFileSync(`${root}/node_modules/.bin/tsc`, '');
+  return { root, config: { ...config, agentHook: { ...config.agentHook, protect: ['package.json'] } } };
+};
+
+test('a command that brings in a package waits for a person, before its code can run', async () => {
+  const { config, root } = withPackages();
+  for (const command of ['npm install left-pad', 'npm i -D left-pad@1.3.0', 'cd app && npm add "left-pad"', 'npm --silent install left-pad', 'CI=1 npm i left-pad 2>&1 | tail -3',
+    'sh -c "npm i left-pad"', 'pnpm add left-pad', 'yarn add left-pad', 'bun add left-pad', 'npx -y left-pad', 'npx --package=left-pad pad', 'npx -y -p github:acme/left-pad pad',
+    'npm exec -- left-pad', 'pnpm dlx left-pad', 'npm create left-pad', 'npm uninstall x; npm install left-pad']) {
+    assert.match((await decide(shell(command, root), config)).ask ?? '', /brings in (?:github:acme\/)?left-pad/, command);
+  }
+  assert.match((await decide(shell('npm ci --registry=https://example.test', root), config)).ask ?? '', /--registry/);
+});
+
+test('installing what the project already names, and running what is already installed, asks nothing', async () => {
+  const { config, root } = withPackages();
+  for (const command of ['npm install', 'npm ci', 'npm install --silent > install.log 2>&1', 'npm test', 'npm run install-hooks left-pad', 'npm init -y', 'npx tsc -p tsconfig.json', 'npx tsc@5 --noEmit',
+    'npx --no-install left-pad', 'npm view left-pad version', 'grep -n "npm install left-pad" README.md', 'git commit -m "npm install left-pad"', 'yarn', 'pnpm install']) {
+    assert.deepEqual(await decide(shell(command, root), config), { code: 0, message: '' }, command);
+  }
+});
+
+test('a project that does not protect its package.json is not asked about packages', async () => {
+  const { config, root } = guarded();
+  assert.deepEqual(await decide(shell('npm install left-pad', root), config), { code: 0, message: '' });
+});

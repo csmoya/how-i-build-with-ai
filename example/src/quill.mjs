@@ -87,13 +87,44 @@ export function callTool(state, name, args = {}) {
   }
 }
 
-const METHODS = {
-  initialize: (_state, params) => ({ protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: SERVER_INFO,
-    instructions: 'Quill keeps the user\'s notes and tasks. Call get_overview first.' }),
+// Two eras of MCP. Up to 2025-11-25 a client opens with `initialize` and the version holds for the connection; from
+// 2026-07-28 there is no handshake and every request carries its version in `_meta`. Quill answers both.
+const INSTRUCTIONS = 'Quill keeps the user\'s notes and tasks. Call get_overview first.';
+const CAPABILITIES = { tools: {} };
+const HANDSHAKE_VERSIONS = ['2025-11-25', '2025-06-18'];
+const VERSIONS = ['2026-07-28'];
+const META = 'io.modelcontextprotocol/';
+// The tool list is the same for everyone and only changes with a new Quill.
+const CACHE = { ttlMs: 60_000, cacheScope: 'public' };
+
+const HANDSHAKE_METHODS = {
+  initialize: (_state, params) => ({ protocolVersion: HANDSHAKE_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : HANDSHAKE_VERSIONS[0],
+    capabilities: CAPABILITIES, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS }),
   ping: () => ({}),
   'tools/list': () => ({ tools: TOOLS }),
   'tools/call': (state, params) => callTool(state, params?.name, params?.arguments),
 };
+
+const METHODS = {
+  'server/discover': () => ({ supportedVersions: VERSIONS, capabilities: CAPABILITIES, instructions: INSTRUCTIONS, ...CACHE }),
+  'tools/list': () => ({ tools: TOOLS, ...CACHE }),
+  'tools/call': HANDSHAKE_METHODS['tools/call'],
+};
+
+const unknown = (method) => ({ error: { code: -32601, message: `Method not found: ${method}` } });
+
+function answerHandshake(state, { method, params }) {
+  const run = HANDSHAKE_METHODS[method];
+  return run ? { result: run(state, params) } : unknown(method);
+}
+
+function answer(state, { method, params }) {
+  const requested = params._meta[`${META}protocolVersion`];
+  if (!VERSIONS.includes(requested)) return { error: { code: -32022, message: 'Unsupported protocol version', data: { supported: [...VERSIONS, ...HANDSHAKE_VERSIONS], requested } } };
+  if (!params._meta[`${META}clientCapabilities`]) return { error: { code: -32602, message: `Missing ${META}clientCapabilities in _meta` } };
+  const run = METHODS[method];
+  return run ? { result: { resultType: 'complete', ...run(state, params), _meta: { [`${META}serverInfo`]: SERVER_INFO } } } : unknown(method);
+}
 
 // One JSON-RPC message in, one response out (null for notifications).
 export function createQuill(state = emptyState()) {
@@ -101,9 +132,9 @@ export function createQuill(state = emptyState()) {
     state,
     handle(msg) {
       if (msg.id === undefined) return null;
-      const method = METHODS[msg.method];
-      if (!method) return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } };
-      return { jsonrpc: '2.0', id: msg.id, result: method(state, msg.params) };
+      /** @type {{ result?: any, error?: { code: number, message: string, data?: any } }} */
+      const said = msg.params?._meta?.[`${META}protocolVersion`] === undefined ? answerHandshake(state, msg) : answer(state, msg);
+      return { jsonrpc: '2.0', id: msg.id, ...said };
     },
   };
 }

@@ -33,7 +33,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Layer 0 · lint
-        run: npx --yes eslint@9 .
+        run: npx --yes eslint@9.39.5 .
       - name: Layer 0 · types (JavaScript checked by the TypeScript compiler)
         run: npm run types
       # npm test also runs the example's golden promises (layer 8) and its permissions matrix (layer 9).
@@ -109,5 +109,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install --no-save @stryker-mutator/core
+      - run: npm install --no-save @stryker-mutator/core@10.1.1
       - run: npx stryker run example/stryker.config.json

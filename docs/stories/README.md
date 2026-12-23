@@ -12,6 +12,17 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: the harness spoke an MCP that Claude Code had left behind
+
+MCP 2026-07-28 removed the `initialize` handshake, and Claude Code asks local servers for that version first. The
+client behind `ohc discovery`, `ohc scenarios` and `ohc differential` only knew the handshake: it could not read a
+server that had moved on, and it checked the others by a path the assistant no longer takes. Quill, asked for a version
+that does not exist, said yes to it, and `test/` never asked. In the same reading, `npm install x` turned out to go
+past the hook that guards `package.json`. Found on 24 December 2026 by comparing the repository with the current
+specification. Checked live with Claude Code 2.1.333: before, it asked Quill for 2026-07-28, was refused and fell back
+to the handshake; now it stays on 2026-07-28. Tests: `test/mcp.test.js`; `example/test/quill.test.js`;
+`test/agent-hook.test.js`, "a command that brings in a package waits for a person, before its code can run".
+
 ## Found later: "all green" with checks that never ran
 
 The pre-push hook ended with "all green" on a machine without ESLint, where the linter had been skipped without a

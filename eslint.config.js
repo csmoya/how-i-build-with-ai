@@ -1,5 +1,5 @@
 // Layer 0: mistakes a linter catches for free in code written by agents. Not style: undefined or unused names,
-// duplicate keys, unreachable code, fallthrough. ESLint is optional; CI runs it with `npx eslint@9 .`.
+// duplicate keys, unreachable code, fallthrough. ESLint is optional; CI runs it with `npx eslint@9.39.5 .`.
 const node = Object.fromEntries(['process', 'console', 'URL', 'Buffer', 'setTimeout', 'clearTimeout', 'crypto', 'structuredClone']
   .map((name) => [name, 'readonly']));
 

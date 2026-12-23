@@ -225,7 +225,7 @@ A full Stryker run on the example (`npx -p @stryker-mutator/core stryker run exa
 4. Copy [`.githooks/pre-push`](../.githooks/pre-push) and run `git config core.hooksPath .githooks`, or use
    [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
-The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio. Layer 8
+The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio, in MCP 2026-07-28 or, for older servers, with the `initialize` handshake: the client asks first. Layer 8
 needs a model file (start from [`example/event-model/model.js`](../example/event-model/model.js)); its risk report also
 needs the name of the function that dispatches tool calls (`eventModel.trace` in the config). Layer 9 needs an adapter
 that builds the server with one owner and a few other identities (`permissions.adapter`). Layer 10 needs an adapter to
