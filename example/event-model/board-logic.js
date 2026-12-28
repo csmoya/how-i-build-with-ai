@@ -61,8 +61,12 @@
   }
 
   const ideaState = (i) => {
-    if (i.result?.verdict === 'unknown') return { cls: 'prop', text: `unknown · ${i.result.why}` };
-    if (i.result) return i.result.verdict === 'moved' ? { cls: 'moved', text: `moved · ${i.result.value}` } : { cls: 'none', text: `moved nothing · ${i.result.value}` };
+    if (i.result) {
+      const { verdict, value, why } = i.result;
+      if (verdict === 'unknown') return { cls: 'prop', text: `unknown · ${why || 'no reason given'}` };
+      const said = `${value}${why ? ` · ${why}` : ''}`;
+      return verdict === 'moved' ? { cls: 'moved', text: `moved · ${said}` } : { cls: 'none', text: `moved nothing · ${said}` };
+    }
     if (i.status === 'in' || i.status === 'done') return { cls: 'plan', text: i.status === 'done' ? 'shipped, not read yet' : 'in the plan' };
     return { cls: 'prop', text: i.status };
   };

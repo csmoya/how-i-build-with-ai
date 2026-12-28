@@ -69,6 +69,9 @@ test('an idea is moved, moved nothing, unknown, in the plan or only proposed', (
   assert.deepEqual(B.ideaState({ result: { verdict: 'moved', value: '78 %' } }), { cls: 'moved', text: 'moved · 78 %' });
   assert.equal(B.ideaState({ result: { verdict: 'no-effect', value: '42 %' } }).cls, 'none');
   assert.deepEqual(B.ideaState({ result: { verdict: 'unknown', why: 'no data' } }), { cls: 'prop', text: 'unknown · no data' });
+  assert.equal(B.ideaState({ result: { verdict: 'unknown' } }).text, 'unknown · no reason given');
+  assert.equal(B.ideaState({ result: { verdict: 'moved', value: '42 %', why: 'half the way' } }).text, 'moved · 42 % · half the way');
+  assert.equal(B.ideaState({ result: { verdict: 'no-effect', value: '42 %', why: 'too few' } }).text, 'moved nothing · 42 % · too few');
   assert.equal(B.ideaState({ status: 'done' }).text, 'shipped, not read yet');
   assert.equal(B.ideaState({ status: 'in' }).text, 'in the plan');
   assert.deepEqual(B.ideaState({ status: 'proposed' }), { cls: 'prop', text: 'proposed' });

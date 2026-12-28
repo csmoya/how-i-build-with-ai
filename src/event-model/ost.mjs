@@ -64,10 +64,15 @@ export function noEffectSlices(model) {
   return model.slices.filter((s) => s.for?.length && s.for.every((id) => ideas.get(id)?.result?.verdict === 'no-effect')).map((s) => s.id);
 }
 
-// A quantity as people write it: a number and, after it, its unit. Anything else ("better", "1,200") is not guessed.
+// A reason somebody wrote, or ''. The model is edited by hand, so `why` may be anything.
+const reason = ({ why }) => (typeof why === 'string' ? why.trim() : '');
+
+// A quantity as people write it: a number and, after it, its unit. Anything else ("better", "1,200", "12 000") is not
+// guessed. Nor is "1.200", which is 1200 for some and 1.2 for others; as a JavaScript number it has one reading.
 function quantity(v) {
-  const m = /^(-?\d+(?:\.\d+)?)(?![\d.,])\s*(.*)$/.exec(String(v ?? '').trim());
-  return m && { n: Number(m[1]), unit: m[2] };
+  if (typeof v === 'number') return Number.isFinite(v) ? { n: v, unit: '' } : null;
+  const m = /^(-?\d+(?:\.\d+)?)(?![\d.,]|\s*\d)\s*(.*)$/.exec(String(v ?? '').trim());
+  return m && !/^-?[1-9]\d{0,2}\.\d{3}$/.test(m[1]) ? { n: Number(m[1]), unit: m[2] } : null;
 }
 
 // Did the value get to the target? The baseline says which way the metric should go. Null when they cannot be compared.
@@ -84,23 +89,26 @@ function doubt(i) {
   const { value: v, verdict } = i.result;
   const from = i.metric?.baseline?.value, to = i.metric?.target;
   const got = reached(from, to, v);
-  if (got === null) return `NOT COMPARED ${i.id} · baseline ${from ?? '?'}, target ${to ?? '?'} and result ${v ?? '?'} cannot be compared, so nothing checks that it ${verdict === 'moved' ? 'moved' : 'had no effect'} · write the three as a number and the same unit, or say why in result.why`;
+  if (got === null) {
+    const fix = from !== undefined && from === to ? 'the target is the baseline, so there is no telling which way it should go: correct the target' : 'write the three as a number and the same unit, with no thousands separator';
+    return `NOT COMPARED ${i.id} · baseline ${from ?? '?'}, target ${to ?? '?'} and result ${v ?? '?'} cannot be compared, so nothing checks that it ${verdict === 'moved' ? 'moved' : 'had no effect'} · ${fix}, or say why in result.why`;
+  }
   if (got === (verdict === 'moved')) return null;
   return `DOUBTFUL ${i.id} · it says ${verdict}, and ${v} ${got ? 'reaches' : 'does not reach'} the target of ${to} (it was ${from}) · correct the verdict, or say why it stands in result.why`;
 }
 
 // Verdicts that do not match the target written down before the code, or that cannot be set against it. Said, never
 // refused: "moved, but short of the target" is for a person to judge, and result.why keeps the reason.
-export const doubtfulResults = (ost) => (ost?.ideas || []).filter((i) => ['moved', 'no-effect'].includes(i.result?.verdict) && !i.result.why?.trim()).map(doubt).filter(Boolean);
+export const doubtfulResults = (ost) => (ost?.ideas || []).filter((i) => ['moved', 'no-effect'].includes(i.result?.verdict) && !reason(i.result)).map(doubt).filter(Boolean);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS = ['proposed', 'in', 'done', 'out'];
 
 const inPlan = (i) => i.status === 'in' || i.status === 'done';
 
-function resultProblem({ verdict, why }) {
-  if (!['moved', 'no-effect', 'unknown'].includes(verdict)) return 'a result says moved, no-effect or unknown';
-  return verdict === 'unknown' && !why?.trim() ? 'a result that is unknown says why it cannot be told (result.why)' : null;
+function resultProblem(result) {
+  if (!['moved', 'no-effect', 'unknown'].includes(result.verdict)) return 'a result says moved, no-effect or unknown';
+  return result.verdict === 'unknown' && !reason(result) ? 'a result that is unknown says why it cannot be told (result.why)' : null;
 }
 
 function planProblems(i, ost) {
@@ -176,8 +184,14 @@ export function approvalBlock(model, sliceId) {
   return ideas.length ? `its slice serves ${ideas.map((i) => `${i.id} (${i.status})`).join(', ')}, none in the plan` : 'its slice serves no idea of the tree';
 }
 
+function resultText(result) {
+  const why = reason(result);
+  if (result.verdict === 'unknown') return `unknown: ${why || 'no reason given'}`;
+  return `${result.verdict} (${result.value})${why ? `: ${why}` : ''}`;
+}
+
 function stateOf(i, today) {
-  if (i.result) return i.result.verdict === 'unknown' ? `unknown: ${i.result.why}` : `${i.result.verdict} (${i.result.value})${i.result.why ? `: ${i.result.why}` : ''}`;
+  if (i.result) return resultText(i.result);
   const on = readOn(i);
   return on ? `read on ${on}${on <= today ? ' · due' : ''}` : '';
 }

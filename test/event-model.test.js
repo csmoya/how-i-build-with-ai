@@ -511,7 +511,7 @@ test('doubtfulResults: a verdict is set against the target, whichever way the me
   const said = (baseline, target, value, verdict, more = {}) => ostMod.doubtfulResults(TREE([IDEA({ status: 'done',
     metric: { name: 'm', baseline: { value: baseline }, target, readAfterDays: 28 }, result: { value, verdict, ...more } })]));
   for (const agrees of [['41 %', '50 %', '50 %', 'moved'], ['41 %', '50 %', '42 %', 'no-effect'], ['3 a month', '0', '0 a month', 'moved'],
-    ['3 a month', '1 a month', '2 a month', 'no-effect'], [1.5, 2, 2.5, 'moved'], ['-3', '-1', '-1', 'moved']]) {
+    ['3 a month', '1 a month', '2 a month', 'no-effect'], [1.5, 2, 2.5, 'moved'], [1.125, 2, 2.125, 'moved'], ['0.125 s', '0.1 s', '0.095 s', 'moved'], ['1.25 s', '1 s', '0.9 s', 'moved'], ['-3', '-1', '-1', 'moved']]) {
     assert.deepEqual(said(...agrees), [], agrees.join(' · '));
   }
   assert.match(said('41 %', '50 %', '42 %', 'moved')[0], /^DOUBTFUL A-1 · it says moved, and 42 % does not reach the target of 50 % \(it was 41 %\)/);
@@ -523,9 +523,13 @@ test('doubtfulResults: a verdict is set against the target, whichever way the me
 test('doubtfulResults: what cannot be compared is said, never taken as agreeing', () => {
   const said = (baseline, target, value) => ostMod.doubtfulResults(TREE([IDEA({ metric: { baseline: { value: baseline }, target }, result: { value, verdict: 'moved' } })]));
   for (const odd of [['41 %', '50 %', 'better'], ['41 %', '50 %', undefined], ['41 %', '50 %', '0.42'], ['41 %', '50', '55 %'], ['1,200', '1,500', '1,600'],
+    ['1.200 ms', '800 ms', '700 ms'], ['900 €', '1.200 €', '1.300 €'], ['12 000', '15 000', '16 000'], ['1.2.3', '2', '3'],
     ['41 %', '41 %', '60 %'], [undefined, '50 %', '55 %']]) {
     assert.match(said(...odd)[0] ?? '', /^NOT COMPARED A-1 · /, odd.join(' · '));
   }
+  assert.match(said('41 %', '50 %', 'better')[0], /cannot be compared, so nothing checks that it moved · write the three as a number and the same unit/);
+  assert.match(said('41 %', '41 %', '60 %')[0], /the target is the baseline, so there is no telling which way/);
+  assert.match(ostMod.doubtfulResults(TREE([IDEA({ result: { value: 'same', verdict: 'no-effect' } })]))[0], /nothing checks that it had no effect/);
   assert.deepEqual(ostMod.doubtfulResults(undefined), []);
   assert.deepEqual(ostMod.doubtfulResults(TREE([IDEA(), IDEA({ result: { verdict: 'meh' } })])), []);
 });
@@ -537,6 +541,18 @@ test('ohc event-model says which verdict does not match its target, and does not
   const s = sink();
   assert.equal(await run([], { config, out: s.out }), 0, s.text());
   assert.match(s.text(), /DOUBTFUL A-1 · it says moved, and 1 does not reach the target of 2/);
+});
+
+test('a why that is not a text is no reason, and does not stop the report', () => {
+  for (const why of [' ', 5, ['a', 'b'], {}, null]) {
+    const short = IDEA({ result: { value: '1', verdict: 'moved', why } });
+    assert.match(ostMod.doubtfulResults(TREE([short]))[0], /^DOUBTFUL A-1/, JSON.stringify(why));
+    const m = /** @type {any} */ ({ slices: [{ id: 's', for: ['A-1'] }], ost: TREE([IDEA({ result: { verdict: 'unknown', why } })]) });
+    assert.match(ostMod.checkOst(m, { today: '2026-11-02' })[0], /says why it cannot be told/, JSON.stringify(why));
+    assert.match(ostMod.treeText(m, '2026-11-02'), /unknown: no reason given/);
+  }
+  const m = /** @type {any} */ ({ slices: [], ost: TREE([IDEA({ result: { value: '1', verdict: 'moved', why: 'half the way' } })]) });
+  assert.match(ostMod.treeText(m, '2026-11-02'), /moved \(1\): half the way$/);
 });
 
 test('approvalBlock: a promise is approved only when its slice serves an idea in the plan', () => {

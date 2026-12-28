@@ -2,7 +2,8 @@
 //
 //   ohc event-model            check the model: ids, lanes, reads, decisions, cited scenarios and tests, tool names,
 //                              and that no golden promise was reworded since its fingerprint was pinned. It also names,
-//                              without failing, the events no slice reads
+//                              without failing, the events no slice reads and the results whose verdict does not match the
+//                              target (DOUBTFUL) or cannot be set against it (NOT COMPARED)
 //   ohc event-model --gherkin  write the promises as Gherkin .feature files, in the language of the business, for a
 //                              person to read and approve without opening code. The check fails while they are stale.
 //   ohc event-model --approve ID [--by NAME]

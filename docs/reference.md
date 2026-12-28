@@ -807,7 +807,8 @@ DOUBTFUL FORGET-1 · it says moved, and 42 % does not reach the target of 50 % (
 ```
 
 Values are compared when the baseline, the target and the result are a number and the same unit (`3 a month`, `41 %`; a
-`0` needs no unit). Anything else, thousands separators included, is said to be `NOT COMPARED` rather than guessed.
+`0` needs no unit). Anything else is said to be `NOT COMPARED` rather than guessed: thousands separators, `1.200`
+included, because it is 1200 for some readers and 1.2 for others, and a target equal to its baseline.
 
 The board shows the tree above the slices (**Why: the tree**): click an idea and only the slices that build it stay
 lit. Quill's tree is an example with invented numbers, labelled as such in the model; in a real project each number
