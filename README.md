@@ -9,14 +9,14 @@
 | Claude opened a note and was handed its id, not its text | All green | [Real Claude using the tools](docs/stories/README.md#found-later-claude-was-handed-the-notes-id-not-the-note) |
 
 Quill is the small notes server in this repository. Quill is invented: it was built for this repository and has no users. The bugs were not:
-the agent wrote them into Quill's code, they lost real notes on disk while the tests stayed green, and each link has the evidence, the commit and the fix.
+the agent wrote them into Quill's code, in real runs they lost notes on disk while the tests stayed green, and each link has the evidence, the commit and the fix.
 
 I am Carlos Moya, a product manager. I am building Memory Brain, an MCP (Model Context Protocol) server that gives AI
 assistants a memory of your work: about 18,000 lines of JavaScript, most of them written by Claude. When the same agent writes the code and the
 tests, a green suite only proves that it agrees with itself. This repository is what I put around it: `ohc`, a command
 line of checks you can run on your own project, and the way I decide what the agent builds. Each thing the product
 promises a user is one sentence (given, when, then) with a test that must be seen failing first. I call them promises;
-the golden ones are those that must never break.
+the golden ones are those that must never break. [How to write them](docs/reference.md#event-model-the-business-as-tests).
 
 **[See it break in your browser](https://csmoya.github.io/how-i-build-with-ai/)**, with nothing to install ([source](docs/index.html)).
 
@@ -24,8 +24,8 @@ the golden ones are those that must never break.
 
 The same thing happened in production. An assistant tried to save an article to Memory Brain. It looks for a tool by
 searching the tool list with the user's words; the search gave it five tools, and none could save it. The tests were green because none asked an assistant
-to find the tool. I changed how the tools are described and measured again with requests I had not used while changing
-them: in Memory Brain, the right tool was in the first five results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
+to find the tool. I changed how the tools are described and measured again with 62 requests I had not used while
+changing them: in Memory Brain, the right tool was in the first five results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
 those numbers mean and what they do not. Memory Brain's code stays private; what I learned from it is here.
 
 ## Try it in two minutes
@@ -63,12 +63,14 @@ What fails is a promise to the user, in a sentence anyone on the team can read. 
 ![The loop: decide the promise, see its test fail, delegate the code, gate every push, read real usage, decide again](docs/img/how-i-build.svg)
 
 The person decides at both ends: what the product promises before the agent writes code, and what to build next once
-people use it. In between, a promise does not count until its test has been seen failing, and an agent's edit to a
-protected check waits for a person's yes.
+people use it. In between, a promise does not count until its test has been seen failing, and when the agent (Claude Code or Codex)
+tries to edit a protected check, the edit waits for a person's yes. Protected checks are the files you list in
+`harness.config.json`: tests, baselines, the hook itself ([how](docs/agent-hook.md)).
 
 ## Use it on your project
 
-Look at your own repository without installing anything:
+`ohc` needs Node 22. `only-here`, `branches` and the hooks work on any Git repository; `complexity` and `crap` read
+JavaScript. Look at your own repository without installing anything:
 
 ```bash
 # the most complex functions
@@ -96,8 +98,9 @@ agent and does not replace one: it checks what whichever agent you use has writt
 
 ## When each check runs
 
-Before every push (after `npm run hooks`) and in CI: the tests, `ohc complexity`, `ohc crap`, `ohc stryker-ranges`,
-`ohc retrieval`, `ohc discovery`, `ohc event-model`, `ohc permissions` and `ohc english`. A test fails if one stops
+Before every push (after `npm run hooks`) and in CI: the tests; complexity that may not grow (`ohc complexity`,
+`ohc crap`); the mutation setup (`ohc stryker-ranges`); search quality (`ohc retrieval`, `ohc discovery`); the promises
+(`ohc event-model`); who can see what (`ohc permissions`); and code in English (`ohc english`). A test fails if one stops
 running, and the agent cannot skip the hook with `git push --no-verify`. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
 machine, against a list of names that Git ignores. [The full table](docs/reference.md#when-each-check-runs) says what runs where.
 
@@ -111,9 +114,14 @@ machine, against a list of names that Git ignores. [The full table](docs/referen
 - Two more stories: [0 of 3 in Spanish with a green gate](docs/stories/quill-spanish-queries.md) and
   [deleting a note](docs/stories/quill-delete-a-note.md). Quill's usage numbers are invented, and marked where they appear.
 
+## Contributing
+
 If you work on this repository with Claude Code, it writes with [ponytail](https://github.com/DietrichGebert/ponytail),
 someone else's plugin, pinned to a release. Install it once per clone with
 `claude plugin install ponytail@ponytail --scope local` ([why](docs/agent-hook.md#how-the-agent-writes-ponytail-not-a-copy)).
+
+Maintained: when a failure gets past these checks, it goes into [What I got wrong](docs/stories/README.md) with the
+check that now stops it.
 
 Built by **Carlos Moya** ([@csmoya](https://github.com/csmoya)). See also
 [Open Company Brain](https://github.com/csmoya/open-company-brain). MIT licensed.
