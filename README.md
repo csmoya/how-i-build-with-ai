@@ -18,6 +18,13 @@ line of checks you can run on your own project, and the way I decide what the ag
 
 **[See it break in your browser](https://csmoya.github.io/how-i-build-with-ai/)**, with nothing to install ([source](docs/index.html)).
 
+## Where it comes from: a failure in production
+
+In production, an assistant tried to save an article to Memory Brain. It found five tools, and none could save it. I
+changed how the tools are described and measured again on queries I had not worked on: the right one was in the first five
+results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
+those numbers mean and what they do not. Memory Brain's code stays private; what I learned from it is here.
+
 ## Try it in two minutes
 
 ![ci](https://github.com/csmoya/how-i-build-with-ai/actions/workflows/ci.yml/badge.svg)
@@ -86,18 +93,10 @@ agent and does not replace one: it checks what whichever agent you use has writt
 
 ## When each check runs
 
-On your machine before a push, once you run `npm run hooks`, and in CI on `main` and on pull requests: the tests and
-`ohc complexity`, `ohc crap`, `ohc stryker-ranges`, `ohc retrieval`, `ohc discovery`, `ohc event-model`,
-`ohc permissions` and `ohc english`. Before a push, and in `ohc checks`, `ohc private` looks for the names of a local list
-that Git ignores, so nothing private is published. What costs money or needs a person's judgment runs only when you ask for it.
-[The full table](docs/reference.md#when-each-check-runs) says what runs where, and a test fails if one of these stops running.
-
-## Where it comes from
-
-In production, an assistant tried to save an article to Memory Brain. It found five tools, and none could save it. I
-changed how the tools are described and measured again on queries I had not worked on: the right one was in the first five
-results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
-those numbers mean and what they do not. Memory Brain's code stays private; what I learned from it is here.
+Before every push (after `npm run hooks`) and in CI: the tests, `ohc complexity`, `ohc crap`, `ohc stryker-ranges`,
+`ohc retrieval`, `ohc discovery`, `ohc event-model`, `ohc permissions` and `ohc english`. A test fails if one stops
+running. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
+machine, against a list of names that Git ignores. [The full table](docs/reference.md#when-each-check-runs) says what runs where.
 
 ## Keep reading
 
