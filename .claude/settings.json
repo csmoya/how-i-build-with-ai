@@ -3,7 +3,9 @@
     "deny": [
       "Edit(/harness/*baseline.json)",
       "Edit(/example/harness/**/*baseline.json)",
-      "Edit(/example/event-model/fingerprints.json)"
+      "Edit(/example/event-model/fingerprints.json)",
+      "Bash(git push --no-verify*)",
+      "Bash(git push * --no-verify*)"
     ]
   },
   "hooks": {

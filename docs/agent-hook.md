@@ -30,6 +30,9 @@ The baselines and the fingerprints also have `deny` rules in `.claude/settings.j
 with a flag, so there is nothing to ask: Claude Code refuses the edit, and also the shell commands it can read
 (`sed`, `tee`, a redirect). It does not see the same change inside `sh -c` or made by a program called by its path.
 
+`git push --no-verify`, anywhere in the command, is denied too: with no CI that blocks, the pre-push hook is the only gate,
+and that flag skips it. A person can still push with it from their own terminal.
+
 **If the hook itself breaks, nothing passes as checked.** A `harness.config.json` that does not parse, or a gate that
 throws, used to end the script with exit code 1, which Claude Code treats as a broken hook and ignores. Now an edit
 waits for a person, the failure is handed to the agent after an edit and at the end of the turn, and the script never
