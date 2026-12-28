@@ -8,21 +8,24 @@
 | One malformed tag was saved, and from then on every search killed the server | All green | [Rules written from the tool's own contract](docs/stories/README.md#found-later-quill-accepted-what-its-own-schemas-forbid) |
 | Claude opened a note and was handed its id, not its text | All green | [Real Claude using the tools](docs/stories/README.md#found-later-claude-was-handed-the-notes-id-not-the-note) |
 
-These happened in Quill, the small notes server in this repository. Quill is invented; the bugs were not, and each link
-has the evidence, the commit and the fix.
+Quill is the small notes server in this repository. Quill is invented: it was built for this repository and has no users. The bugs were not:
+the agent wrote them into Quill's code, they lost real notes on disk while the tests stayed green, and each link has the evidence, the commit and the fix.
 
-I am Carlos Moya, a product manager. I am building Memory Brain, a server that gives AI assistants a memory of your
-work: about 18,000 lines of JavaScript, most of them written by Claude. When the same agent writes the code and the
+I am Carlos Moya, a product manager. I am building Memory Brain, an MCP (Model Context Protocol) server that gives AI
+assistants a memory of your work: about 18,000 lines of JavaScript, most of them written by Claude. When the same agent writes the code and the
 tests, a green suite only proves that it agrees with itself. This repository is what I put around it: `ohc`, a command
-line of checks you can run on your own project, and the way I decide what the agent builds.
+line of checks you can run on your own project, and the way I decide what the agent builds. Each thing the product
+promises a user is one sentence (given, when, then) with a test that must be seen failing first. I call them promises;
+the golden ones are those that must never break.
 
 **[See it break in your browser](https://csmoya.github.io/how-i-build-with-ai/)**, with nothing to install ([source](docs/index.html)).
 
 ## Where it comes from: a failure in production
 
-In production, an assistant tried to save an article to Memory Brain. It found five tools, and none could save it. I
-changed how the tools are described and measured again on queries I had not worked on: the right one was in the first five
-results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
+The same thing happened in production. An assistant tried to save an article to Memory Brain. It looks for a tool by
+searching the tool list with the user's words; the search gave it five tools, and none could save it. The tests were green because none asked an assistant
+to find the tool. I changed how the tools are described and measured again with requests I had not used while changing
+them: in Memory Brain, the right tool was in the first five results for 46 of 62 before and in 53 of 62 after. Nine still fail. [The full story](docs/stories/memory-brain-tool-discovery.md) says what
 those numbers mean and what they do not. Memory Brain's code stays private; what I learned from it is here.
 
 ## Try it in two minutes
