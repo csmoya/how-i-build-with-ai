@@ -15,8 +15,9 @@ unset $(git rev-parse --local-env-vars)
 # Deleting a remote branch pushes no code: nothing to check.
 zero=0000000000000000000000000000000000000000
 has_code=no
+sent=""
 while read -r _local sha _remote _rsha; do
-  [ "$sha" != "$zero" ] && has_code=yes
+  [ "$sha" != "$zero" ] && has_code=yes && sent="$sent $sha"
 done
 [ "$has_code" = no ] && exit 0
 
@@ -60,10 +61,12 @@ step discovery node bin/ohc.mjs discovery
 step event-model node bin/ohc.mjs event-model
 step english node bin/ohc.mjs english
 
-# Private terms from a list that stays on this machine (ohc private). 1 blocks; 2 (no list here) warns and lets it through.
+# Private terms from a list that stays on this machine, in what this push sends to this remote (ohc private). 1 blocks;
+# 2 (no list here, or something it could not read) warns and lets it through.
 echo "pre-push: private terms..." >&2
 set +e
-node bin/ohc.mjs private >"$log_dir/private.log" 2>&1
+# shellcheck disable=SC2086
+node bin/ohc.mjs private --remote "$1" $sent >"$log_dir/private.log" 2>&1
 code=$?
 set -e
 if [ $code -eq 1 ]; then

@@ -1047,26 +1047,39 @@ guess which word the code used for each thing.
 
 A public repository built next to private work can let a name slip: a client, a company, an internal tool, a person.
 A rule in `AGENTS.md` says not to, and nothing fails when an agent forgets it. `ohc private` reads a list of those names
-from a file that stays on this machine (`private.terms`, `.private-terms` by default), one per line, `#` for comments,
-and looks for each in what a push would send: every tracked file, by its name and line by line, and every commit the
-base branch on the remote does not have yet, by its message and each line it adds. A line added and removed before the
-push still goes out in its history.
+from a file that stays on this machine (`private.terms`, `.private-terms` by default, next to `harness.config.json`), one
+per line, `#` for comments, and looks for each in two places:
+
+- **The tracked files as they are on disk**, by name and line by line, so a name is caught before it is committed.
+- **Every Git object the remote does not have yet**, whole: each version of each file and its path, each commit with its message, author and committer, and each annotated tag. A line added and removed before the push,
+  or a file renamed or deleted, still goes out in the history, and is found.
+
+Before a push, the hook passes the remote and the commits it is about to send, so another branch or another remote is
+read as what it is. Run by hand, or in `ohc checks`, it reads HEAD against every remote-tracking branch.
 
 ```text
 $ ohc private
 PRIVATE  docs/plan.md:12 · line 3 of .private-terms
-PRIVATE  commit 4f2a9c1 adds to notes.md · line 5 of .private-terms
-Private · 9 terms · 232 files · 2 commits not pushed · 2 found
+PRIVATE  docs/***-roadmap.md (its name) · line 1 of .private-terms
+PRIVATE  notes.md, a version not pushed yet:4 · line 5 of .private-terms
+PRIVATE  commit 4f2a9c1 · line 2 of .private-terms
+Private · 9 terms · 232 files · 2 commits not pushed · 4 found
 ```
 
-A finding names the file and the line of the list, never the term, so the report can be pasted anywhere. Case does not
-count. A term of six characters or more matches inside any word; a shorter one only as a whole word, and one under
-three characters is refused as too common. The list must be ignored by Git and not tracked, or the check fails: the
-list would publish every name in it. With no list it cannot measure, so the hook before a push says it did not run.
-CI never runs it, because the list is not there.
+A finding names where, with a term in a file name masked, and the line of the list; it never prints a term, so the
+report can be pasted anywhere. Case and accents do not count: `Pérez`, `perez` and the same name with its accent
+encoded apart are one. A term of six characters or more matches inside any word; a shorter one only as a whole word, and
+one under three characters is refused as too common. Text in UTF-16 is read; any other file with a zero byte is read by
+its name only.
 
-It finds the names you listed, not an idea told in other words, a number or a name you did not think of. It reads the
-branch checked out, not every ref a push sends.
+The list must be ignored by Git and not tracked, or the check fails: the list would publish every name in it. With no
+list, or when Git cannot be read, it cannot measure (exit 2), and the hook before a push says so in its last line and
+lets the push through. The list lives in each working copy, so a second worktree needs its own. CI never runs it,
+because the list is not there.
+
+It finds the names you listed, not an idea told in other words, a number, or a name you did not think of. It does not
+match spellings that differ in letters (`Straße` and `Strasse`), nor a term split across two lines. It reads what a
+push sends, not files Git LFS keeps elsewhere, of which it sees only the pointer.
 
 ### Trend
 

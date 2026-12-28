@@ -17,12 +17,12 @@ function push({ installed, realDiscovery, privateTerms = 0, tests = 'true', loca
   mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
   cpSync(HOOK, join(root, 'pre-push'));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { test: tests, types: 'true' } }));
-  writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : process.argv[2] === 'private' ? ${privateTerms} : 0);\n`);
+  writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : process.argv[2] === 'private' ? (process.argv.slice(3).join(' ') === '--remote origin 1111' ? ${privateTerms} : 9) : 0);\n`);
   for (const name of installed) {
     writeFileSync(join(root, 'node_modules/.bin', name), '#!/bin/sh\nexit 0\n');
     chmodSync(join(root, 'node_modules/.bin', name), 0o755);
   }
-  const r = spawnSync('sh', ['pre-push'], { cwd: root, encoding: 'utf8', input: 'refs/heads/x 1111 refs/heads/x 2222\n', env: { ...process.env, TMPDIR: root, LC_ALL: locale } });
+  const r = spawnSync('sh', ['pre-push', 'origin', 'https://example.com/x.git'], { cwd: root, encoding: 'utf8', input: 'refs/heads/x 1111 refs/heads/x 2222\n', env: { ...process.env, TMPDIR: root, LC_ALL: locale } });
   return { code: r.status, last: r.stderr.trimEnd().split('\n').at(-1) };
 }
 

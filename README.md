@@ -88,8 +88,8 @@ agent and does not replace one: it checks what whichever agent you use has writt
 
 On your machine before a push, once you run `npm run hooks`, and in CI on `main` and on pull requests: the tests and
 `ohc complexity`, `ohc crap`, `ohc stryker-ranges`, `ohc retrieval`, `ohc discovery`, `ohc event-model`,
-`ohc permissions` and `ohc english`. Before a push only, `ohc private` looks for the names of a local list that Git
-ignores, so nothing private is published. What costs money or needs a person's judgment runs only when you ask for it.
+`ohc permissions` and `ohc english`. Before a push, and in `ohc checks`, `ohc private` looks for the names of a local list
+that Git ignores, so nothing private is published. What costs money or needs a person's judgment runs only when you ask for it.
 [The full table](docs/reference.md#when-each-check-runs) says what runs where, and a test fails if one of these stops running.
 
 ## Where it comes from
