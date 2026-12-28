@@ -48,12 +48,17 @@ function contentOf(root, except = []) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+// Why a command that exited 0 still did not check everything, or '' when it did.
+function leftOut(output, lines) {
+  const said = lines.find((l) => l.startsWith('NOT RUN'));
+  return said ? said.replace(/^NOT RUN:?\s*/, '') || 'it does not say why' : skippedTests(output);
+}
+
 function runCheck(name, command, root) {
   const r = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', maxBuffer: 2 ** 26 });
   const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   const lines = output.split('\n').map((l) => l.trim()).filter(Boolean);
-  const said = lines.find((l) => l.startsWith('NOT RUN'));
-  const missing = r.status === 0 && (said ? said.replace(/^NOT RUN:?\s*/, '') || 'it does not say why' : skippedTests(output));
+  const missing = r.status === 0 && leftOut(output, lines);
   if (missing) return { name, command, result: 'NOT RUN', why: missing };
   if (r.status === 0) return { name, command, result: 'passed', why: '' };
   if (r.status === EXIT.notMeasured && OHC.test(command)) return { name, command, result: 'NOT RUN', why: lines.at(-1) ?? 'could not measure' };
@@ -118,16 +123,19 @@ function whereOf(root, content) {
   return `content ${content.slice(0, 12)}${content === git(root, ['rev-parse', 'HEAD^{tree}']) ? '' : ' (not committed)'}`;
 }
 
+function cannotStart({ run: always, byHand }, asked) {
+  const unknown = asked.find((name) => !Object.hasOwn(byHand, name));
+  if (unknown) return `no check run by hand is called ${unknown} (checks.byHand has: ${Object.keys(byHand).join(', ') || 'none'})`;
+  return Object.keys(always).length ? null : 'checks.run in harness.config.json lists no commands';
+}
+
 /** @param {string[]} argv @param {{ config: any, out: any }} context */
 export async function run(argv, { config, out }) {
   const { flags } = parseFlags(argv, OPTIONS);
   const { root } = config;
   const { run: always, byHand } = config.checks;
   const asked = flags.with ?? [];
-  const unknown = asked.find((name) => !Object.hasOwn(byHand, name));
-  if (unknown) { out.error(`checks: no check run by hand is called ${unknown} (checks.byHand has: ${Object.keys(byHand).join(', ') || 'none'}).`); return EXIT.notMeasured; }
-  if (!Object.keys(always).length) { out.error('checks: checks.run in harness.config.json lists no commands, so nothing was checked.'); return EXIT.notMeasured; }
-  const problem = byHandProblem(config);
+  const problem = cannotStart(config.checks, asked) ?? byHandProblem(config);
   if (problem) { out.error(`checks: ${problem}. Nothing was run.`); return EXIT.notMeasured; }
   const histories = asked.flatMap((name) => byHand[name].history ?? []);
   const before = contentOf(root, histories);
