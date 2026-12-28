@@ -206,3 +206,12 @@ test('no adapter, or one that fails, is exit 2: could not measure', async () => 
   assert.equal(await run(['--gate'], { config: broken.config, out: b.out }), 2);
   assert.match(b.text(), /endpoint unreachable/);
 });
+
+test('--gate also fails when a resolved case of any class comes back: the fix it was resolved with did not hold', () => {
+  const result = { proposals: [
+    { class: 'missing-instruction', reopened: { by: 'fix-b' } },
+    { class: 'not-followed' },
+    { class: 'defect', resolved: { by: 'fix-a' } },
+  ] };
+  assert.deepEqual(unresolvedDefects(result).map((p) => p.class), ['missing-instruction']);
+});

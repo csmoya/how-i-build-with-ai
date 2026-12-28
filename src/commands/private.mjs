@@ -50,10 +50,12 @@ export function readTerms(text) {
 }
 
 const matching = (text, terms) => { const p = plain(text); return terms.filter((t) => { t.re.lastIndex = 0; return t.re.test(p); }); };
+// A file name may hold a line break or a tab: it is shown escaped, so one finding stays on one line.
+const oneLine = (s) => s.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t');
 function masked(name, terms) {
   const p = plain(name);
   const hidden = terms.reduce((s, t) => s.replace(t.re, MASK), p);
-  return hidden === p ? name : hidden;
+  return oneLine(hidden === p ? name : hidden);
 }
 
 // Bytes as text: UTF-16 by its byte order mark; anything else with a zero byte is binary and has no lines to read.

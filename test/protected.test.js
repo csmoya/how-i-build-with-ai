@@ -46,13 +46,21 @@ test('a protected check committed on the branch fails the gate and is named, how
   assert.match(r.text, /a person/);
 });
 
-test('a person approves: --agreed lists the same files and passes; --report lists them and never fails', async () => {
+test('a person approves exactly what they read: the yes names a digest of the protected diff; --report never fails', async () => {
   const { write, commit, ohc } = repository();
   write('test/acceptance.test.js', 'expects 4\n'); commit('agreed');
-  const approved = await ohc('--base', 'main', '--agreed');
+  const asked = await ohc('--base', 'main');
+  const label = asked.text.match(/checks-ok-[0-9a-f]{12}/)?.[0];
+  assert.ok(label, 'the failure names the label that says yes to this exact change');
+  const approved = await ohc('--base', 'main', '--agreed', `bug other-label ${label}`);
   assert.equal(approved.code, 0);
   assert.match(approved.text, /test\/acceptance\.test\.js/);
   assert.match(approved.text, /approved by a person/);
+  assert.equal((await ohc('--base', 'main', '--agreed', 'checks-changed-ok')).code, 1, 'a yes that names no digest is not a yes');
+  write('test/acceptance.test.js', 'expects 5\n'); commit('changed after the yes');
+  const stale = await ohc('--base', 'main', '--agreed', label);
+  assert.equal(stale.code, 1, 'a protected check changed after the yes: the old yes does not cover it');
+  assert.match(stale.text, /changed since/);
   const report = await ohc('--base', 'main', '--report');
   assert.equal(report.code, 0);
   assert.match(report.text, /::warning.*test\/acceptance\.test\.js/);
@@ -79,6 +87,6 @@ test('a deleted protected check counts; a base that does not exist cannot be mea
 test('CI runs it on pull requests against the base branch, with a label as the person\'s yes, and reports on pushes', () => {
   const ci = readFileSync(`${ROOT}.github/workflows/ci.yml`, 'utf8');
   assert.match(ci, /if: github\.event_name == 'pull_request'\n\s+run: node bin\/ohc\.mjs protected --base "origin\/\$\{\{ github\.base_ref \}\}"/);
-  assert.match(ci, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'checks-changed-ok'\) && '--agreed'/);
+  assert.match(ci, /--agreed "\$\{\{ join\(github\.event\.pull_request\.labels\.\*\.name, ' '\) \}\}"/);
   assert.match(ci, /if: github\.event_name == 'push'\n\s+run: node bin\/ohc\.mjs protected --base "\$\{\{ github\.event\.before \}\}" --report/);
 });

@@ -79,7 +79,12 @@ async function round(out, config, s, store, { diff, kinds, ask, nits }) {
     return EXIT.failed;
   }
   const result = await reviewOnce({ diff, kinds, votes: s.votes, reported: state.reported, ask, ...tools(config, s) });
-  if (!result) { out.error('review: could not read the reviewer\'s answer (no answer, or not the JSON asked for); could not measure.'); return EXIT.notMeasured; }
+  if (!result) {
+    const why = ask.lastError;
+    const signIn = why && /log ?in|api key|authenticat|oauth|expired/i.test(why) ? ' The Claude Code CLI is not signed in: run `claude auth login` and try again.' : '';
+    out.error(`review: could not read the reviewer's answer (no answer, or not the JSON asked for); could not measure.${signIn}${why ? `\n  the CLI said: ${why}` : ''}`);
+    return EXIT.notMeasured;
+  }
   state.rounds += 1;
   state.reported.push(...result.findings);
   store.keep();

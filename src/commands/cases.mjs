@@ -14,7 +14,7 @@
 // The report goes to cases.outDir, which must be outside version control. cases.resolved lists proposals already
 // turned into a test, so they are not proposed again unless they come back.
 //
-// Exit codes: 0 ok · 1 --gate and there are unresolved defects · 2 could not measure (no adapter, or it failed).
+// Exit codes: 0 ok · 1 --gate and there are unresolved defects or a resolved case came back · 2 could not measure (no adapter, or it failed).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,7 +45,8 @@ async function readAdapter(config, flags, query) {
   }
 }
 
-export const unresolvedDefects = (result) => result.proposals.filter((p) => p.class === 'defect' && !p.resolved);
+// What --gate stops on: an open defect, and any case that came back after it was resolved (its fix did not hold).
+export const unresolvedDefects = (result) => result.proposals.filter((p) => !p.resolved && (p.class === 'defect' || p.reopened));
 
 function writeReport(config, result, md, { today, json }) {
   const dir = config.at(config.cases.outDir);
@@ -80,7 +81,8 @@ export async function run(argv, { config, out }) {
   summaryOut(result, file, out);
   const defects = unresolvedDefects(result);
   if (flags.gate && defects.length) {
-    out.error(`ohc cases: ${defects.length} unresolved defect${defects.length === 1 ? '' : 's'}: turn each into a test before fixing it, then list it in ${settings.resolved}`);
+    const back = defects.filter((p) => p.reopened).length;
+    out.error(`ohc cases: ${defects.length} unresolved defect${defects.length === 1 ? '' : 's'}${back ? `, ${back} of them back after a fix that did not hold` : ''}: turn each into a test before fixing it, then list it in ${settings.resolved}`);
     return EXIT.failed;
   }
   return EXIT.ok;

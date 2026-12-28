@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import { run } from '../src/commands/review.mjs';
 import { addedLines, touchedLines, parseFindings } from '../src/review/core.mjs';
-import { REVIEWER_ARGS } from '../src/review/ask.mjs';
+import { REVIEWER_ARGS, claudeReviewer } from '../src/review/ask.mjs';
 import { loadConfig } from '../src/config.mjs';
 
 const finding = (over = {}) => ({ file: 'src/code.mjs', line: 2, severity: 'important', class: 'null-deref', summary: 'reads .name of a value that can be null', failure: 'user without a profile -> TypeError', ...over });
@@ -253,4 +253,20 @@ test('--eval: a copy that could not be made is "could not measure", not a stale 
   const r = await review(model(), '--eval');
   assert.equal(r.code, 2);
   assert.match(r.text, /could not make a copy of the repository/);
+});
+
+test('a Claude Code CLI that is not signed in says how to sign in, not only "could not read the answer"', async () => {
+  const { root } = project();
+  const bin = `${root}/fake-claude.sh`;
+  writeFileSync(bin, '#!/bin/sh\ncat >/dev/null\necho \'{"type":"result","is_error":true,"result":"Invalid API key · Please run /login","total_cost_usd":0}\'\n', { mode: 0o755 });
+  process.env.OHC_CLAUDE_BIN = bin;
+  try {
+    const ask = claudeReviewer({ root, model: 'sonnet', timeoutMs: 20000 });
+    assert.equal(await ask('review this'), null);
+    assert.match(ask.lastError, /login/);
+    const said = [];
+    const code = await run([], { ask, config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) } });
+    assert.equal(code, 2);
+    assert.match(said.join('\n'), /claude auth login/);
+  } finally { delete process.env.OHC_CLAUDE_BIN; }
 });

@@ -248,7 +248,8 @@ not make Codex load the hooks of a project it does not trust.
 
 **The same list, in CI.** Everything above happens on one machine, in one agent, with the hook on. `ohc protected`
 reads the same list from Git: the protected files that differ between the base branch and the pull request, however
-they were changed. CI fails the pull request until a person adds the label `checks-changed-ok`, and
+they were changed. CI fails the pull request until a person adds the label it names, `checks-ok-<digest>`, a hash of that protected diff:
+change one of those files after the yes and the label no longer counts. And
 [`CODEOWNERS`](../.github/CODEOWNERS) asks for the owner's review of the same paths. The list at the base branch
 counts too, so taking a file off `agentHook.protect` in the same pull request does not hide its change. On a push
 straight to `main` there is nobody to ask before the fact, so the step lists the changed checks as warnings and does

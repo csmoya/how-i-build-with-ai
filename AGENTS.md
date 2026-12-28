@@ -39,6 +39,24 @@ npm test && npm run gates && npm run types
   (From: rules here had no origin and no end. Why: a rule nobody dates is never removed. Review: 2027-03-23, and drop it
   if no correction became a check by then.)
 
+## What makes each rule hold
+
+A rule that only this file states holds as long as the agent remembers it. Where code checks it, the check is named; where
+nothing does, the table says so.
+
+| Rule | What checks it | When |
+|---|---|---|
+| Test first, and see it fail | Nothing: it rests on your word | — |
+| Do not change a check to make it pass | The agent hook puts the edit in front of a person (Codex: denied); `ohc protected` fails the pull request until a person adds the label `checks-ok-<digest>` for that exact diff; `CODEOWNERS` asks for the owner's review | While you work; in CI |
+| Never write a baseline yourself | The same: every baseline is a protected file | While you work; in CI |
+| Names and comments in English | `ohc english` | Before every push; in CI |
+| The smallest change | The ponytail plugin, and the review | While you write; `ohc review` |
+| Nothing lives on one computer | `ohc only-here` lists it; nothing blocks | When you run it |
+| Nothing from Memory Brain | `ohc private`, against the local `.private-terms` | Before every push |
+| Hand over with the table | `ohc checks` prints the content in its first line, so a table from before the last edit shows it; nothing makes you run it | When you hand over |
+| The second correction becomes a check | Nothing: judgment, reviewed on 2027-03-23 | — |
+| The push hook cannot be skipped | `.claude/settings.json` denies `git push --no-verify` to Claude Code | Every push from Claude Code |
+
 ## What the hooks do while you work
 
 [`docs/agent-hook.md`](docs/agent-hook.md) has the detail. In short: an edit to a protected check is put in front of
@@ -46,7 +64,7 @@ the person; after an edit to watched code the fast gates run and a failure comes
 the tests, the types and, if ESLint is installed, the linter run if a file changed (the person is told when it is not), and a failure sends you back to work, three times at most and only while you keep changing files; after that the person is told. If the fix is a person's decision, say which one and stop. A protected check changed through the shell since the session started
 is reported at the end of the turn as well, committed or not. A shell command that writes to a protected check, or
 rewrites a baseline, waits for a person like an edit does. In a pull request, CI fails on a changed protected check
-until a person labels it (`ohc protected`).
+until a person labels that exact diff (`ohc protected`).
 
 Before asking a person to look at a change, run `ohc review` and deal with what it finds: fix it, or close it with
 `--resolve <id> --why`. After three rounds with findings still open, stop and go over the approach with the person.

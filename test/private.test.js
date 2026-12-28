@@ -214,3 +214,11 @@ test('a list written on another system reads the same: a byte order mark, CRLF, 
   assert.match(r.text, /PRIVATE  a\.md:1 · line 2 of \.private-terms/);
   assert.match(r.text, /Private · 1 term ·/);
 });
+
+test('a file name with a line break is one finding on one line, in the files and in what the push sends', async () => {
+  const r = await leaks((root) => commit(root, 'notes\nacmecorp.md', 'x\n'));
+  found(r, 'line break in a name');
+  const lines = r.text.split('\n').filter((l) => l.includes('***'));
+  assert.ok(lines.length >= 2, r.text);
+  for (const l of lines) assert.match(l, /^PRIVATE  notes\\n\*\*\*\.md \(/, `each finding names the whole file on its own line: ${l}`);
+});

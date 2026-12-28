@@ -68,7 +68,7 @@ itself. [When each check runs](#when-each-check-runs) has the full table, and
 | 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | The model before a push and in CI; the real run before a push only when the tools changed, and in CI when a key is set |
 | 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove), `ohc event-model --delta` (the model against real usage: what is promised and never fired, what happens that the model does not know) | Checks and golden tests before a push and in CI; the examiner, the tree, the readings, the risk report and the delta by hand |
 | 9. Permissions | That nobody can see or change what is not theirs: each tool, called by each kind of caller, with arguments that point at the owner's data | `ohc permissions` (the matrix, secret seals, a baseline with each tool's permission class) | Before a push and in CI, through `npm test` ("ohc permissions on the example passes its gate"); also in `npm run gates` |
-| 10. Usage to cases | Which cases the harness is missing, according to what real agents did in production | `ohc cases` (an adapter reads feedback, per-account traces and 5xx alerts; it proposes, ranked and classified, and writes no tests) | By hand; `--gate` fails on unresolved defects |
+| 10. Usage to cases | Which cases the harness is missing, according to what real agents did in production | `ohc cases` (an adapter reads feedback, per-account traces and 5xx alerts; it proposes, ranked and classified, and writes no tests) | By hand; `--gate` fails on unresolved defects and on a resolved case that came back |
 
 Every command exits with one of three codes:
 
@@ -657,7 +657,8 @@ a check you had forgotten, or you ignore more than half of what it asks for, rem
 `ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
 agreed tests, the baselines, the fingerprints, and the harness itself. The [agent hook](agent-hook.md) asks before an
 agent edits one of them, but only where it is installed and switched on. This is the same list read from Git. In CI a
-pull request that changes one fails until a person adds the label `checks-changed-ok` (`--agreed`); a push straight to
+pull request that changes one fails until a person adds the label the step names, `checks-ok-<digest>`: the digest is a
+hash of the protected diff, so a yes covers what the person read and a change made after it needs a new label. A push straight to
 `main` gets the list as warnings (`--report`). The list as it was at the base counts as well, so a pull request cannot
 take a file off the list and change it in one go.
 
@@ -996,7 +997,7 @@ session id, only what happens within a time window after the error counts as "wh
 reported apart, they do not gate. The report never contains an email (accounts become `c1`, `c2`, and anything that
 looks like an address in free text is replaced) and goes to `cases.outDir`, outside version control. A
 `resolved.json` records the proposals already turned into a test, valid until a date: they are not proposed again, and
-if one comes back after its date it is listed first, flagged as reopened. With `--gate`, unresolved defects exit 1;
+if one comes back after its date it is listed first, flagged as reopened. With `--gate`, unresolved defects and any resolved case that came back exit 1;
 without it the command only reports. No adapter, or one that cannot reach the telemetry, exits 2.
 
 On Quill the adapter returns invented telemetry (see [`example/harness/cases-adapter.mjs`](../example/harness/cases-adapter.mjs)):
