@@ -98,7 +98,7 @@ agent and does not replace one: it checks what whichever agent you use has writt
 
 Before every push (after `npm run hooks`) and in CI: the tests, `ohc complexity`, `ohc crap`, `ohc stryker-ranges`,
 `ohc retrieval`, `ohc discovery`, `ohc event-model`, `ohc permissions` and `ohc english`. A test fails if one stops
-running. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
+running, and the agent cannot skip the hook with `git push --no-verify`. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
 machine, against a list of names that Git ignores. [The full table](docs/reference.md#when-each-check-runs) says what runs where.
 
 ## Keep reading
