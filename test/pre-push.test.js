@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../.githooks/pre-push', import.meta.url));
 
-function push({ installed, realDiscovery, tests = 'true', locale = process.env.LC_ALL ?? '' }) {
+function push({ installed, realDiscovery, privateTerms = 0, tests = 'true', locale = process.env.LC_ALL ?? '' }) {
   const root = mkdtempSync(join(tmpdir(), 'ohc-pre-push-'));
   spawnSync('git', ['init', '-q', root]);
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
   cpSync(HOOK, join(root, 'pre-push'));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { test: tests, types: 'true' } }));
-  writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : 0);\n`);
+  writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : process.argv[2] === 'private' ? ${privateTerms} : 0);\n`);
   for (const name of installed) {
     writeFileSync(join(root, 'node_modules/.bin', name), '#!/bin/sh\nexit 0\n');
     chmodSync(join(root, 'node_modules/.bin', name), 0o755);
@@ -63,6 +63,14 @@ test('pre-push reads the tests whatever bytes they print, and a NOT RUN line of 
     assert.deepEqual(r, { code: 0, last: 'pre-push: what ran is green. NOT RUN: 1 tests or suites (skipped or left as todo).' }, locale);
   }
   assert.equal(push({ ...all, tests: 'echo NOT RUN: the browser tests' }).last, 'pre-push: what ran is green. NOT RUN: tests (the browser tests).');
+});
+
+test('pre-push blocks a private term, and names a list it could not read', () => {
+  const all = { installed: ['eslint', 'tsc'], realDiscovery: 0 };
+  const found = push({ ...all, privateTerms: 1 });
+  assert.equal(found.code, 1);
+  assert.match(found.last, /^pre-push: a private term would be published \(full log: .*private\.log\)\. Nothing was pushed\.$/);
+  assert.deepEqual(push({ ...all, privateTerms: 2 }), { code: 0, last: 'pre-push: what ran is green. NOT RUN: private terms (could not measure).' });
 });
 
 test('pre-push still blocks when real discovery fails', () => {

@@ -26,6 +26,8 @@ npm test && npm run gates && npm run types
 - **Nothing lives on one computer.** Before you call work done, run `ohc only-here` and tell the person what is not
   pushed. Pushing, and creating a repository to push to, waits for their yes.
 - **Nothing from Memory Brain.** Quill and all its data are invented. No private code, queries, numbers or names.
+  `ohc private` looks for the names in the local `.private-terms` before a push; numbers and ideas told in other words
+  are still yours to catch.
 
 - **Hand over with the table, once per change.** When the change is ready for a person, run `node bin/ohc.mjs checks`
   after the last edit and paste its table as printed, `NOT RUN` rows included. Do not retell it as "all green". If you

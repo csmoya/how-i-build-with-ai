@@ -60,6 +60,21 @@ step discovery node bin/ohc.mjs discovery
 step event-model node bin/ohc.mjs event-model
 step english node bin/ohc.mjs english
 
+# Private terms from a list that stays on this machine (ohc private). 1 blocks; 2 (no list here) warns and lets it through.
+echo "pre-push: private terms..." >&2
+set +e
+node bin/ohc.mjs private >"$log_dir/private.log" 2>&1
+code=$?
+set -e
+if [ $code -eq 1 ]; then
+  tail -30 "$log_dir/private.log" >&2
+  echo "pre-push: a private term would be published (full log: $log_dir/private.log). Nothing was pushed." >&2
+  exit 1
+elif [ $code -ne 0 ]; then
+  tail -1 "$log_dir/private.log" >&2
+  missed "private terms (could not measure)"
+fi
+
 # Discovery with Claude Code's own ToolSearch, only when what the search reads has changed since the last good run.
 # 1 blocks; 2 (no claude CLI, no network, no key) warns and lets the push through.
 echo "pre-push: discovery with real Claude Code (only if the tools changed)..." >&2

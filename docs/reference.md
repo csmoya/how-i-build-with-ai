@@ -103,6 +103,7 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | `ohc only-here` (work that exists only on this computer) | No | No, CI only sees what was pushed | By hand, before calling work done, and on a schedule over every repository |
 | `ohc differential` (same calls, base commit and now) | No | No | By hand, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
+| `ohc private` (the terms of a local list, in what a push sends) | Yes; warns when there is no list on this machine | No: the list is not there | No |
 | `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
 | `ohc retrieval` | Yes | Yes | No |
@@ -1041,6 +1042,31 @@ writing it.
 
 Why: a reviewer of a real merge request asked for it. Names in two languages in one file meant the reader had to
 guess which word the code used for each thing.
+
+### Private terms: what stays on this machine
+
+A public repository built next to private work can let a name slip: a client, a company, an internal tool, a person.
+A rule in `AGENTS.md` says not to, and nothing fails when an agent forgets it. `ohc private` reads a list of those names
+from a file that stays on this machine (`private.terms`, `.private-terms` by default), one per line, `#` for comments,
+and looks for each in what a push would send: every tracked file, by its name and line by line, and every commit the
+base branch on the remote does not have yet, by its message and each line it adds. A line added and removed before the
+push still goes out in its history.
+
+```text
+$ ohc private
+PRIVATE  docs/plan.md:12 · line 3 of .private-terms
+PRIVATE  commit 4f2a9c1 adds to notes.md · line 5 of .private-terms
+Private · 9 terms · 232 files · 2 commits not pushed · 2 found
+```
+
+A finding names the file and the line of the list, never the term, so the report can be pasted anywhere. Case does not
+count. A term of six characters or more matches inside any word; a shorter one only as a whole word, and one under
+three characters is refused as too common. The list must be ignored by Git and not tracked, or the check fails: the
+list would publish every name in it. With no list it cannot measure, so the hook before a push says it did not run.
+CI never runs it, because the list is not there.
+
+It finds the names you listed, not an idea told in other words, a number or a name you did not think of. It reads the
+branch checked out, not every ref a push sends.
 
 ### Trend
 

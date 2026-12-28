@@ -4,3 +4,4 @@ reports/
 *.log
 reports/cases/
 reports/event-model-delta.md
+.private-terms

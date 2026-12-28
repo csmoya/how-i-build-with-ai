@@ -62,6 +62,14 @@ test('what costs money or needs a person never runs on its own', () => {
   }
 });
 
+test('private terms are looked for before a push and in the table, never in CI, where the local list is not', () => {
+  const { checks } = loadConfig({ cwd: new URL('.', ROOT).pathname });
+  assert.match(prePush, /node bin\/ohc\.mjs private /);
+  assert.equal(checks.run.private, 'node bin/ohc.mjs private');
+  assert.doesNotMatch(ci, /ohc\.mjs private/);
+  assert.ok(!gates.some((g) => nameOf(g) === 'private'), 'npm run gates would fail where there is no list');
+});
+
 test('the trigger table in README.md names every gate', () => {
   const table = readme.slice(readme.indexOf('## When each check runs'));
   assert.ok(table.length < readme.length, 'README has a "When each check runs" section');

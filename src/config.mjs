@@ -32,6 +32,8 @@ export const DEFAULTS = {
   // / or globs), a change to one of them asks for the check by name; because, the failure that taught it; history, a file
   // where the check keeps its own runs (src/by-hand.mjs).
   checks: { run: {}, byHand: {} },
+  // private: terms is a file, kept out of Git, with one name per line that must never be published (ohc private).
+  private: { terms: '.private-terms' },
   // agentHook: the hook a coding agent runs after each edit (bin/agent-hook.mjs). watch: files, folders ending in / or
   // globs that, when edited, run the fast gate named in `gate` (one of FAST_GATES in src/agent-hook.mjs, or null for none)
   // and every shell command in `commands`, your own checks that take seconds. Empty watch: the hook does nothing.

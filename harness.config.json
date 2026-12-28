@@ -147,7 +147,8 @@
       "discovery": "node bin/ohc.mjs discovery",
       "event-model": "node bin/ohc.mjs event-model",
       "permissions": "node bin/ohc.mjs permissions",
-      "english": "node bin/ohc.mjs english"
+      "english": "node bin/ohc.mjs english",
+      "private": "node bin/ohc.mjs private"
     },
     "byHand": {
       "review": {
