@@ -468,7 +468,7 @@ test('checkOst: every slice says why, every idea hangs from an opportunity, the 
     'idea A-2: status is one of proposed, in, done, out',
     'idea A-3: in the plan without passing the filters (below the bar: 25 users is under the 150 an effort L has to pay)',
     'idea A-4: done ideas say when they shipped (YYYY-MM-DD), so the metric can be read on time',
-    'idea A-5: a result says moved or no-effect',
+    'idea A-5: a result says moved, no-effect or unknown',
     'slice show: for names NOPE, which is not an idea of the tree',
   ]);
   delete m.slices[1].for;
@@ -491,6 +491,52 @@ test('a shipped idea is read on its date: unread when due, and its slices are re
   m.slices.push({ id: 't', for: ['A-1', 'A-2'] }, { id: 'u' });
   assert.deepEqual(ostMod.noEffectSlices(m), ['s']);
   assert.deepEqual(ostMod.noEffectSlices({ slices: [{ id: 's', for: ['X'] }] }), []);
+});
+
+test('a result may be unknown, with its reason: the metric counts as read and the code is not a candidate to remove', () => {
+  const idea = /** @type {any} */ (IDEA({ status: 'done', shipped: '2026-11-01', result: { on: '2026-11-29', verdict: 'unknown' } }));
+  const m = /** @type {any} */ ({ slices: [{ id: 's', for: ['A-1'] }], ost: TREE([idea]) });
+  const noWhy = 'idea A-1: a result that is unknown says why it cannot be told (result.why)';
+  assert.deepEqual(ostMod.checkOst(m, { today: '2026-12-01' }), [noWhy]);
+  idea.result.why = ' ';
+  assert.deepEqual(ostMod.checkOst(m, { today: '2026-12-01' }), [noWhy]);
+  idea.result.why = 'two changes shipped that week';
+  assert.deepEqual(ostMod.checkOst(m, { today: '2026-12-01' }), []);
+  assert.deepEqual(ostMod.noEffectSlices(m), []);
+  assert.deepEqual(ostMod.doubtfulResults(m.ost), []);
+  assert.match(ostMod.treeText(m, '2026-12-01'), /· unknown: two changes shipped that week · slices s$/);
+});
+
+test('doubtfulResults: a verdict is set against the target, whichever way the metric should go', () => {
+  const said = (baseline, target, value, verdict, more = {}) => ostMod.doubtfulResults(TREE([IDEA({ status: 'done',
+    metric: { name: 'm', baseline: { value: baseline }, target, readAfterDays: 28 }, result: { value, verdict, ...more } })]));
+  for (const agrees of [['41 %', '50 %', '50 %', 'moved'], ['41 %', '50 %', '42 %', 'no-effect'], ['3 a month', '0', '0 a month', 'moved'],
+    ['3 a month', '1 a month', '2 a month', 'no-effect'], [1.5, 2, 2.5, 'moved'], ['-3', '-1', '-1', 'moved']]) {
+    assert.deepEqual(said(...agrees), [], agrees.join(' · '));
+  }
+  assert.match(said('41 %', '50 %', '42 %', 'moved')[0], /^DOUBTFUL A-1 · it says moved, and 42 % does not reach the target of 50 % \(it was 41 %\)/);
+  assert.match(said('41 %', '50 %', '55 %', 'no-effect')[0], /^DOUBTFUL A-1 · it says no-effect, and 55 % reaches the target of 50 %/);
+  assert.match(said('3 a month', '0', '2 a month', 'moved')[0], /does not reach the target of 0/);
+  assert.deepEqual(said('41 %', '50 %', '47 %', 'moved', { why: 'two thirds of the way' }), []);
+});
+
+test('doubtfulResults: what cannot be compared is said, never taken as agreeing', () => {
+  const said = (baseline, target, value) => ostMod.doubtfulResults(TREE([IDEA({ metric: { baseline: { value: baseline }, target }, result: { value, verdict: 'moved' } })]));
+  for (const odd of [['41 %', '50 %', 'better'], ['41 %', '50 %', undefined], ['41 %', '50 %', '0.42'], ['41 %', '50', '55 %'], ['1,200', '1,500', '1,600'],
+    ['41 %', '41 %', '60 %'], [undefined, '50 %', '55 %']]) {
+    assert.match(said(...odd)[0] ?? '', /^NOT COMPARED A-1 · /, odd.join(' · '));
+  }
+  assert.deepEqual(ostMod.doubtfulResults(undefined), []);
+  assert.deepEqual(ostMod.doubtfulResults(TREE([IDEA(), IDEA({ result: { verdict: 'meh' } })])), []);
+});
+
+test('ohc event-model says which verdict does not match its target, and does not fail for it', async () => {
+  const idea = IDEA({ status: 'done', shipped: '2026-11-01', result: { value: '1', verdict: 'moved' } });
+  const text = `window.EVENT_MODEL = ${JSON.stringify({ ...model(), ost: TREE([idea]), slices: [{ id: 'save', chapter: 0, for: ['A-1'] }] })};`;
+  const { config } = tempProject({ 'm.js': text }, { eventModel: { model: 'm.js', fingerprints: 'f.json' } });
+  const s = sink();
+  assert.equal(await run([], { config, out: s.out }), 0, s.text());
+  assert.match(s.text(), /DOUBTFUL A-1 · it says moved, and 1 does not reach the target of 2/);
 });
 
 test('approvalBlock: a promise is approved only when its slice serves an idea in the plan', () => {

@@ -64,17 +64,52 @@ export function noEffectSlices(model) {
   return model.slices.filter((s) => s.for?.length && s.for.every((id) => ideas.get(id)?.result?.verdict === 'no-effect')).map((s) => s.id);
 }
 
+// A quantity as people write it: a number and, after it, its unit. Anything else ("better", "1,200") is not guessed.
+function quantity(v) {
+  const m = /^(-?\d+(?:\.\d+)?)(?![\d.,])\s*(.*)$/.exec(String(v ?? '').trim());
+  return m && { n: Number(m[1]), unit: m[2] };
+}
+
+// Did the value get to the target? The baseline says which way the metric should go. Null when they cannot be compared.
+function reached(baseline, target, value) {
+  const all = [baseline, target, value].flatMap((v) => quantity(v) ?? []);
+  if (all.length < 3) return null;
+  const units = new Set(all.filter((q) => q.unit || q.n !== 0).map((q) => q.unit)); // 0 needs no unit
+  const [from, to, now] = all.map((q) => q.n);
+  if (units.size > 1 || from === to) return null;
+  return to > from ? now >= to : now <= to;
+}
+
+function doubt(i) {
+  const { value: v, verdict } = i.result;
+  const from = i.metric?.baseline?.value, to = i.metric?.target;
+  const got = reached(from, to, v);
+  if (got === null) return `NOT COMPARED ${i.id} · baseline ${from ?? '?'}, target ${to ?? '?'} and result ${v ?? '?'} cannot be compared, so nothing checks that it ${verdict === 'moved' ? 'moved' : 'had no effect'} · write the three as a number and the same unit, or say why in result.why`;
+  if (got === (verdict === 'moved')) return null;
+  return `DOUBTFUL ${i.id} · it says ${verdict}, and ${v} ${got ? 'reaches' : 'does not reach'} the target of ${to} (it was ${from}) · correct the verdict, or say why it stands in result.why`;
+}
+
+// Verdicts that do not match the target written down before the code, or that cannot be set against it. Said, never
+// refused: "moved, but short of the target" is for a person to judge, and result.why keeps the reason.
+export const doubtfulResults = (ost) => (ost?.ideas || []).filter((i) => ['moved', 'no-effect'].includes(i.result?.verdict) && !i.result.why?.trim()).map(doubt).filter(Boolean);
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUS = ['proposed', 'in', 'done', 'out'];
 
 const inPlan = (i) => i.status === 'in' || i.status === 'done';
+
+function resultProblem({ verdict, why }) {
+  if (!['moved', 'no-effect', 'unknown'].includes(verdict)) return 'a result says moved, no-effect or unknown';
+  return verdict === 'unknown' && !why?.trim() ? 'a result that is unknown says why it cannot be told (result.why)' : null;
+}
 
 function planProblems(i, ost) {
   const out = [];
   const f = inPlan(i) ? filter(i, ost) : { passes: true };
   if (!f.passes) out.push(`in the plan without passing the filters (${f.verdict}: ${f.why})`);
   if (i.status === 'done' && !DATE.test(i.shipped || '')) out.push('done ideas say when they shipped (YYYY-MM-DD), so the metric can be read on time');
-  if (i.result && !['moved', 'no-effect'].includes(i.result.verdict)) out.push('a result says moved or no-effect');
+  const wrong = i.result && resultProblem(i.result);
+  if (wrong) out.push(wrong);
   return out;
 }
 
@@ -107,7 +142,7 @@ function outcomeUnread(ost, readings, today) {
 
 function unreadLine(i, readings) {
   const r = readingOn(readings, readOn(i));
-  return `UNREAD ${i.id}: its metric was due on ${readOn(i)} and nobody read it; add result { value, on, verdict }${r ? `; the reading of ${r.on} says the outcome was ${outcomeValue(r)}` : ''}`;
+  return `UNREAD ${i.id}: its metric was due on ${readOn(i)} and nobody read it; add result { value, on, verdict }, or { on, verdict: 'unknown', why } when it cannot be told${r ? `; the reading of ${r.on} says the outcome was ${outcomeValue(r)}` : ''}`;
 }
 
 function checkSlices(model, problems) {
@@ -142,7 +177,7 @@ export function approvalBlock(model, sliceId) {
 }
 
 function stateOf(i, today) {
-  if (i.result) return `${i.result.verdict} (${i.result.value})`;
+  if (i.result) return i.result.verdict === 'unknown' ? `unknown: ${i.result.why}` : `${i.result.verdict} (${i.result.value})${i.result.why ? `: ${i.result.why}` : ''}`;
   const on = readOn(i);
   return on ? `read on ${on}${on <= today ? ' · due' : ''}` : '';
 }

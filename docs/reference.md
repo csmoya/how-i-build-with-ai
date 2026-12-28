@@ -788,9 +788,26 @@ The tree closes the loop on both ends:
   approves what the code promises and what it should move at once; the `.feature` file names the idea and its metric
   above each rule.
 - **After the code.** A shipped idea has the date it shipped and how many days until its metric is read. When that
-  date passes and no `result` is written, the check fails with `UNREAD`. A result says `moved` or `no-effect`, and
-  `--risk` lists the code behind ideas that moved nothing: candidates to remove rather than to split, which is the
+  date passes and no `result` is written, the check fails with `UNREAD`. A result says `moved`, `no-effect` or
+  `unknown`, and `--risk` lists the code behind ideas that moved nothing: candidates to remove rather than to split, which is the
   cheapest way to lower CRAP.
+
+**"It cannot be told" is a result.** Too little data, or two changes in the same week, leave nothing to conclude. With
+only two verdicts somebody has to invent one, and a false `no-effect` puts good code on the list of code to remove. So
+`unknown` is a verdict that needs its reason: `result: { on, verdict: 'unknown', why }`. The metric counts as read, and
+its code is not a candidate to remove.
+
+**A verdict is set against the target written before the code.** An idea that says `moved` with 42 % when its target was
+50 % is named in the check, and so is a `no-effect` that reached it. The baseline says which way the metric should go.
+The check says it and does not fail: a metric can move and fall short, and a person judges that. Say why in
+`result.why` and it is not named again.
+
+```text
+DOUBTFUL FORGET-1 · it says moved, and 42 % does not reach the target of 50 % (it was 41 %) · correct the verdict, or say why it stands in result.why
+```
+
+Values are compared when the baseline, the target and the result are a number and the same unit (`3 a month`, `41 %`; a
+`0` needs no unit). Anything else, thousands separators included, is said to be `NOT COMPARED` rather than guessed.
 
 The board shows the tree above the slices (**Why: the tree**): click an idea and only the slices that build it stay
 lit. Quill's tree is an example with invented numbers, labelled as such in the model; in a real project each number

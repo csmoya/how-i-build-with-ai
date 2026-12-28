@@ -65,9 +65,10 @@ test('the tree carries dated usage numbers, the ideas of each opportunity and wh
   assert.deepEqual(B.usageEvidence({ reads: 'stuck' }, null), []);
 });
 
-test('an idea is moved, moved nothing, in the plan or only proposed', () => {
+test('an idea is moved, moved nothing, unknown, in the plan or only proposed', () => {
   assert.deepEqual(B.ideaState({ result: { verdict: 'moved', value: '78 %' } }), { cls: 'moved', text: 'moved · 78 %' });
   assert.equal(B.ideaState({ result: { verdict: 'no-effect', value: '42 %' } }).cls, 'none');
+  assert.deepEqual(B.ideaState({ result: { verdict: 'unknown', why: 'no data' } }), { cls: 'prop', text: 'unknown · no data' });
   assert.equal(B.ideaState({ status: 'done' }).text, 'shipped, not read yet');
   assert.equal(B.ideaState({ status: 'in' }).text, 'in the plan');
   assert.deepEqual(B.ideaState({ status: 'proposed' }), { cls: 'prop', text: 'proposed' });

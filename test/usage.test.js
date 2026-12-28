@@ -74,7 +74,7 @@ test('the outcome is read again from real usage in time, and an opportunity that
   assert.equal(lastRead(m.ost, readings), '2026-12-01');
   assert.deepEqual(checkOst(m, { today: '2026-12-10', readings }), [
     'opportunity B: reads "guess", which is not a reader of src/event-model/usage.mjs (stuck, moments)',
-    'UNREAD A-1: its metric was due on 2026-11-29 and nobody read it; add result { value, on, verdict }; the reading of 2026-11-20 says the outcome was 5 of 20 (25 %)',
+    'UNREAD A-1: its metric was due on 2026-11-29 and nobody read it; add result { value, on, verdict }, or { on, verdict: \'unknown\', why } when it cannot be told; the reading of 2026-11-20 says the outcome was 5 of 20 (25 %)',
   ]);
   assert.ok(checkOst(m, { today: '2026-12-16', readings }).includes('OUTCOME UNREAD: "Active" was last read on 2026-12-01 and is read every 14 days; run ohc event-model --read-usage'));
   assert.ok(!checkOst(m, { today: '2026-12-15', readings }).some((p) => p.startsWith('OUTCOME')), 'day 14 still counts');

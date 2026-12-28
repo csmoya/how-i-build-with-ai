@@ -52,7 +52,7 @@ import { examineSpec, askAgent } from '../event-model/examine.mjs';
 import { goldenSpecs } from '../event-model/model.mjs';
 import { toFeatures, staleFeatures } from '../event-model/gherkin.mjs';
 import { openQuestions, unsent, plainText, withoutRecommendation } from '../event-model/questions.mjs';
-import { checkOst, approvalBlock, treeText, noEffectSlices } from '../event-model/ost.mjs';
+import { checkOst, approvalBlock, treeText, noEffectSlices, doubtfulResults } from '../event-model/ost.mjs';
 import { reading, addReading, readingsJs, answer, outcomeValue } from '../event-model/usage.mjs';
 
 // The date the metric reads are checked against: OHC_TODAY (tests), else eventModel.asOf (an example frozen on a date),
@@ -123,7 +123,7 @@ async function check(model, config, out) {
   const why = checkOst(model, { today: today(), readings: loadReadings(config) });
   const lines = [...problems.map((p) => `MODEL ${p}`), ...why.map((p) => (/^(UNREAD|OUTCOME UNREAD)/.test(p) ? p : `WHY ${p}`)), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
     ...notSeen.map(REFUSE.unobserved), ...stale.map(REFUSE.stale), ...vague.map(REFUSE.noRecommendation)];
-  for (const line of [...lines, ...unreadEvents(model).map(nobodyReads)]) out.log(line);
+  for (const line of [...lines, ...unreadEvents(model).map(nobodyReads), ...doubtfulResults(model.ost)]) out.log(line);
   const specs = model.slices.flatMap((s) => s.specs || []);
   out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notApproved.length} not approved · ${notSeen.length} never seen red · ${stale.length} stale .feature · ${openQuestions(model).length} open questions${model.ost ? ` · ${model.ost.ideas.length} ideas, ${why.length} tree problems` : ''}`);
   return lines.length ? EXIT.failed : EXIT.ok;
