@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../.githooks/pre-push', import.meta.url));
 
-function push({ installed, realDiscovery, tests = 'true' }) {
+function push({ installed, realDiscovery, tests = 'true', locale = process.env.LC_ALL ?? '' }) {
   const root = mkdtempSync(join(tmpdir(), 'ohc-pre-push-'));
   spawnSync('git', ['init', '-q', root]);
   mkdirSync(join(root, 'bin'));
@@ -22,7 +22,7 @@ function push({ installed, realDiscovery, tests = 'true' }) {
     writeFileSync(join(root, 'node_modules/.bin', name), '#!/bin/sh\nexit 0\n');
     chmodSync(join(root, 'node_modules/.bin', name), 0o755);
   }
-  const r = spawnSync('sh', ['pre-push'], { cwd: root, encoding: 'utf8', input: 'refs/heads/x 1111 refs/heads/x 2222\n', env: { ...process.env, TMPDIR: root } });
+  const r = spawnSync('sh', ['pre-push'], { cwd: root, encoding: 'utf8', input: 'refs/heads/x 1111 refs/heads/x 2222\n', env: { ...process.env, TMPDIR: root, LC_ALL: locale } });
   return { code: r.status, last: r.stderr.trimEnd().split('\n').at(-1) };
 }
 
@@ -54,6 +54,15 @@ test('pre-push sees a suite the real runner skipped, with and without color', ()
     const tests = `echo "${code}" > s.test.cjs && env -u NODE_TEST_CONTEXT ${how === 'color' ? 'FORCE_COLOR=1' : ''} node --test ${flags} s.test.cjs`;
     assert.equal(push({ installed: ['eslint', 'tsc'], realDiscovery: 0, tests }).last, 'pre-push: what ran is green. NOT RUN: 1 tests or suites (skipped or left as todo).', how);
   }
+});
+
+test('pre-push reads the tests whatever bytes they print, and a NOT RUN line of theirs', () => {
+  const all = { installed: ['eslint', 'tsc'], realDiscovery: 0 };
+  for (const locale of ['en_US.UTF-8', 'C']) {
+    const r = push({ ...all, tests: "printf '\\377\\376 bad\\n# skipped 1\\n'", locale });
+    assert.deepEqual(r, { code: 0, last: 'pre-push: what ran is green. NOT RUN: 1 tests or suites (skipped or left as todo).' }, locale);
+  }
+  assert.equal(push({ ...all, tests: 'echo NOT RUN: the browser tests' }).last, 'pre-push: what ran is green. NOT RUN: tests (the browser tests).');
 });
 
 test('pre-push still blocks when real discovery fails', () => {

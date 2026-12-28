@@ -634,8 +634,8 @@ Next: get lint to run in full, or hand over saying it did not
   runs one of them and puts its result in the table; the flag repeats.
 - **The change says which of those it needs.** With `touches` (files, folders or globs), a check by hand is ASKED FOR
   when the change against `branches.base` touches one of them, with the failure that taught it (`because`). It warns and
-  does not block. Once the same command has passed on those same files, it is not asked for again. A path that could
-  never match, like `../tools/`, is refused before anything runs.
+  does not block. Once the same command has passed on those same files, it is not asked for again. A path outside the
+  project, like `../tools/`, or a folder written without its final `/` is refused before anything runs.
 - **Each one says when it last ran.** A run made with `--with` is kept in the Git directory of this clone, for all its
   worktrees; one started on its own is not. `history` names a file where the check keeps its own rounds, like the
   scenarios. That dates it, but it does not settle the change: a round may have covered one scenario, or ran

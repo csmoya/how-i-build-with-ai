@@ -257,14 +257,14 @@ test('a history or a record that cannot be read costs its date, not the table', 
     assert.match(s.text(), /\| scenarios .*its history cannot be read \|/);
   }
   const { root, ask } = project(BY_HAND);
-  for (const text of ['null', '{"scenarios":{}}', '{"scenarios":null}', 'x']) {
+  for (const text of ['null', '{"scenarios":{}}', '{"scenarios":null}', '{"scenarios":{"at":5,"command":"exit 0","result":"passed"}}', 'x']) {
     writeFileSync(join(root, '.git/ohc-checks.json'), text);
     assert.match((await ask()).text, /no run on record/);
   }
 });
 
 test('an entry of touches or history that could never match is refused before anything runs', async () => {
-  const wrong = [{ touches: ['../tools/'] }, { touches: ['./tools/'] }, { touches: ['tools'] }, { touches: 'tools/' }, { history: '../h.jsonl' }];
+  const wrong = [{ touches: ['../tools/'] }, { touches: ['./tools/'] }, { touches: ['tools/../other'] }, { touches: ['tools'] }, { touches: 'tools/' }, { history: '../h.jsonl' }];
   for (const extra of wrong) {
     const { config, root } = tempProject({ 'tools/a': '1' }, { checks: { run: { tests: 'echo ran > ran.txt' }, byHand: { review: { command: 'exit 0', when: 'x', ...extra } } } });
     const s = sink();

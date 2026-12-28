@@ -17,7 +17,7 @@ const git = (root, ...args) => {
 
 // An entry that can match nothing would leave its check out in silence. Returns what is wrong, or null.
 export function byHandProblem(config) {
-  const outside = (p) => /^(?:\.{0,2}\/|\.\.?$)/.test(p);
+  const outside = (p) => /^(?:\.?\/|\.$)|(?:^|\/)\.\.(?:\/|$)/.test(p);
   const folder = (p) => !p.endsWith('/') && !p.includes('*') && statSync(join(config.root, p), { throwIfNoEntry: false })?.isDirectory();
   for (const [name, { touches = [], history = '' }] of Object.entries(config.checks.byHand)) {
     const at = `checks.byHand.${name}`;
@@ -69,7 +69,7 @@ function fromHistory(path) {
 
 function lastRun(config, name, check, record) {
   const mine = record[keyOf(config.root, name)];
-  const own = mine?.at && mine.command === check.command ? { ...mine, since: 'since', settles: mine.result === 'passed' } : null;
+  const own = typeof mine?.at === 'string' && mine.command === check.command ? { ...mine, since: 'since', settles: mine.result === 'passed' } : null;
   const kept = fromHistory(config.at(check.history));
   return own && (!kept?.at || own.at.slice(0, 19) >= kept.at) ? own : kept;
 }
