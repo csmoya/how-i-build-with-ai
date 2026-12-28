@@ -2,7 +2,7 @@
 // person, an internal tool) are listed in a file that stays on this machine, Git-ignored, so the list is never
 // published itself. Every term is looked for in two places:
 //   - the tracked files as they are on disk, by name and line by line;
-//   - every Git object the remote does not have yet, whole: each version of each file and its path, each commit (its
+//   - every Git object the remote does not have yet, whole: each version of each file, each name a folder holds, each commit (its
 //     message, author and committer) and each annotated tag. A line added and removed before the push still goes out.
 //
 //   ohc private [--remote NAME SHA...]
@@ -80,7 +80,7 @@ function inFiles(top, terms) {
     const own = named(file, terms, 'its name');
     if (!existsSync(path) || !statSync(path).isFile()) return own;
     let bytes;
-    try { bytes = readFileSync(path); } catch { throw new Unread(`could not read ${file}`); }
+    try { bytes = readFileSync(path); } catch { throw new Unread(`could not read ${masked(file, terms)}`); }
     return [...own, ...inText(masked(file, terms), bytes, terms)];
   });
   return { files: files.length, found };
@@ -91,7 +91,7 @@ function newObjects(top, remote, tips) {
   if (!tips.length && git(top, ['rev-parse', '--verify', '-q', 'HEAD']) === null) return [];
   const not = remote ? `--remotes=${remote}` : '--remotes';
   return mustGit(top, ['rev-list', '--objects', ...(tips.length ? tips : ['HEAD']), '--not', not], { buffer: 2 ** 30 })
-    .split('\n').filter(Boolean).map((l) => ({ sha: l.slice(0, 40), name: l.slice(41) }));
+    .split('\n').filter((l) => /^[0-9a-f]{40}( |$)/.test(l)).map((l) => ({ sha: l.slice(0, 40), name: l.slice(41) }));
 }
 
 // Each object's type and bytes, read in one pass: `git cat-file --batch` answers "<sha> <type> <size>\n<bytes>\n".
@@ -110,6 +110,18 @@ function contents(top, objects) {
   return read;
 }
 
+// The names a folder holds. A new folder object is how Git records any name that is new, renamed or moved, even when the
+// content under it is already on the remote: "<mode> <name>\0<20-byte id>", one after another.
+function entries(tree) {
+  const names = [];
+  for (let at = 0; at < tree.length;) {
+    const space = tree.indexOf(32, at), zero = tree.indexOf(0, space);
+    names.push(tree.subarray(space + 1, zero).toString('utf8'));
+    at = zero + 21;
+  }
+  return names;
+}
+
 function inHistory(top, remote, tips, terms) {
   const objects = newObjects(top, remote, tips);
   if (!objects.length) return { commits: 0, found: [] };
@@ -120,8 +132,8 @@ function inHistory(top, remote, tips, terms) {
     const short = o.sha.slice(0, 7);
     if (type === 'commit') return inText(`commit ${short}`, bytes, terms).map((f) => ({ ...f, where: `commit ${short}` }));
     if (type === 'tag') return inText(`tag ${short}`, bytes, terms).map((f) => ({ ...f, where: `tag ${short}` }));
-    if (type === 'tree') return []; // a folder's name is part of the path of every file in it
-    return [...named(o.name, terms, 'a file name not pushed yet'), ...inText(`${masked(o.name, terms)}, a version not pushed yet`, bytes, terms)];
+    if (type === 'tree') return entries(bytes).flatMap((entry) => named(o.name ? `${o.name}/${entry}` : entry, terms, 'a name not pushed yet'));
+    return [...inText(`${masked(o.name, terms)}, a version not pushed yet`, bytes, terms)];
   });
   return { commits: read.filter((r) => r.type === 'commit').length, found };
 }

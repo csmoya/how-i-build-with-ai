@@ -149,6 +149,14 @@ test('a file renamed or deleted before the push still sends its old name', async
   found(await leaks((root) => { commit(root, 'acmecorp.md', 'x\n'); git(root, 'rm', '-q', 'acmecorp.md'); git(root, 'commit', '-qm', 'rm'); }), 'deleted');
 });
 
+test('a name not on the remote is read from its folder, even when the content under it is already there', async () => {
+  found(await leaks((root) => { git(root, 'switch', '-q', '-c', 'f'); spawnSync('cp', ['readme.md', 'acmecorp.md'], { cwd: root }); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'c'); const sha = git(root, 'rev-parse', 'HEAD'); git(root, 'switch', '-q', 'main'); return ['--remote', 'origin', sha]; }), 'content on the remote, new name');
+  found(await leaks((root) => { commit(root, 'acmecorp.md', 'uniq789\n'); git(root, 'mv', 'acmecorp.md', 'z.md'); git(root, 'commit', '-qm', 'mv'); }), 'renamed, same content');
+  found(await leaks((root) => { spawnSync('mkdir', [join(root, 'acmecorp')]); commit(root, 'acmecorp/x.md', 'y\n'); git(root, 'mv', 'acmecorp', 'renamed'); git(root, 'commit', '-qm', 'mv'); }), 'folder renamed');
+  const r = await leaks((root) => { spawnSync('mkdir', [join(root, 'docs')]); spawnSync('cp', ['readme.md', 'docs/acmecorp-plan.md'], { cwd: root }); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'c'); git(root, 'rm', '-q', 'docs/acmecorp-plan.md'); git(root, 'commit', '-qm', 'rm'); });
+  assert.match(r.text, /^PRIVATE  docs\/\*\*\*-plan\.md \(a name not pushed yet\) · line 2/m);
+});
+
 test('a version of a file is read whole: a line that starts with ++, a file Git treats as binary, a merge that resolves a conflict', async () => {
   found(await leaks((root) => { commit(root, 'a.md', '++ AcmeCorp secret\n'); commit(root, 'a.md', 'clean\n'); }), '++ line');
   found(await leaks((root) => { commit(root, '.gitattributes', '*.lock -diff\n'); commit(root, 'a.lock', 'AcmeCorp\n'); commit(root, 'a.lock', 'clean\n'); }), '-diff');
@@ -192,12 +200,13 @@ test('what cannot be read is not a pass: a commit that does not exist, a file it
   const gone = await leaks(() => ['--remote', 'origin', '0123456789012345678901234567890123456789']);
   assert.equal(gone.code, 2, gone.text);
   assert.match(gone.text, /could not read what the push sends/);
-  const { root, config } = repo({ 'locked.md': 'x\n' });
-  spawnSync('chmod', ['000', join(root, 'locked.md')]);
+  const { root, config } = repo({ 'locked.md': 'x\n', 'acmecorp.md': 'x\n' });
+  for (const f of ['locked.md', 'acmecorp.md']) spawnSync('chmod', ['000', join(root, f)]);
   const r = await ohc(config);
-  spawnSync('chmod', ['644', join(root, 'locked.md')]);
+  for (const f of ['locked.md', 'acmecorp.md']) spawnSync('chmod', ['644', join(root, f)]);
   assert.equal(r.code, 2, r.text);
-  assert.match(r.text, /could not read locked\.md/);
+  assert.match(r.text, /could not read (\*\*\*|locked)\.md/);
+  assert.doesNotMatch(r.text, /acme/i);
 });
 
 test('a list written on another system reads the same: a byte order mark, CRLF, spaces around a term', async () => {

@@ -1051,7 +1051,8 @@ from a file that stays on this machine (`private.terms`, `.private-terms` by def
 per line, `#` for comments, and looks for each in two places:
 
 - **The tracked files as they are on disk**, by name and line by line, so a name is caught before it is committed.
-- **Every Git object the remote does not have yet**, whole: each version of each file and its path, each commit with its message, author and committer, and each annotated tag. A line added and removed before the push,
+- **Every Git object the remote does not have yet**, whole: each version of each file, each name a folder holds (so a new
+  or renamed name is read even when the content under it is already on the remote), each commit with its message, author and committer, and each annotated tag. A line added and removed before the push,
   or a file renamed or deleted, still goes out in the history, and is found.
 
 Before a push, the hook passes the remote and the commits it is about to send, so another branch or another remote is
@@ -1069,7 +1070,7 @@ Private · 9 terms · 232 files · 2 commits not pushed · 4 found
 A finding names where, with a term in a file name masked, and the line of the list; it never prints a term, so the
 report can be pasted anywhere. Case and accents do not count: `Pérez`, `perez` and the same name with its accent
 encoded apart are one. A term of six characters or more matches inside any word; a shorter one only as a whole word, and
-one under three characters is refused as too common. Text in UTF-16 is read; any other file with a zero byte is read by
+one under three characters is refused as too common. Text in UTF-16 is read when it starts with its byte order mark; any other file with a zero byte is read by
 its name only.
 
 The list must be ignored by Git and not tracked, or the check fails: the list would publish every name in it. With no
