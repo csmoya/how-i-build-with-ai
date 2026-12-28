@@ -610,9 +610,9 @@ the change stands and what to do next, and prints one table to paste when the ch
 Not proven: 1 check did not run · content 4f0c1d2e9ab7 (not committed)
 
 NOT RUN    lint · lint (ESLint is not installed)
-ASKED FOR  scenarios · touches example/src/tools.mjs · every test was green while Claude was handed the note's id, not its text · last run 2026-12-19, 63 of 66 passed; 1 file it covers changed since
+ASKED FOR  scenarios · touches example/src/tools.mjs · every test was green while Claude was handed the note's id, not its text · last run 2026-12-19, 63 of 66 passed; 1 file it covers changed since that commit
 
-Next: get lint to run, or hand over saying it did not
+Next: get lint to run in full, or hand over saying it did not
 
 10 passed · 0 failed · 5 not run
 
@@ -627,16 +627,19 @@ Next: get lint to run, or hand over saying it did not
   finished*: all of them passed and the change asks for one by hand. *Passed*: none of those. A failure shows its own
   first line, not advice on how to fix it: the command does not know that.
 - **A skipped test did not run.** `node:test` passes a suite with tests marked `skip` or `todo`, so an agent could
-  leave out the one that fails. Such a suite is NOT RUN here, before a push and at the end of a turn. Only the summary
-  of `node:test` is read; another runner can print a line that starts with `NOT RUN`.
+  leave out the one that fails. Such a suite is NOT RUN here, before a push and at the end of a turn. Only the `spec`
+  and `tap` reporters of `node:test` are read: `dot`, `junit` and other runners say nothing here unless the command
+  prints a line that starts with `NOT RUN`.
 - **What nobody ran is in the table too.** `checks.byHand` lists what costs money or needs judgment. `--with review`
   runs one of them and puts its result in the table; the flag repeats.
 - **The change says which of those it needs.** With `touches` (files, folders or globs), a check by hand is ASKED FOR
   when the change against `branches.base` touches one of them, with the failure that taught it (`because`). It warns and
-  does not block. A check that passed on those same files is not asked for again.
+  does not block. Once the same command has passed on those same files, it is not asked for again. A path that could
+  never match, like `../tools/`, is refused before anything runs.
 - **Each one says when it last ran.** A run made with `--with` is kept in the Git directory of this clone, for all its
   worktrees; one started on its own is not. `history` names a file where the check keeps its own rounds, like the
-  scenarios. That dates it, but it does not settle the change: a round may have covered one scenario.
+  scenarios. That dates it, but it does not settle the change: a round may have covered one scenario, or ran
+  on edits that commit does not have.
 - **It is tied to the content, not to the commit.** The first line carries the Git tree of the files, new ones
   included, so it does not change when you commit. `git rev-parse HEAD^{tree}` starts with the same twelve characters
   if the checks ran on what was committed. If a file changes while they run, there is no table. Files Git ignores are in

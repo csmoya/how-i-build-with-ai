@@ -18,8 +18,10 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 one test passing and one skipped. `node:test` exits 0 in that case, and nobody read its summary. The pre-push hook and
 the end-of-turn hook had the same hole: an agent could mark the failing test `skip` and hand over a green table. The
 repository had no skipped test, so nothing had slipped through. Found on 28 December 2026 while comparing the
-repository with an article on verifying agents. Tests: `test/checks.test.js`, "a suite that passes with skipped or todo
-tests is NOT RUN, whichever way the runner prints its summary"; `test/pre-push.test.js`; `test/agent-hook.test.js`.
+repository with an article on verifying agents. The first fix read only the runner's summary, which counts tests and not
+suites: a review with a fresh context marked a whole `describe` as `skip` and got "Passed" again. The tests had been
+written with invented output; now they run the real runner. Tests: `test/checks.test.js`, "the real runner: a skipped test, a skipped
+suite and a todo are seen, in both reporters and with color"; `test/pre-push.test.js`; `test/agent-hook.test.js`.
 
 ## Found later: the harness spoke an MCP that Claude Code had left behind
 

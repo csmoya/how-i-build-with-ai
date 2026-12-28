@@ -43,9 +43,12 @@ if [ -x node_modules/.bin/tsc ]; then step types npm run types --silent; else mi
 # npm test also runs the example's golden promises and its permissions matrix ("ohc permissions on the example passes
 # its gate"), so neither has a step of its own. test/triggers.test.js checks this list against `npm run gates`.
 step tests npm test --silent
-# A suite passes with skipped tests: node:test only counts them in its summary, and here they are named.
-skipped=$(awk '/^(ℹ|#) (skipped|todo) [0-9]+$/ { n += $3 } END { print n + 0 }' "$log_dir/tests.log")
-[ "$skipped" -eq 0 ] || missed "$skipped tests (skipped or left as todo)"
+# A suite passes with skipped tests, and here they are named. The same reading as skippedTests in src/agent-hook.mjs.
+skipped=$(awk '{ gsub(/\033\[[0-9;]*m/, "") }
+  /^(ℹ|#) (skipped|todo) [0-9]+$/ { counted += $3 }
+  /^[ \t]*(﹣ |ok .* # (SKIP|TODO)|not ok .* # (SKIP|TODO))/ { marked++ }
+  END { print (counted > marked ? counted : marked) + 0 }' "$log_dir/tests.log")
+[ "$skipped" -eq 0 ] || missed "$skipped tests or suites (skipped or left as todo)"
 step complexity node bin/ohc.mjs complexity
 step crap node bin/ohc.mjs crap --ratchet
 step stryker-ranges node bin/ohc.mjs stryker-ranges

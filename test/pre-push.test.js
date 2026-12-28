@@ -42,9 +42,18 @@ test('pre-push names what did not run instead of saying all green, and lets the 
 test('pre-push does not say all green over skipped tests', () => {
   const all = { installed: ['eslint', 'tsc'], realDiscovery: 0 };
   for (const mark of ['#', 'ℹ']) {
-    assert.equal(push({ ...all, tests: `printf '${mark} skipped 1\\n${mark} todo 2\\n'` }).last, 'pre-push: what ran is green. NOT RUN: 3 tests (skipped or left as todo).');
+    assert.equal(push({ ...all, tests: `printf '${mark} skipped 1\\n${mark} todo 2\\n'` }).last, 'pre-push: what ran is green. NOT RUN: 3 tests or suites (skipped or left as todo).');
   }
   assert.equal(push({ ...all, tests: "printf '# skipped 0\\n# todo 0\\n'" }).last, 'pre-push: all green.');
+});
+
+test('pre-push sees a suite the real runner skipped, with and without color', () => {
+  const code = "const { test, describe, it } = require('node:test'); test('ok', () => {}); describe.skip('s', () => { it('x', () => {}); });";
+  for (const how of ['--test-reporter=tap', '--test-reporter=spec', 'color']) {
+    const flags = how === 'color' ? '--test-reporter=spec' : how;
+    const tests = `echo "${code}" > s.test.cjs && env -u NODE_TEST_CONTEXT ${how === 'color' ? 'FORCE_COLOR=1' : ''} node --test ${flags} s.test.cjs`;
+    assert.equal(push({ installed: ['eslint', 'tsc'], realDiscovery: 0, tests }).last, 'pre-push: what ran is green. NOT RUN: 1 tests or suites (skipped or left as todo).', how);
+  }
 });
 
 test('pre-push still blocks when real discovery fails', () => {

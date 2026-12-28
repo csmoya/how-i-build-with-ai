@@ -257,7 +257,7 @@ test('a suite that passes with skipped tests is told to the person when the turn
   const hooked = { ...config, agentHook: { ...config.agentHook, onStop: ['run-tests'] } };
   const run = (command) => ({ command, ok: true, output: '# pass 3\n# skipped 1\n# todo 0\n' });
   assert.deepEqual(await decide(event('Stop', { session_id: 's1' }, root), hooked, { run }),
-    { code: 0, message: '', tell: 'NOT RUN: 1 test skipped or left as todo (`run-tests`)' });
+    { code: 0, message: '', tell: 'NOT RUN: 1 test or suite skipped or left as todo (`run-tests`)' });
 });
 
 test('a folder Git lists as one entry, like a repository inside this one, does not break the end of a turn', async () => {

@@ -17,6 +17,7 @@
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { stripVTControlCharacters } from 'node:util';
 import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
@@ -95,12 +96,16 @@ export function digest(output) {
 }
 const tail = (r) => digest(r.output);
 
-// Tests that node:test left out of a suite that still passes: the counts in its summary, `ℹ skipped 1` or `# todo 1`.
-// shortcut: only node:test's summary is read; another runner can print its own line that starts with NOT RUN.
-const LEFT_OUT = /^(?:ℹ|#) (?:skipped|todo) (\d+)$/gm;
+// Tests that node:test left out of a suite that still passes. Its summary counts tests (`ℹ skipped 1`, `# todo 1`) and
+// not suites, so the lines that mark each one are counted too: `﹣ name` and `ok 2 - name # SKIP`.
+// shortcut: only the spec and tap reporters are read; another one, or another runner, can print a line that starts with NOT RUN.
+const COUNTED = /^(?:ℹ|#) (?:skipped|todo) (\d+)$/gm;
+const MARKED = /^\s*(?:﹣ |(?:not )?ok .* # (?:SKIP|TODO)\b)/gm;
 export function skippedTests(output) {
-  const n = [...output.matchAll(LEFT_OUT)].reduce((sum, m) => sum + Number(m[1]), 0);
-  return n ? `${n} test${n === 1 ? '' : 's'} skipped or left as todo` : '';
+  const plain = stripVTControlCharacters(output);
+  const counted = [...plain.matchAll(COUNTED)].reduce((sum, m) => sum + Number(m[1]), 0);
+  const n = Math.max(counted, [...plain.matchAll(MARKED)].length);
+  return n ? `${n === 1 ? '1 test or suite' : `${n} tests or suites`} skipped or left as todo` : '';
 }
 
 // A shell command as one string: Claude Code sends `command` as text, Codex as a list of arguments.

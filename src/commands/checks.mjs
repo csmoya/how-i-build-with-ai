@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { parseFlags, EXIT } from '../args.mjs';
 import { digest, skippedTests } from '../agent-hook.mjs';
-import { byHandStatus, changedFiles, remember } from '../by-hand.mjs';
+import { byHandProblem, byHandStatus, changedFiles, remember } from '../by-hand.mjs';
 
 const OPTIONS = { with: { type: 'string', multiple: true } };
 const OHC = /\bohc\b/;
@@ -52,7 +52,8 @@ function runCheck(name, command, root) {
   const r = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', maxBuffer: 2 ** 26 });
   const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   const lines = output.split('\n').map((l) => l.trim()).filter(Boolean);
-  const missing = r.status === 0 && (lines.find((l) => l.startsWith('NOT RUN'))?.replace(/^NOT RUN:?\s*/, '') ?? skippedTests(output));
+  const said = lines.find((l) => l.startsWith('NOT RUN'));
+  const missing = r.status === 0 && (said ? said.replace(/^NOT RUN:?\s*/, '') || 'it does not say why' : skippedTests(output));
   if (missing) return { name, command, result: 'NOT RUN', why: missing };
   if (r.status === 0) return { name, command, result: 'passed', why: '' };
   if (r.status === EXIT.notMeasured && OHC.test(command)) return { name, command, result: 'NOT RUN', why: lines.at(-1) ?? 'could not measure' };
@@ -69,24 +70,24 @@ const names = (rows) => rows.map((r) => r.name).join(', ');
 function gist(output) {
   const [first = '', ...rest] = digest(output).filter((l) => l.trim());
   const line = first.startsWith('✖') ? rest.find((l) => l.startsWith('✖')) ?? first : first;
-  return line.replace(/^✖ /, '').replace(/ \(\d[\d.]*ms\)$/, '').trim();
+  return line.replace(/^✖ /, '').replace(/ \(\d[\d.]*ms\)$/, '').trim() || 'it printed nothing';
 }
 
 // This command as the person can type it from the project's folder.
-function self(root) {
+function self(root, configFlag) {
   const script = relative(root, process.argv[1] ?? '');
   const here = basename(script) === 'ohc.mjs' && !script.startsWith('..') && !script.includes('node_modules');
-  return `${here ? `node ${script}` : 'ohc'} checks`;
+  return `${here ? `node ${script}` : 'ohc'} checks${configFlag ? ` --config ${configFlag}` : ''}`;
 }
 const withFlags = (asked) => asked.map(({ name }) => ` --with ${/\s/.test(name) ? `"${name}"` : name}`).join('');
 
 // What the person reads first: [the conclusion, what to do next].
-function conclusion({ passed, failed, notRun, asked }, command) {
+function conclusion({ passed, failed, notRun, asked }, unknown, command) {
   const missing = `${notRun.length} did not run`;
   if (failed.length) return [`Not ready: ${count(failed.length, 'check')} failed${notRun.length ? ` and ${missing}` : ''}`, `fix ${names(failed)}, then run ${command}`];
-  if (notRun.length) return [`Not proven: ${count(notRun.length, 'check')} did not run`, `get ${names(notRun)} to run, or hand over saying it did not`];
+  if (notRun.length) return [`Not proven: ${count(notRun.length, 'check')} did not run`, `get ${names(notRun)} to run in full, or hand over saying it did not`];
   if (asked.length) return [`Not finished: ${count(passed.length, 'check')} passed, and this change asks for ${asked.length} more`, `${command}${withFlags(asked)}`];
-  return [`Passed: ${count(passed.length, 'check')}`, null];
+  return [`Passed: ${count(passed.length, 'check')}${unknown ? ', and what else this change asks for is unknown' : ''}`, null];
 }
 
 const line = (label, text) => `${label.padEnd(9)}  ${text}`;
@@ -98,7 +99,7 @@ function askedLine({ name, touched, check, last }) {
 function report(out, { ran, left, where, unknown, command }) {
   const of = (result) => ran.filter((r) => r.result === result);
   const groups = { passed: of('passed'), failed: of('FAILED'), notRun: of('NOT RUN'), asked: left.filter((l) => l.asked) };
-  const [said, next] = conclusion(groups, command);
+  const [said, next] = conclusion(groups, unknown, command);
   out.log(`${said} · ${where}\n`);
   const reasons = [...groups.failed.map((r) => line('FAILED', `${r.name} · ${gist(r.output)}`)), ...groups.notRun.map((r) => line('NOT RUN', `${r.name} · ${r.why}`)),
     ...groups.asked.map(askedLine), ...(unknown ? [line('UNKNOWN', unknown)] : [])];
@@ -126,6 +127,8 @@ export async function run(argv, { config, out }) {
   const unknown = asked.find((name) => !Object.hasOwn(byHand, name));
   if (unknown) { out.error(`checks: no check run by hand is called ${unknown} (checks.byHand has: ${Object.keys(byHand).join(', ') || 'none'}).`); return EXIT.notMeasured; }
   if (!Object.keys(always).length) { out.error('checks: checks.run in harness.config.json lists no commands, so nothing was checked.'); return EXIT.notMeasured; }
+  const problem = byHandProblem(config);
+  if (problem) { out.error(`checks: ${problem}. Nothing was run.`); return EXIT.notMeasured; }
   const histories = asked.flatMap((name) => byHand[name].history ?? []);
   const before = contentOf(root, histories);
   const automatic = Object.entries(always).map(([name, command]) => runCheck(name, command, root));
@@ -137,7 +140,7 @@ export async function run(argv, { config, out }) {
   const covering = Object.values(byHand).some((c) => c.touches);
   const ran = [...automatic, ...handRun];
   report(out, { ran, left: byHandStatus(config, content, changed).filter((s) => !asked.includes(s.name)), where: whereOf(root, content),
-    unknown: covering && !changed ? `what this change asks for by hand · no ${config.branches.base} to compare with` : '', command: self(root) });
+    unknown: covering && !changed ? `what this change asks for by hand · no ${config.branches.base} to compare with` : '', command: self(root, flags.config) });
   if (ran.some((r) => r.result === 'FAILED')) return EXIT.failed;
   return ran.some((r) => r.result === 'NOT RUN') ? EXIT.notMeasured : EXIT.ok;
 }

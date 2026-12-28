@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sink, tempProject } from './helpers.mjs';
 import { loadConfig } from '../src/config.mjs';
@@ -123,7 +123,7 @@ test('a failure is the first thing said, with its own message and the command to
 test('a check that did not run is never read as ready, and nothing else is claimed when all passed', async () => {
   const missing = await project({ run: { tests: 'exit 0', lint: 'echo "NOT RUN: no linter"' } }).ask();
   assert.match(missing.text, /^Not proven: 1 check did not run/);
-  assert.match(above(missing.text), /^Next: get lint to run, or hand over saying it did not/m);
+  assert.match(above(missing.text), /^Next: get lint to run in full, or hand over saying it did not/m);
   const all = await project({ run: { tests: 'exit 0' } }).ask();
   assert.match(all.text, /^Passed: 1 check · content/);
   assert.doesNotMatch(all.text, /^Next:/m);
@@ -133,7 +133,7 @@ test('a suite that passes with skipped or todo tests is NOT RUN, whichever way t
   for (const summary of ['# pass 3\\n# skipped 1\\n# todo 1', 'ℹ pass 3\\nℹ skipped 2\\nℹ todo 0']) {
     const r = await project({ run: { tests: `printf "${summary}\\n"` } }).ask();
     assert.equal(r.code, 2);
-    assert.match(r.text, /\| tests \| .* \| NOT RUN \| 2 tests skipped or left as todo \|/);
+    assert.match(r.text, /\| tests \| .* \| NOT RUN \| 2 tests or suites skipped or left as todo \|/);
   }
   assert.equal((await project({ run: { tests: 'printf "# skipped 0\\n# todo 0\\n"' } }).ask()).code, 0);
 });
@@ -190,9 +190,9 @@ test('a check that keeps its own history is dated from it, may write to it, and 
     { checks: { run: { tests: 'exit 0' }, byHand: { scenarios: { command: 'echo "{}" >> history.jsonl', when: 'before shipping', touches: ['tools/'], history: 'history.jsonl' } } } });
   git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
   const ask = async (...argv) => { const s = sink(); const code = await run(argv, { config, out: s.out }); return { code, text: s.text() }; };
-  assert.match((await ask()).text, /last run 2026-12-19, 5 of 6 passed; nothing it covers changed since/);
+  assert.match((await ask()).text, /last run 2026-12-19, 5 of 6 passed; nothing it covers changed since that commit/);
   appendFileSync(join(root, 'tools/a.mjs'), 'two\n');
-  assert.match((await ask()).text, /ASKED FOR +scenarios .*last run 2026-12-19, 5 of 6 passed; 1 file it covers changed since/);
+  assert.match((await ask()).text, /ASKED FOR +scenarios .*last run 2026-12-19, 5 of 6 passed; 1 file it covers changed since that commit/);
   const ran = await ask('--with', 'scenarios');
   assert.equal(ran.code, 0, `its own history is not "a file changed while the checks ran": ${ran.text}`);
   git(root, 'add', '-A');
@@ -204,4 +204,76 @@ test('with no base to compare with, it says it cannot tell what the change asks 
   const s = sink();
   await run([], { config, out: s.out });
   assert.match(s.text(), /UNKNOWN +what this change asks for by hand · no main to compare with/);
+});
+
+test('the real runner: a skipped test, a skipped suite and a todo are seen, in both reporters and with color', async () => {
+  const head = "import { test, describe, it } from 'node:test';\ntest('ok', () => {});\n";
+  const cases = { test: "test.skip('x', () => { throw 1; });", suite: "describe.skip('s', () => { it('x', () => { throw 1; }); });", todo: "test.todo('x', () => { throw 1; });" };
+  const { config } = tempProject(Object.fromEntries(Object.entries(cases).map(([name, code]) => [`${name}.test.mjs`, head + code])), {});
+  const node = (name, flags, env = '') => `env -u NODE_TEST_CONTEXT ${env} node --test ${flags} ${name}.test.mjs`;
+  const commands = Object.keys(cases).flatMap((name) => [node(name, '--test-reporter=tap'), node(name, '--test-reporter=spec'), node(name, '--test-reporter=spec', 'FORCE_COLOR=1')]);
+  const s = sink();
+  await run([], { config: { ...config, checks: { run: Object.fromEntries(commands.map((c, i) => [`c${i}`, c])), byHand: {} } }, out: s.out });
+  for (const [i, c] of commands.entries()) assert.match(s.text(), new RegExp(`\\| c${i} \\| .* \\| NOT RUN \\| 1 test or suite skipped`), c);
+});
+
+test('a bare NOT RUN is not a pass', async () => {
+  const r = await project({ run: { lint: 'echo NOT RUN' } }).ask();
+  assert.equal(r.code, 2);
+  assert.match(r.text, /\| lint \| .* \| NOT RUN \| it does not say why \|/);
+});
+
+test('a covered file with an accent in its name counts like any other', async () => {
+  const { ask, write } = withTools();
+  write('tools/año.mjs', 'x\n');
+  assert.match((await ask()).text, /ASKED FOR +scenarios · touches tools\/año\.mjs/);
+  await ask('--with', 'scenarios');
+  write('tools/año.mjs', 'edited\n');
+  assert.match((await ask()).text, /1 file it covers changed since/);
+});
+
+test('a pass belongs to one project of the repository and to one command', async () => {
+  const { root } = tempProject({ 'a/tools/x': '1', 'b/tools/x': '1' });
+  git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
+  for (const dir of ['a', 'b']) writeFileSync(join(root, dir, 'tools/x'), '2');
+  const ask = async (dir, command, ...argv) => {
+    writeFileSync(join(root, dir, 'harness.config.json'), JSON.stringify({ checks: { run: { tests: 'exit 0' }, byHand: { review: { command, when: 'x', touches: ['tools/'] } } } }));
+    const s = sink();
+    await run(argv, { config: loadConfig({ cwd: join(root, dir) }), out: s.out });
+    return s.text();
+  };
+  await ask('a', 'exit 0', '--with', 'review');
+  assert.match(await ask('a', 'exit 0'), /^Passed/);
+  assert.match(await ask('b', 'exit 0'), /ASKED FOR +review .* no run on record/);
+  assert.match(await ask('a', 'exit 1'), /ASKED FOR +review .* no run on record/);
+});
+
+test('a history or a record that cannot be read costs its date, not the table', async () => {
+  for (const text of ['garbage', '{"at":', '{"at":5,"runs":1,"ok":1}', '{"at":"2026-12-01T00:00:00"}']) {
+    const { root, config } = tempProject({ 'h.jsonl': text }, { checks: { run: { tests: 'exit 0' }, byHand: { scenarios: { command: 'exit 0', when: 'x', history: 'h.jsonl' } } } });
+    git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
+    const s = sink();
+    assert.equal(await run([], { config, out: s.out }), 0, text);
+    assert.match(s.text(), /\| scenarios .*its history cannot be read \|/);
+  }
+  const { root, ask } = project(BY_HAND);
+  for (const text of ['null', '{"scenarios":{}}', '{"scenarios":null}', 'x']) {
+    writeFileSync(join(root, '.git/ohc-checks.json'), text);
+    assert.match((await ask()).text, /no run on record/);
+  }
+});
+
+test('an entry of touches or history that could never match is refused before anything runs', async () => {
+  const wrong = [{ touches: ['../tools/'] }, { touches: ['./tools/'] }, { touches: ['tools'] }, { touches: 'tools/' }, { history: '../h.jsonl' }];
+  for (const extra of wrong) {
+    const { config, root } = tempProject({ 'tools/a': '1' }, { checks: { run: { tests: 'echo ran > ran.txt' }, byHand: { review: { command: 'exit 0', when: 'x', ...extra } } } });
+    const s = sink();
+    assert.equal(await run([], { config, out: s.out }), 2, JSON.stringify(extra));
+    assert.match(s.text(), /checks\.byHand\.review/);
+    assert.equal(existsSync(join(root, 'ran.txt')), false);
+  }
+});
+
+test('a failure with no output says so', async () => {
+  assert.match((await project({ run: { tests: 'exit 1' } }).ask()).text, /FAILED +tests · it printed nothing$/m);
 });
