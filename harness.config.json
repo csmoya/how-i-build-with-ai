@@ -152,7 +152,12 @@
     "byHand": {
       "review": {
         "command": "node bin/ohc.mjs review",
-        "when": "before a person looks at the change; costs model time"
+        "when": "before a person looks at the change; costs model time",
+        "touches": [
+          "bin/",
+          "src/",
+          "example/src/"
+        ]
       },
       "differential": {
         "command": "node bin/ohc.mjs differential",
@@ -160,11 +165,22 @@
       },
       "real discovery": {
         "command": "node bin/ohc.mjs discovery --real",
-        "when": "when a tool's name or description changed; costs model time"
+        "when": "when a tool's name or description changed; costs model time",
+        "touches": [
+          "example/src/tools.mjs",
+          "example/harness/discovery/real-queries.jsonl"
+        ],
+        "because": "an assistant wanted to save an article, and none of the five tools its search returned could"
       },
       "scenarios": {
         "command": "node bin/ohc.mjs scenarios",
-        "when": "before shipping anything the model sees; costs model time"
+        "when": "before shipping anything the model sees; costs model time",
+        "touches": [
+          "example/src/",
+          "example/harness/scenarios/*.json"
+        ],
+        "because": "every test was green while Claude was handed the note's id, not its text",
+        "history": "example/harness/scenarios/history.jsonl"
       }
     }
   },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkModel, fingerprint, fingerprints, changedFingerprints, goldenSpecs } from '../src/event-model/model.mjs';
+import { checkModel, unreadEvents, fingerprint, fingerprints, changedFingerprints, goldenSpecs } from '../src/event-model/model.mjs';
 import { goldenName } from '../src/event-model/golden.mjs';
 import { wrapExport, ranFunctions, makeTracer } from '../src/event-model/trace.mjs';
 import { lineOf, toolFunctions, sliceRisk, riskScore } from '../src/event-model/risk.mjs';
@@ -34,6 +34,23 @@ test('checkModel reports duplicates, unknown lanes and chapters, dangling reads,
     'save: reads ghost, which no slice produces', 'save: tool save does not exist', 'save.ok: looks does not exist']) {
     assert.ok(problems.includes(p), `missing: ${p}\n${problems.join('\n')}`);
   }
+});
+
+test('unreadEvents: an event no slice reads is named, unless the model says why nobody does', () => {
+  const m = model();
+  assert.deepEqual(unreadEvents(m), []);
+  m.slices[0].events.push({ id: 'refused', lane: 'facts' });
+  assert.deepEqual(unreadEvents(m), [{ slice: 'save', event: 'refused' }]);
+  m.slices[0].events[1].unread = 'it only answers the caller';
+  assert.deepEqual(unreadEvents(m), []);
+});
+
+test('ohc event-model says which events nobody reads, and does not fail for it', async () => {
+  const text = `window.EVENT_MODEL = ${JSON.stringify({ ...model(), slices: [{ id: 'save', chapter: 0, events: [{ id: 'saved', lane: 'facts' }] }] })};`;
+  const { config } = tempProject({ 'm.js': text }, { eventModel: { model: 'm.js', fingerprints: 'f.json' } });
+  const s = sink();
+  assert.equal(await run([], { config, out: s.out }), 0);
+  assert.match(s.text(), /NOBODY READS saved \(save\) · .*add it to the reads of/);
 });
 
 test('checkModel: a promise needs given, when and then; a decision needs what, by, on and done', () => {

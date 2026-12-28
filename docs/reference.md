@@ -603,21 +603,40 @@ covers what this lists and what it cannot see; have both.
 ### Checks: one table per change, with what did not run
 
 Every command already tells "failed" from "could not measure", and that difference used to be lost on the way to the
-person: "all green" covered a linter that was not installed. `ohc checks` runs the list in `checks.run` and prints one
-table to paste when a change is handed over.
+person: "all green" covered a linter that was not installed. `ohc checks` runs the list in `checks.run`, says first how
+the change stands and what to do next, and prints one table to paste when the change is handed over.
 
 ```text
-Checks · 10 passed · 0 failed · 5 not run · content 4f0c1d2e9ab7 (not committed)
+Not proven: 1 check did not run · content 4f0c1d2e9ab7 (not committed)
+
+NOT RUN    lint · lint (ESLint is not installed)
+ASKED FOR  scenarios · touches example/src/tools.mjs · every test was green while Claude was handed the note's id, not its text · last run 2026-12-19, 63 of 66 passed; 1 file it covers changed since
+
+Next: get lint to run, or hand over saying it did not
+
+10 passed · 0 failed · 5 not run
 
 | Check | Command | Result | Why |
 |---|---|---|---|
 | tests | `npm test --silent` | passed | |
 | lint | `if [ -x node_modules/.bin/eslint ]; …` | NOT RUN | lint (ESLint is not installed) |
-| review | `node bin/ohc.mjs review` | NOT RUN | by hand: before a person looks at the change; costs model time |
+| review | `node bin/ohc.mjs review` | NOT RUN | by hand: before a person looks at the change; costs model time · no run on record |
 ```
 
+- **The first line is the answer.** *Not ready*: a check failed. *Not proven*: one that should run did not. *Not
+  finished*: all of them passed and the change asks for one by hand. *Passed*: none of those. A failure shows its own
+  first line, not advice on how to fix it: the command does not know that.
+- **A skipped test did not run.** `node:test` passes a suite with tests marked `skip` or `todo`, so an agent could
+  leave out the one that fails. Such a suite is NOT RUN here, before a push and at the end of a turn. Only the summary
+  of `node:test` is read; another runner can print a line that starts with `NOT RUN`.
 - **What nobody ran is in the table too.** `checks.byHand` lists what costs money or needs judgment. `--with review`
   runs one of them and puts its result in the table; the flag repeats.
+- **The change says which of those it needs.** With `touches` (files, folders or globs), a check by hand is ASKED FOR
+  when the change against `branches.base` touches one of them, with the failure that taught it (`because`). It warns and
+  does not block. A check that passed on those same files is not asked for again.
+- **Each one says when it last ran.** A run made with `--with` is kept in the Git directory of this clone, for all its
+  worktrees; one started on its own is not. `history` names a file where the check keeps its own rounds, like the
+  scenarios. That dates it, but it does not settle the change: a round may have covered one scenario.
 - **It is tied to the content, not to the commit.** The first line carries the Git tree of the files, new ones
   included, so it does not change when you commit. `git rev-parse HEAD^{tree}` starts with the same twelve characters
   if the checks ran on what was committed. If a file changes while they run, there is no table. Files Git ignores are in
@@ -626,7 +645,8 @@ Checks · 10 passed · 0 failed · 5 not run · content 4f0c1d2e9ab7 (not commit
 
 It exits 1 when a check failed, and 2 when one in `checks.run` did not run. CI does not print it: each step there
 already has its own result. Whether a table leads to better decisions than the agent's message is not known. If it
-tells you nothing new in twenty changes, take it out.
+tells you nothing new in twenty changes, take it out. The same goes for `touches`: if in twenty changes it never names
+a check you had forgotten, or you ignore more than half of what it asks for, remove it.
 
 ### Protected checks in CI
 
@@ -651,6 +671,7 @@ events as business facts ("Note deleted"), not as tools: tools only appear under
 | Field | Meaning |
 |---|---|
 | `events[].if` | the event happens only in some cases (drawn dashed, with its condition) |
+| `events[].unread` | why no slice reads this event, when that is right |
 | `risk` | what can half-happen, and how the person finds out |
 | `for` | the ideas of the tree this slice builds |
 | `question` | an open product decision: `{ ask, why, recommend }`, in plain words with the answer you recommend. The code does not change until someone decides |
@@ -734,6 +755,11 @@ to a layer 5 scenario and the slice cites it.
 lane or a tool does not exist, a cited scenario or test is gone, or a decision lacks who and when. It also pins a
 fingerprint of every golden promise's text: reword a promise and the check fails until someone reviews its case and
 runs `--pin`. Without that, a promise can change while its test keeps checking the old one.
+
+**A fact nobody reads is named.** The other direction is a question, not an error, so it is said and does not fail: an
+event that no slice reads is one to drop, or a view that forgot it. Quill had both kinds. No view read "Note deleted",
+though the search and the overview must leave a deleted note out: the model was wrong, the code was not. "Deletion
+proposed" only answers whoever asked, and now says so in `unread`.
 
 **Why each slice is built: the opportunity solution tree.** The event model says what the product promises. It does
 not say why: a slice can keep every promise and still move nothing. So the model can carry an `ost`, the tree from

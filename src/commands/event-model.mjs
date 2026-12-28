@@ -1,7 +1,8 @@
 // ohc event-model: layer 8, the event model of the business, kept in step with the code.
 //
 //   ohc event-model            check the model: ids, lanes, reads, decisions, cited scenarios and tests, tool names,
-//                              and that no golden promise was reworded since its fingerprint was pinned
+//                              and that no golden promise was reworded since its fingerprint was pinned. It also names,
+//                              without failing, the events no slice reads
 //   ohc event-model --gherkin  write the promises as Gherkin .feature files, in the language of the business, for a
 //                              person to read and approve without opening code. The check fails while they are stale.
 //   ohc event-model --approve ID [--by NAME]
@@ -44,7 +45,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseFlags, toNumber, EXIT } from '../args.mjs';
-import { loadModel, checkModel, fingerprints, changedFingerprints } from '../event-model/model.mjs';
+import { loadModel, checkModel, unreadEvents, fingerprints, changedFingerprints } from '../event-model/model.mjs';
 import { toolFunctions, sliceRisk } from '../event-model/risk.mjs';
 import { runGolden, unobserved } from '../event-model/red.mjs';
 import { examineSpec, askAgent } from '../event-model/examine.mjs';
@@ -97,6 +98,9 @@ function readFeatures(dir) {
 }
 const expectedFeatures = (model, config, pinned) => toFeatures(model, { language: config.eventModel.language, pinned, fingerprints: fingerprints(model) });
 
+// Said, never refused: whether a fact needs a reader is for a person to judge.
+const nobodyReads = ({ slice, event }) => `NOBODY READS ${event} (${slice}) · a fact nobody looks at is one to drop, or a view that forgot it · add it to the reads of the slice that needs it, or say why not in the event: unread: "..."`;
+
 // Every refusal says what is wrong, why it matters and how to fix it.
 const REFUSE = {
   reworded: (id) => `REWORDED ${id} · its golden case may still check the old wording · review the case, run ohc event-model --red ${id} while it fails, then --pin`,
@@ -119,7 +123,7 @@ async function check(model, config, out) {
   const why = checkOst(model, { today: today(), readings: loadReadings(config) });
   const lines = [...problems.map((p) => `MODEL ${p}`), ...why.map((p) => (/^(UNREAD|OUTCOME UNREAD)/.test(p) ? p : `WHY ${p}`)), ...changed.map(REFUSE.reworded), ...notApproved.map(REFUSE.unapproved),
     ...notSeen.map(REFUSE.unobserved), ...stale.map(REFUSE.stale), ...vague.map(REFUSE.noRecommendation)];
-  for (const line of lines) out.log(line);
+  for (const line of [...lines, ...unreadEvents(model).map(nobodyReads)]) out.log(line);
   const specs = model.slices.flatMap((s) => s.specs || []);
   out.log(`Event model · ${model.slices.length} slices · ${specs.length} promises · ${specs.filter((s) => s.golden).length} golden · ${problems.length} problems · ${changed.length} reworded · ${notApproved.length} not approved · ${notSeen.length} never seen red · ${stale.length} stale .feature · ${openQuestions(model).length} open questions${model.ost ? ` · ${model.ost.ideas.length} ideas, ${why.length} tree problems` : ''}`);
   return lines.length ? EXIT.failed : EXIT.ok;

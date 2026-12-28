@@ -97,7 +97,7 @@ window.EVENT_MODEL = {
     // ── Find ──
     { id: 'overview', for: ['FORGET-2', 'LOST-1'], chapter: 1, title: 'Where am I', kind: 'view',
       actors: [{ lane: 'assistant', name: 'Starts a conversation' }],
-      view: { name: 'Overview' }, reads: ['noteSaved', 'taskAdded', 'taskDone'],
+      view: { name: 'Overview' }, reads: ['noteSaved', 'noteDeleted', 'taskAdded', 'taskDone'],
       description: 'How many notes and open tasks there are, and the latest notes.',
       built: { tools: ['get_overview'] },
       specs: [
@@ -105,7 +105,7 @@ window.EVENT_MODEL = {
       ] },
     { id: 'search', for: ['LOST-2'], chapter: 1, title: 'Find a note', kind: 'view',
       actors: [{ lane: 'person', name: '"What did I write about…"' }],
-      view: { name: 'Notes that match' }, reads: ['noteSaved'],
+      view: { name: 'Notes that match' }, reads: ['noteSaved', 'noteDeleted'],
       description: 'Lexical search: a word in the title counts more than one in the text.',
       built: { tools: ['find_notes', 'open_note'] },
       specs: [
@@ -135,7 +135,7 @@ window.EVENT_MODEL = {
     { id: 'remove', for: ['FEAR-1'], chapter: 3, title: 'Delete a note', kind: 'change',
       actors: [{ lane: 'person', name: '"Delete that note"' }, { lane: 'assistant', name: 'Shows it and asks' }],
       command: { name: 'Delete a note' }, reads: ['noteSaved'],
-      events: [{ id: 'deletionProposed', lane: 'notes', name: 'Deletion proposed', if: 'without confirm' }, { id: 'noteDeleted', lane: 'notes', name: 'Note deleted', if: 'only with confirm: true' }],
+      events: [{ id: 'deletionProposed', lane: 'notes', name: 'Deletion proposed', if: 'without confirm', unread: 'It only answers whoever asked; nothing is kept.' }, { id: 'noteDeleted', lane: 'notes', name: 'Note deleted', if: 'only with confirm: true' }],
       description: 'Two steps: first it only shows what would go; the note goes after a clear yes.',
       risk: 'The server deletes whenever confirm is true: the "only after a yes" part is up to the model, so a scenario with real Claude watches it.',
       question: {

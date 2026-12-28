@@ -28,7 +28,9 @@ export const DEFAULTS = {
   cases: { adapter: null, outDir: 'reports/cases', resolved: 'harness/cases-resolved.json', days: 28, brakes: {},
     slowMs: 2000, burstMs: 2000, windowMs: 600000, messagesSince: null },
   // checks: the table of a change (ohc checks). run: { name: command } always runs; byHand: { name: { command, when } } is
-  // listed as NOT RUN, with when to run it, until --with asks for it.
+  // listed as NOT RUN, with when to run it, until --with asks for it. Optional in byHand: touches (files, folders ending in
+  // / or globs), a change to one of them asks for the check by name; because, the failure that taught it; history, a file
+  // where the check keeps its own runs (src/by-hand.mjs).
   checks: { run: {}, byHand: {} },
   // agentHook: the hook a coding agent runs after each edit (bin/agent-hook.mjs). watch: files, folders ending in / or
   // globs that, when edited, run the fast gate named in `gate` (one of FAST_GATES in src/agent-hook.mjs, or null for none)

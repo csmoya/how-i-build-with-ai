@@ -95,6 +95,14 @@ export function digest(output) {
 }
 const tail = (r) => digest(r.output);
 
+// Tests that node:test left out of a suite that still passes: the counts in its summary, `ℹ skipped 1` or `# todo 1`.
+// shortcut: only node:test's summary is read; another runner can print its own line that starts with NOT RUN.
+const LEFT_OUT = /^(?:ℹ|#) (?:skipped|todo) (\d+)$/gm;
+export function skippedTests(output) {
+  const n = [...output.matchAll(LEFT_OUT)].reduce((sum, m) => sum + Number(m[1]), 0);
+  return n ? `${n} test${n === 1 ? '' : 's'} skipped or left as todo` : '';
+}
+
 // A shell command as one string: Claude Code sends `command` as text, Codex as a list of arguments.
 export function shellCommand(input) {
   const c = input.tool_input?.command ?? input.tool_input?.cmd;
@@ -327,11 +335,14 @@ function fingerprint(root) {
 
 const runAll = (config, run) => (config.agentHook.onStop ?? []).map((cmd) => run(cmd, config.root));
 
-// A command that passes because its tool is missing says so with a line that starts with NOT RUN. The person hears it
-// once per session: a check that is skipped in silence reads as a check that passed.
+// A command that passes because its tool is missing says so with a line that starts with NOT RUN, and a suite that
+// passes without some of its tests says so in its summary. The person hears it once per session: a check that is skipped in silence reads as a check that passed.
 const NOT_RUN_SAID = '(not run)';
 function notRun(results, m) {
-  const said = results.filter((r) => r.ok).flatMap((r) => lines(r.output)).filter((l) => l.startsWith('NOT RUN')).join('\n');
+  const said = results.filter((r) => r.ok).flatMap((r) => {
+    const skipped = skippedTests(r.output);
+    return [...lines(r.output).filter((l) => l.startsWith('NOT RUN')), ...(skipped ? [`NOT RUN: ${skipped} (\`${r.command}\`)`] : [])];
+  }).join('\n');
   if (!said || m?.seen[NOT_RUN_SAID] === said) return '';
   if (m) m.seen[NOT_RUN_SAID] = said;
   return said;

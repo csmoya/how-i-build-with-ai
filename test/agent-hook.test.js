@@ -252,6 +252,14 @@ test('a check that says NOT RUN is told to the person once per session, also whe
   assert.deepEqual(await stop(false), { code: 0, message: '', tell: 'NOT RUN: lint (ESLint is not installed)' });
 });
 
+test('a suite that passes with skipped tests is told to the person when the turn ends', async () => {
+  const { config, root } = repository();
+  const hooked = { ...config, agentHook: { ...config.agentHook, onStop: ['run-tests'] } };
+  const run = (command) => ({ command, ok: true, output: '# pass 3\n# skipped 1\n# todo 0\n' });
+  assert.deepEqual(await decide(event('Stop', { session_id: 's1' }, root), hooked, { run }),
+    { code: 0, message: '', tell: 'NOT RUN: 1 test skipped or left as todo (`run-tests`)' });
+});
+
 test('a folder Git lists as one entry, like a repository inside this one, does not break the end of a turn', async () => {
   const { state, stop, root } = turns();
   mkdirSync(`${root}/nested`);

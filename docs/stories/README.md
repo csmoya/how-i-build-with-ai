@@ -12,6 +12,15 @@ from a checkout, or simulated data. They are not interchangeable, and each page 
 | B. Quill: 0 of 3 in Spanish with a green baseline | Reproducible from a checkout | [quill-spanish-queries.md](quill-spanish-queries.md) |
 | C. Quill: deleting a note | Reproducible contract and test; simulated usage | [quill-delete-a-note.md](quill-delete-a-note.md) |
 
+## Found later: a skipped test counted as a pass
+
+`ohc checks` was written so that nothing that did not run could read as a pass, and it said "1 passed" over a suite with
+one test passing and one skipped. `node:test` exits 0 in that case, and nobody read its summary. The pre-push hook and
+the end-of-turn hook had the same hole: an agent could mark the failing test `skip` and hand over a green table. The
+repository had no skipped test, so nothing had slipped through. Found on 28 December 2026 while comparing the
+repository with an article on verifying agents. Tests: `test/checks.test.js`, "a suite that passes with skipped or todo
+tests is NOT RUN, whichever way the runner prints its summary"; `test/pre-push.test.js`; `test/agent-hook.test.js`.
+
 ## Found later: the harness spoke an MCP that Claude Code had left behind
 
 MCP 2026-07-28 removed the `initialize` handshake, and Claude Code asks local servers for that version first. The

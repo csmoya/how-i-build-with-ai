@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sink, tempProject } from './helpers.mjs';
 import { loadConfig } from '../src/config.mjs';
@@ -44,7 +44,7 @@ test('a check run by hand is in the table as NOT RUN with when to run it, until 
   const { ask } = project({ run: { tests: 'exit 0' }, byHand: { review: { command: 'exit 0', when: 'before a person looks' } } });
   const without = await ask();
   assert.equal(without.code, 0, 'it was not promised, so it does not fail the table');
-  assert.ok(without.rows.includes('| review | `exit 0` | NOT RUN | by hand: before a person looks |'));
+  assert.ok(without.rows.includes('| review | `exit 0` | NOT RUN | by hand: before a person looks · no run on record |'));
   const asked = await ask('--with', 'review');
   assert.ok(asked.rows.includes('| review | `exit 0` | passed | |'));
   const unknown = await ask('--with', 'reveiw');
@@ -105,4 +105,103 @@ test('an edit of the same size, in the same second as the last commit, still cha
   const { text } = await ask();
   git(root, 'add', '-A');
   assert.equal(contentOf(text), git(root, 'write-tree').slice(0, 12));
+});
+
+// What a person reads first: the conclusion, what is behind it and what to do, before the table.
+const above = (text) => text.split('\n| Check')[0];
+
+test('a failure is the first thing said, with its own message and the command to run next', async () => {
+  const { ask } = project({ run: { tests: 'printf "✖ failing tests:\\n\\ntest at a.test.js:1:1\\n✖ the note is still there (2.5ms)\\n"; exit 1', lint: 'echo "NOT RUN: lint (ESLint is not installed)"', types: 'exit 0' } });
+  const { text } = await ask();
+  assert.match(text.split('\n')[0], /^Not ready: 1 check failed and 1 did not run · content [0-9a-f]{12}/);
+  assert.match(above(text), /FAILED +tests · the note is still there$/m);
+  assert.match(above(text), /NOT RUN +lint · lint \(ESLint is not installed\)$/m);
+  assert.match(above(text), /^Next: fix tests, then run ohc checks$/m);
+  assert.doesNotMatch(above(text), /types/, 'what passed waits in the table');
+});
+
+test('a check that did not run is never read as ready, and nothing else is claimed when all passed', async () => {
+  const missing = await project({ run: { tests: 'exit 0', lint: 'echo "NOT RUN: no linter"' } }).ask();
+  assert.match(missing.text, /^Not proven: 1 check did not run/);
+  assert.match(above(missing.text), /^Next: get lint to run, or hand over saying it did not/m);
+  const all = await project({ run: { tests: 'exit 0' } }).ask();
+  assert.match(all.text, /^Passed: 1 check · content/);
+  assert.doesNotMatch(all.text, /^Next:/m);
+});
+
+test('a suite that passes with skipped or todo tests is NOT RUN, whichever way the runner prints its summary', async () => {
+  for (const summary of ['# pass 3\\n# skipped 1\\n# todo 1', 'ℹ pass 3\\nℹ skipped 2\\nℹ todo 0']) {
+    const r = await project({ run: { tests: `printf "${summary}\\n"` } }).ask();
+    assert.equal(r.code, 2);
+    assert.match(r.text, /\| tests \| .* \| NOT RUN \| 2 tests skipped or left as todo \|/);
+  }
+  assert.equal((await project({ run: { tests: 'printf "# skipped 0\\n# todo 0\\n"' } }).ask()).code, 0);
+});
+
+const BY_HAND = { run: { tests: 'exit 0' }, byHand: { scenarios: { command: 'exit 0', when: 'before shipping', touches: ['tools/'], because: 'Claude got the id, not the note' } } };
+function withTools() {
+  const p = project(BY_HAND);
+  git(p.root, 'checkout', '-qb', 'work');
+  mkdirSync(join(p.root, 'tools'));
+  return { ...p, write: (rel, text) => writeFileSync(join(p.root, rel), text) };
+}
+
+test('a change that touches what a check by hand covers asks for it, with the reason; another change does not', async () => {
+  const { ask, write, root } = withTools();
+  write('code.mjs', 'two\n');
+  const other = await ask();
+  assert.match(other.text, /^Passed: 1 check · /);
+  write('tools/a.mjs', 'new\n');
+  const r = await ask();
+  assert.equal(r.code, 0, 'it warns, it does not block');
+  assert.match(r.text, /^Not finished: 1 check passed, and this change asks for 1 more · /);
+  assert.match(above(r.text), /ASKED FOR +scenarios · touches tools\/a\.mjs · Claude got the id, not the note · no run on record$/m);
+  assert.match(above(r.text), /^Next: ohc checks --with scenarios$/m);
+  git(root, 'add', '-A'); git(root, 'commit', '-qm', 'committed on the branch');
+  assert.match((await ask()).text, /^Not finished/, 'a commit does not make it go away');
+});
+
+test('once run on this content it is not asked for again, until a file it covers changes', async () => {
+  const { ask, write, root } = withTools();
+  write('tools/a.mjs', 'new\n');
+  assert.match((await ask('--with', 'scenarios')).text, /^Passed: 2 checks/);
+  write('code.mjs', 'something it does not cover\n');
+  const same = await ask();
+  assert.match(same.text, /^Passed: 1 check · /);
+  assert.match(same.text, /by hand: before shipping · last run \d{4}-\d\d-\d\d, passed; nothing it covers changed since \|/);
+  write('tools/a.mjs', 'edited\n');
+  assert.match(above((await ask()).text), /ASKED FOR .*last run \d{4}-\d\d-\d\d, passed; 1 file it covers changed since/);
+  assert.doesNotMatch(git(root, 'status', '--porcelain'), /ohc/, 'the record is not in the working tree');
+});
+
+test('a run that failed is on record as failed and is still asked for', async () => {
+  const { root, config } = tempProject({ 'code.mjs': 'one\n' }, { checks: { run: { tests: 'exit 0' }, byHand: { review: { command: 'exit 1', when: 'x', touches: ['new.mjs'] } } } });
+  git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
+  writeFileSync(join(root, 'new.mjs'), 'x\n');
+  await run(['--with', 'review'], { config, out: sink().out });
+  const s = sink();
+  await run([], { config, out: s.out });
+  assert.match(s.text(), /ASKED FOR +review · touches new\.mjs · last run \S+, failed; nothing it covers changed since/);
+});
+
+test('a check that keeps its own history is dated from it, may write to it, and that alone never settles the change', async () => {
+  const line = (ok) => JSON.stringify({ at: '2026-12-19T18:19:34', commit: 'HEAD', runs: 3, ok }) + '\n';
+  const { root, config } = tempProject({ 'tools/a.mjs': 'one\n', 'history.jsonl': JSON.stringify({ at: '2026-12-01T00:00:00', runs: 3, ok: 0 }) + '\n' + line(3) + line(2) },
+    { checks: { run: { tests: 'exit 0' }, byHand: { scenarios: { command: 'echo "{}" >> history.jsonl', when: 'before shipping', touches: ['tools/'], history: 'history.jsonl' } } } });
+  git(root, 'init', '-q', '-b', 'main'); git(root, 'add', '-A'); git(root, 'commit', '-qm', 'base');
+  const ask = async (...argv) => { const s = sink(); const code = await run(argv, { config, out: s.out }); return { code, text: s.text() }; };
+  assert.match((await ask()).text, /last run 2026-12-19, 5 of 6 passed; nothing it covers changed since/);
+  appendFileSync(join(root, 'tools/a.mjs'), 'two\n');
+  assert.match((await ask()).text, /ASKED FOR +scenarios .*last run 2026-12-19, 5 of 6 passed; 1 file it covers changed since/);
+  const ran = await ask('--with', 'scenarios');
+  assert.equal(ran.code, 0, `its own history is not "a file changed while the checks ran": ${ran.text}`);
+  git(root, 'add', '-A');
+  assert.equal(contentOf(ran.text), git(root, 'write-tree').slice(0, 12), 'the content includes the history it wrote');
+});
+
+test('with no base to compare with, it says it cannot tell what the change asks for', async () => {
+  const { config } = tempProject({}, { checks: BY_HAND });
+  const s = sink();
+  await run([], { config, out: s.out });
+  assert.match(s.text(), /UNKNOWN +what this change asks for by hand · no main to compare with/);
 });

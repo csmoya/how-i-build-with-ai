@@ -63,3 +63,10 @@ export function checkModel(model, { exists = () => true, tools = null } = {}) {
   }
   return problems;
 }
+
+// Events no slice reads: a fact nobody looks at is one to drop, or a view that forgot it. `unread` on the event says why
+// nobody does, when that is right.
+export function unreadEvents(model) {
+  const read = new Set(model.slices.flatMap((s) => s.reads || []));
+  return model.slices.flatMap((s) => (s.events || []).filter((e) => !read.has(e.id) && !e.unread).map((e) => ({ slice: s.id, event: e.id })));
+}

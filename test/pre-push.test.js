@@ -10,13 +10,13 @@ import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../.githooks/pre-push', import.meta.url));
 
-function push({ installed, realDiscovery }) {
+function push({ installed, realDiscovery, tests = 'true' }) {
   const root = mkdtempSync(join(tmpdir(), 'ohc-pre-push-'));
   spawnSync('git', ['init', '-q', root]);
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
   cpSync(HOOK, join(root, 'pre-push'));
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { test: 'true', types: 'true' } }));
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { test: tests, types: 'true' } }));
   writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : 0);\n`);
   for (const name of installed) {
     writeFileSync(join(root, 'node_modules/.bin', name), '#!/bin/sh\nexit 0\n');
@@ -37,6 +37,14 @@ test('pre-push names what did not run instead of saying all green, and lets the 
   const all = push({ installed: [], realDiscovery: 2 });
   assert.equal(all.code, 0);
   assert.equal(all.last, 'pre-push: what ran is green. NOT RUN: lint (ESLint is not installed), types (TypeScript is not installed), real discovery (could not measure).');
+});
+
+test('pre-push does not say all green over skipped tests', () => {
+  const all = { installed: ['eslint', 'tsc'], realDiscovery: 0 };
+  for (const mark of ['#', 'ℹ']) {
+    assert.equal(push({ ...all, tests: `printf '${mark} skipped 1\\n${mark} todo 2\\n'` }).last, 'pre-push: what ran is green. NOT RUN: 3 tests (skipped or left as todo).');
+  }
+  assert.equal(push({ ...all, tests: "printf '# skipped 0\\n# todo 0\\n'" }).last, 'pre-push: all green.');
 });
 
 test('pre-push still blocks when real discovery fails', () => {
