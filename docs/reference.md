@@ -604,7 +604,7 @@ afterwards puts the items back as they were, under one lock shared by every work
 chats closing at once do not lose each other's items. A chat that cannot get the lock in three seconds gets exit 2.
 A lock is never taken over, however old, because without a lock of the operating system any takeover can remove a
 live one: if no chat is running, a person removes the folder the message names. The record is a plain file inside
-the repository, outside `.git`: a path that leaves it, goes into `.git`, or a link on the way, is refused, and it is written through a new file that
+the repository, outside `.git` (in any case): a path that leaves it, goes into `.git`, or a link on the way, is refused, and it is written through a new file that
 is renamed into place (a folder swapped for a link in the instant between the check and the write is not caught; it
 takes someone already writing in the repository). The items and the chat's record are two files: a disk that fails between the two writes can
 leave the first changed. Ids are reused once an item is closed, so name an item by its text, not only by its id, in
@@ -614,8 +614,10 @@ What counts as a change is the content of the work, not its history: the files i
 when it holds something of its own. Committing what was already there is not new work, so a chat that answers and
 then commits the record is not asked again, and a chat that goes back to the work it answered for is closed again.
 A tree that cannot be measured (a merge in progress) stops `close` before it writes anything. A file marked
-assume-unchanged is measured anyway; changes inside a submodule are not (its commit is). A chat that starts again
-with the same id while unclosed keeps the start it is measured from.
+assume-unchanged is measured anyway, and `--nothing` sees it; changes inside a submodule are not (its commit is). A
+chat that starts again with the same id keeps the start it is measured from. A chat first seen at a stop that finds
+work stays unclosed until it answers, even once the work is committed. A tree that cannot be measured at a stop leaves
+the chat unclosed, and a turn sent back tells the person. Reading never refreshes Git's index file.
 
 A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. So is one that changed
 files after it answered in a turn already sent back, or in a turn that ends in red; if that cannot be measured, the

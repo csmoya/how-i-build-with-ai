@@ -29,7 +29,7 @@ function merging(root, base, ref) {
 // What a worktree holds that no commit has: changes, and files Git ignores (an .env, a build), which removing the
 // worktree would delete too. A worktree whose state cannot be read is not clean: it counts as holding one change.
 function stateOfTree(path) {
-  const status = git(path, 'status', '--porcelain', '--ignored');
+  const status = git(path, '--no-optional-locks', 'status', '--porcelain', '--ignored');
   const rows = lines(status);
   return status === null ? { dirty: 1, ignored: 0 } : { dirty: rows.filter((r) => !r.startsWith('!!')).length, ignored: rows.filter((r) => r.startsWith('!!')).length };
 }

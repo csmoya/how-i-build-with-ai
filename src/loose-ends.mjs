@@ -40,7 +40,7 @@ function fileOf(config) {
   const shown = settings(config).file;
   const file = resolve(config.root, shown);
   const rel = relative(config.root, file);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('.git')) throw new NotMeasured(`looseEnds.file (${shown}) is not a file inside the repository and outside .git.`);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).some((part) => part.toLowerCase() === '.git')) throw new NotMeasured(`looseEnds.file (${shown}) is not a file inside the repository and outside .git.`);
   let at = config.root;
   for (const part of rel.split(sep)) {
     at = join(at, part);
@@ -149,7 +149,13 @@ export const sameWork = (now, then) => {
 };
 
 const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const dirtyFiles = (path) => lines(must(git(path, 'status', '--porcelain', '--untracked-files=all'), `status of ${path}`)).length;
+// --no-optional-locks: reading never refreshes the index file.
+const dirtyFiles = (path) => lines(must(git(path, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'), `status of ${path}`)).length;
+// A change Git status does not show (a file marked assume-unchanged) still shows in the measured working tree.
+const hiddenChange = (root) => {
+  const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}');
+  return head !== null && String(treeOf(root)).split(' ')[0] !== head;
+};
 // Commits that exist only here: on any branch or on a detached HEAD. With no remote, every one of them. "On a remote"
 // means in this repository's copy of the remote branches, as of the last fetch.
 function unpushed(root) {
@@ -164,7 +170,7 @@ const worktreePaths = (root) => lines(must(git(root, 'worktree', 'list', '--porc
 // lacks and no reason that holds, and commits on no remote.
 export function stillOpen(config) {
   const out = [];
-  const dirty = dirtyFiles(config.root);
+  const dirty = dirtyFiles(config.root) || (hiddenChange(config.root) ? 1 : 0);
   if (dirty) out.push(`${s(dirty, 'file')} in no commit`);
   const found = branchesOf(config);
   const here = found ? found.branches.find((b) => b.name === found.current) : null;
@@ -248,8 +254,8 @@ function startText(input, config) {
   const id = input.session_id ?? 'unknown';
   withLock(config, () => {
     const chats = readChats(config.root);
-    // A chat that is unclosed keeps the start it is measured from, however it starts again.
-    if (chats[id]?.state !== 'unclosed' && (!chats[id]?.start || !['resume', 'compact'].includes(input.source))) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
+    // A chat seen before keeps the start it is measured from, however it starts again.
+    if (!chats[id]?.start && chats[id]?.state !== 'unclosed') writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
   });
   const said = exceptionsText(config);
   return said.length ? ['Loose ends on record:', ...said,
@@ -259,7 +265,7 @@ function startText(input, config) {
 
 // A measured tree equal to the last one said or started from changed nothing. A chat first seen at Stop (no SessionStart
 // hook) cannot say what it changed: with a clean tree it starts here; with work in no commit it is asked.
-const unchanged = (tree, c, root) => tree !== null && ((c.start || c.tree) ? sameWork(tree, c.tree ?? c.start) : dirtyFiles(root) === 0);
+const unchanged = (tree, c, root) => ((c.start || c.tree) ? sameWork(tree, c.tree ?? c.start) : c.state !== 'unclosed' && dirtyFiles(root) === 0);
 // A folder with a .git that Git cannot read: whether files changed is unknown, so the question is asked.
 const unreadable = (input, config) => (existsSync(join(config.root, '.git'))
   ? askText(config, input.session_id ?? 'unknown', 'Git could not be read, so this turn cannot tell whether files changed. ') : '');
@@ -281,18 +287,26 @@ export function closureAtStop(input, config) {
   }
 }
 
+// Nothing changed: a chat seen first here starts here; one back at the work it last answered for (or started from) holds
+// what it said again.
+function settle(config, chats, id, tree) {
+  const c = chats[id] ?? {};
+  if (!c.start && !c.tree) writeChats(config.root, { ...chats, [id]: { start: tree } });
+  else if (c.state === 'unclosed') { const { state: _state, answered, ...rest } = c; writeChats(config.root, { ...chats, [id]: { ...rest, ...(answered ? { state: answered } : {}) } }); }
+  return true;
+}
+
 function stopText(input, config, ask) {
   const id = input.session_id ?? 'unknown';
   const changed = withLock(config, () => {
     const chats = readChats(config.root);
     const c = chats[id] ?? {};
     const tree = treeOf(config.root);
-    if (unchanged(tree, c, config.root)) {
-      if (!c.start && !c.tree) writeChats(config.root, { ...chats, [id]: { start: tree } });
-      // Back to the work it last answered for (or started from): what it said holds again.
-      else if (c.state === 'unclosed') { const { state: _state, answered, ...rest } = c; writeChats(config.root, { ...chats, [id]: { ...rest, ...(answered ? { state: answered } : {}) } }); }
-      return false;
+    if (tree === null) {
+      writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', at: localDay(), transcript: input.transcript_path ?? c.transcript } });
+      throw new NotMeasured('the working tree could not be measured (a merge in progress?)');
     }
+    if (unchanged(tree, c, config.root)) return settle(config, chats, id, tree) && false;
     const answered = ['said', 'nothing'].includes(c.state) ? c.state : c.answered;
     writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', ...(answered ? { answered } : {}), at: localDay(), transcript: input.transcript_path ?? c.transcript } });
     return true;

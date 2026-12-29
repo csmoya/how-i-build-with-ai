@@ -33,8 +33,9 @@ function done(flags, config) {
   if (!Object.hasOwn(items, flags.done)) return { error: `close: there is no ${flags.done} in the loose ends.` };
   if (!String(flags.why ?? '').trim()) return { error: 'close: --done needs --why: how it was finished, so a person can check it.' };
   const { [flags.done]: gone, ...rest } = items;
+  const what = typeof gone.what === 'string' ? gone.what : JSON.stringify(gone.what) ?? '';
   writeItems(config, rest);
-  return { said: `${flags.done} closed (${gone.what}): ${flags.why}`, closed: { id: flags.done, what: gone.what, why: flags.why } };
+  return { said: `${flags.done} closed (${what}): ${flags.why}`, closed: { id: flags.done, what, why: flags.why } };
 }
 
 function nothing(config) {
@@ -67,17 +68,22 @@ function closing(argv, { config, out, env = process.env }) {
     readChat(config.root, chat);
     if (treeOf(config.root) === null) throw new NotMeasured('the working tree could not be measured (a merge in progress?); nothing is written.');
     const putBack = keepItems(config);
-    /** @type {{ error?: string, said?: string, closed?: object }} */
-    const r = flags.left !== undefined ? left(flags, config, chat, today) : flags.done !== undefined ? done(flags, config) : nothing(config);
-    if (r.error) return refuse(out, r.error);
-    const closed = r.closed ? [...(chats[chat]?.closed ?? []), { ...r.closed, at: today }] : chats[chat]?.closed;
-    try { remember(config, chats, chat, { state: flags.nothing ? 'nothing' : 'said', at: today, ...(closed ? { closed } : {}) }); } catch (e) {
+    try { return said(flags, { config, out, chats, chat, today }); } catch (e) {
       putBack();
       throw e;
     }
-    out.log(r.said);
-    return EXIT.ok;
   });
+}
+
+// Whatever fails after the items are written puts them back: the caller holds the record as it was.
+function said(flags, { config, out, chats, chat, today }) {
+  /** @type {{ error?: string, said?: string, closed?: object }} */
+  const r = flags.left !== undefined ? left(flags, config, chat, today) : flags.done !== undefined ? done(flags, config) : nothing(config);
+  if (r.error) return refuse(out, r.error);
+  const closed = r.closed ? [...(chats[chat]?.closed ?? []), { ...r.closed, at: today }] : chats[chat]?.closed;
+  remember(config, chats, chat, { state: flags.nothing ? 'nothing' : 'said', at: today, ...(closed ? { closed } : {}) });
+  out.log(r.said);
+  return EXIT.ok;
 }
 
 // What the chat said, with the tree it said it for. Measured after the write, since the record is part of the tree.

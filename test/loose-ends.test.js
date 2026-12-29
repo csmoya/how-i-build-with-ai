@@ -512,3 +512,59 @@ test('a repository with no commit yet is measured, not could-not-measure', async
   const code = await looseEnds([], { config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) } });
   assert.notEqual(code, 2, said.join('\n'));
 });
+
+// Fifth round of the outside review (Codex, 2026-12-29).
+
+test('an item whose text is not text is closed without losing anything', async () => {
+  const { close, write, commit, root } = repository();
+  write('harness/loose-ends.json', JSON.stringify({ l1: { what: { toString: 0 }, who: 'agent', until: '2027-01-05' } })); commit();
+  const r = await close('--done', 'l1', '--why', 'finished', '--chat', 'c');
+  assert.ok(r.code === 0 || readFileSync(`${root}/harness/loose-ends.json`, 'utf8').includes('l1'), r.text);
+});
+
+test('.git in any case is refused for the record', async () => {
+  const { close } = repository({ agentHook: { watch: [], closure: true }, looseEnds: { file: '.GIT/ohc-chats.json' } });
+  assert.equal((await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 2);
+});
+
+test('"nothing" sees a change in a file marked assume-unchanged', async () => {
+  const { close, git, write } = repository();
+  git('update-index', '--assume-unchanged', 'src/code.mjs');
+  write('src/code.mjs', 'changed behind the mark\n');
+  assert.equal((await close('--nothing', '--chat', 'c')).code, 1);
+});
+
+test('a chat asked at its first stop stays unclosed after it commits without answering', async () => {
+  const { root, config, write, commit, ends } = repository();
+  write('src/code.mjs', 'two\n');
+  await hook(root, config(), 'Stop');
+  commit();
+  await hook(root, config(), 'Stop');
+  assert.match((await ends('--today', '2026-12-29')).text, /UNCLOSED {3}chat chat-1/);
+});
+
+test('a second start before the first stop keeps the first start', async () => {
+  const { root, config, write } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});
+
+test('a tree that cannot be measured in a turn sent back is told to the person', async () => {
+  const { root, config, write, git } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  git('checkout', '-qb', 'other'); write('src/code.mjs', 'other\n'); git('commit', '-qam', 'other');
+  git('checkout', '-q', 'main'); write('src/code.mjs', 'mine\n'); git('commit', '-qam', 'mine');
+  git('merge', '-q', 'other');
+  const r = await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.match(r.tell ?? '', /could not/i);
+});
+
+test('loose-ends leaves the index file as it was', async () => {
+  const { root, ends, write } = repository();
+  write('src/code.mjs', 'one\n');
+  const before = readFileSync(`${root}/.git/index`);
+  await ends('--report');
+  assert.deepEqual(readFileSync(`${root}/.git/index`), before);
+});
