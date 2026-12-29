@@ -5,9 +5,10 @@
 //   ohc close --done <id> --why "how it was finished"                an item that is finished
 //
 // --chat names the chat (Claude Code's CLAUDE_CODE_SESSION_ID when left out). Items go to looseEnds.file, which is meant
-// to be committed; what the chat said is kept inside .git. Exit 1 when the input is incomplete or "nothing" is not true.
+// to be committed; what the chat said is kept inside .git. Exit 1 when the input is incomplete or "nothing" is not true,
+// 2 when Git or a file on record could not be read (a file that does not parse is never written over).
 import { parseFlags, EXIT } from '../args.mjs';
-import { DAY, WHO, localDay, nextId, readChats, readItems, stillOpen, treeOf, writeChats, writeItems } from '../loose-ends.mjs';
+import { DAY, NotMeasured, WHO, localDay, nextId, readChats, readItems, stillOpen, treeOf, writeChats, writeItems } from '../loose-ends.mjs';
 
 const OPTIONS = { nothing: { type: 'boolean' }, left: { type: 'string' }, who: { type: 'string' }, until: { type: 'string' },
   done: { type: 'string' }, why: { type: 'string' }, chat: { type: 'string' }, today: { type: 'string' } };
@@ -37,7 +38,15 @@ function nothing(config) {
 }
 
 /** @param {string[]} argv @param {{ config: any, out: any, env?: Record<string, string | undefined> }} context */
-export async function run(argv, { config, out, env = process.env }) {
+export async function run(argv, context) {
+  try { return closing(argv, context); } catch (e) {
+    if (!(e instanceof NotMeasured)) throw e;
+    context.out.error(`close: ${e.message}`);
+    return EXIT.notMeasured;
+  }
+}
+
+function closing(argv, { config, out, env = process.env }) {
   const { flags } = parseFlags(argv, OPTIONS);
   const chat = flags.chat ?? env.CLAUDE_CODE_SESSION_ID ?? 'unknown';
   const today = flags.today ?? localDay();

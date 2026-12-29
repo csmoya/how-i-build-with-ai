@@ -13,6 +13,14 @@ const git = (root, ...args) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 const lines = (text) => (text ?? '').split('\n').filter(Boolean);
+// A measurement that failed is not a clean result: the commands turn this into exit 2, could not measure.
+export class NotMeasured extends Error {}
+const must = (value, what) => { if (value === null) throw new NotMeasured(`could not read Git (${what}); could not measure.`); return value; };
+// A file that exists and does not parse is never read as empty: writing over it would lose everything on record.
+function readJson(file, shown) {
+  if (!file || !existsSync(file)) return {};
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new NotMeasured(`${shown} does not parse; fix it by hand (a merge conflict?) before anything is written to it.`); }
+}
 export const localDay = () => new Date().toLocaleDateString('sv-SE');
 export const WHO = ['person', 'agent'];
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,9 +28,7 @@ export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const settings = (config) => ({ file: 'harness/loose-ends.json', ohc: 'ohc', ...config.looseEnds });
 const fileOf = (config) => resolve(config.root, settings(config).file);
 
-export function readItems(config) {
-  try { return existsSync(fileOf(config)) ? JSON.parse(readFileSync(fileOf(config), 'utf8')) : {}; } catch { return {}; }
-}
+export const readItems = (config) => readJson(fileOf(config), settings(config).file);
 export function writeItems(config, items) {
   mkdirSync(dirname(fileOf(config)), { recursive: true });
   writeFileSync(fileOf(config), `${JSON.stringify(items, null, 2)}\n`);
@@ -34,10 +40,8 @@ function chatsFile(root) {
   const dir = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   return dir ? join(dir, 'ohc-chats.json') : null;
 }
-export function readChats(root) {
-  const file = chatsFile(root);
-  try { return file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; } catch { return {}; }
-}
+export const readChats = (root) => readJson(chatsFile(root), '.git/ohc-chats.json');
+export const inRepository = (root) => chatsFile(root) !== null;
 export function writeChats(root, chats) {
   const file = chatsFile(root);
   if (file) writeFileSync(file, JSON.stringify(chats));
@@ -51,9 +55,9 @@ export function treeOf(root) {
 }
 
 const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const dirtyFiles = (path) => lines(git(path, 'status', '--porcelain', '--untracked-files=all')).length;
-const unpushed = (root) => (lines(git(root, 'remote')).length ? Number(git(root, 'rev-list', '--count', '--branches', '--not', '--remotes') ?? 0) : 0);
-const worktreePaths = (root) => lines(git(root, 'worktree', 'list', '--porcelain')).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+const dirtyFiles = (path) => lines(must(git(path, 'status', '--porcelain', '--untracked-files=all'), `status of ${path}`)).length;
+const unpushed = (root) => (lines(must(git(root, 'remote'), 'remotes')).length ? Number(must(git(root, 'rev-list', '--count', '--branches', '--not', '--remotes'), 'commits on no remote')) : 0);
+const worktreePaths = (root) => lines(must(git(root, 'worktree', 'list', '--porcelain'), 'worktrees')).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
 
 // Why "nothing is left" is not true here: work in no commit in this tree, the branch checked out with work the base
 // lacks and no reason that holds, and commits on no remote.
@@ -104,7 +108,7 @@ const exceptionsText = (config) => looseEnds(config).filter((r) => r.exception &
 
 // SessionStart (agentHook.closure): remember the tree the chat started from, and tell it what other chats left.
 export function closureAtStart(input, config) {
-  if (!config.agentHook?.closure) return '';
+  if (!config.agentHook?.closure || !inRepository(config.root)) return '';
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   if (!chats[id]?.start || !['resume', 'compact'].includes(input.source)) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
@@ -116,7 +120,7 @@ export function closureAtStart(input, config) {
 // Stop (agentHook.closure): a turn that changed the tree since the chat last said what is left is asked to say it. Until
 // it does, the chat is unclosed: a person sees it in `ohc loose-ends` even if no chat comes back to it.
 export function closureAtStop(input, config) {
-  if (!config.agentHook?.closure || input.stop_hook_active) return '';
+  if (!config.agentHook?.closure || input.stop_hook_active || !inRepository(config.root)) return '';
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   const c = chats[id] ?? {};

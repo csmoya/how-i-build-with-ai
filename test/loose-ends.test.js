@@ -134,3 +134,20 @@ test('without agentHook.closure the turn ends as before', async () => {
   write('src/code.mjs', 'two\n');
   assert.equal((await hook(root, config(), 'Stop')).code, 0);
 });
+
+test('a loose-ends file that does not parse is never written over, and the commands say they could not measure', async () => {
+  const { close, ends, write, root } = repository();
+  write('harness/loose-ends.json', '{ "l1": { "what": "keep me" <<<<<<< HEAD');
+  const c = await close('--left', 'new', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c');
+  assert.equal(c.code, 2);
+  assert.match(c.text, /harness\/loose-ends\.json does not parse/);
+  assert.match(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'), /keep me/);
+  assert.equal((await ends()).code, 2);
+});
+
+test('outside a Git repository nothing passes as clean: exit 2, not "nothing left"', async () => {
+  const { root } = tempProject({}, { agentHook: { watch: [], closure: true } });
+  const out = { log: () => {}, error: () => {} };
+  assert.equal(await close(['--nothing', '--chat', 'c'], { config: loadConfig({ cwd: root }), out }), 2);
+  assert.equal(await looseEnds([], { config: loadConfig({ cwd: root }), out }), 2);
+});

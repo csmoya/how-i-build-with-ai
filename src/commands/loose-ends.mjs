@@ -7,7 +7,7 @@
 // still in date are counted; --all lists them. --json prints every row for a panel. Exit 1 when something needs someone,
 // 0 otherwise or with --report.
 import { parseFlags, EXIT } from '../args.mjs';
-import { looseEnds } from '../loose-ends.mjs';
+import { NotMeasured, looseEnds } from '../loose-ends.mjs';
 
 const OPTIONS = { all: { type: 'boolean' }, json: { type: 'boolean' }, report: { type: 'boolean' }, today: { type: 'string' } };
 const LABEL = { unsaved: 'UNSAVED', unpushed: 'UNPUSHED', unclosed: 'UNCLOSED', branch: 'BRANCH', overdue: 'OVERDUE', open: 'open' };
@@ -25,7 +25,12 @@ function summary(rows) {
 /** @param {string[]} argv @param {{ config: any, out: any }} context */
 export async function run(argv, { config, out }) {
   const { flags } = parseFlags(argv, OPTIONS);
-  const rows = looseEnds(config, { today: flags.today });
+  let rows;
+  try { rows = looseEnds(config, { today: flags.today }); } catch (e) {
+    if (!(e instanceof NotMeasured)) throw e;
+    out.error(`loose-ends: ${e.message}`);
+    return EXIT.notMeasured;
+  }
   if (flags.json) { out.log(JSON.stringify(rows, null, 2)); return EXIT.ok; }
   const needs = rows.filter((r) => r.exception);
   if (!needs.length) out.log(`Nothing left open without an owner.${rows.length ? ` ${rows.length} open with an owner and in date (--all lists them).` : ''}`);
