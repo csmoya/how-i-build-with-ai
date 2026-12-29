@@ -23,7 +23,7 @@ instruction can be skipped, a hook runs every time.
 `agentHook.protect` in this repository lists the acceptance tests, the golden promises and their fingerprints, every
 baseline, and everything the protection itself stands on: the hook's configuration (`harness.config.json`,
 `.claude/settings.json`, `.codex/hooks.json`), its code (`src/agent-hook.mjs`, `bin/agent-hook.mjs`, `src/config.mjs`),
-`package.json` (its `test` script is what runs when a turn ends), the Git hook, the CI workflow, the tests that
+`package.json` (its `test` script is what runs when a turn ends), the Git hook, the tests that
 watch all of this, and the agent's own instructions (`AGENTS.md`, `CLAUDE.md`). Through its edit tools the agent cannot lift the protection without a person seeing the question.
 A shell command that names one of them waits for a person too; the section on the shell below says what that reads and what it misses.
 
@@ -31,7 +31,7 @@ The baselines and the fingerprints also have `deny` rules in `.claude/settings.j
 with a flag, so there is nothing to ask: Claude Code refuses the edit, and also the shell commands it can read
 (`sed`, `tee`, a redirect). It does not see the same change inside `sh -c` or made by a program called by its path.
 
-`git push --no-verify`, anywhere in the command, is denied too: with no CI that blocks, the pre-push hook is the only gate,
+`git push --no-verify`, anywhere in the command, is denied too: with no CI, the pre-push hook is the only gate,
 and that flag skips it. A person can still push with it from their own terminal.
 
 **If the hook itself breaks, nothing passes as checked.** A `harness.config.json` that does not parse, or a gate that
@@ -49,7 +49,7 @@ without stack lines.
 The pre-push hook tells you a gate failed minutes after the agent made the change, when the context is gone. This
 hook runs one fast gate right after the agent edits a file that gate reads, and hands the result back to the agent.
 It adds no check of its own: it reuses `ohc discovery` (milliseconds on the example) or another gate from the short
-list in [`src/agent-hook.mjs`](../src/agent-hook.mjs). The pre-push hook and CI stay the guarantee.
+list in [`src/agent-hook.mjs`](../src/agent-hook.mjs). The pre-push hook stays the guarantee.
 
 | Situation | Exit code | What the agent sees |
 |---|---|---|
@@ -63,7 +63,7 @@ On this repository, `agentHook.watch` in [`harness.config.json`](../harness.conf
 its discovery queries and its baseline, and the folders with code; `agentHook.gate` is `["discovery", "english"]`.
 
 Only the fast gates can run here. Mutation, CRAP with coverage and the scenarios with real Claude take minutes; after
-every edit they would stall the agent, so they stay in the pre-push hook and CI.
+every edit they would stall the agent, so they stay in the pre-push hook.
 
 ## Where it is wired
 
@@ -145,7 +145,7 @@ npm install -D github:csmoya/how-i-build-with-ai#v0.2.0
 `null`; `commands` are your own checks, run from the config's folder. Keep them to seconds: the agent waits for them
 after every edit. A failing command hands the last 40 lines of its output back to the agent. `protect` takes the same
 kinds of entry as `watch`. `onStop` commands run at the end of every turn, so give it the suite that takes seconds, or
-the few journeys that matter most, and leave the rest to the pre-push hook and CI.
+the few journeys that matter most, and leave the rest to the pre-push hook.
 
 Point the agent at the package's script: in `.claude/settings.json`,
 `node "$CLAUDE_PROJECT_DIR/node_modules/how-i-build-with-ai/bin/agent-hook.mjs"`; in `.codex/hooks.json`, the same path
@@ -254,9 +254,9 @@ hooks of their own, and those lines are theirs. The same check run in a fresh co
 lines, listed no branch and was not sent back. `--dangerously-bypass-hook-trust` skips the review of each hook; it does
 not make Codex load the hooks of a project it does not trust.
 
-**The same list, in CI.** Everything above happens on one machine, in one agent, with the hook on. `ohc protected`
+**The same list, in a CI of your own.** Everything above happens on one machine, in one agent, with the hook on. `ohc protected`
 reads the same list from Git: the protected files that differ between the base branch and the pull request, however
-they were changed. CI fails the pull request until a person adds the label it names, `checks-ok-<digest>`, a hash of that protected diff:
+they were changed. This repository has no CI; in yours, the step fails the pull request until a person adds the label it names, `checks-ok-<digest>`, a hash of that protected diff:
 change one of those files after the yes and the label no longer counts. And
 [`CODEOWNERS`](../.github/CODEOWNERS) asks for the owner's review of the same paths. The list at the base branch
 counts too, so taking a file off `agentHook.protect` in the same pull request does not hide its change. On a push
@@ -264,7 +264,7 @@ straight to `main` there is nobody to ask before the fact, so the step lists the
 not fail.
 
 **What that still does not cover.** A shell command whose text does not show what it writes is not stopped; it is
-reported when the turn ends and, in a pull request, by CI. The report does not undo. A person who edits a protected
+reported when the turn ends and, in a pull request, by a CI that runs `ohc protected`. The report does not undo. A person who edits a protected
 file by hand gets the same sentence said to the agent, once. An agent started with `OHC_AGENT_HOOK=off` is not watched
 at all, and neither is a folder that is not a Git repository. A push straight to `main` is reported, not blocked.
 
@@ -275,7 +275,7 @@ at all, and neither is a folder that is not a Git repository. A push straight to
   `Stop` hook if three seconds at the end of every turn turn out to cost more than the failures it returns; remove
   `protect` if it only ever asks about edits a person would have approved without reading.
 - **Remove it if** during the trial it never reports a failure that the pre-push hook would not have reported on the
-  same change anyway, or if it ever blocks an edit that was correct. Either way the pre-push hook and CI keep the
+  same change anyway, or if it ever blocks an edit that was correct. Either way the pre-push hook keeps the
   guarantee, so removing it loses nothing but speed.
 - **Keep it if** it catches at least one loss early enough that the agent fixes it in the same session. Then the next
   step would be documenting it as a supported integration, still opt-in.

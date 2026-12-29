@@ -30,7 +30,6 @@ those numbers mean and what they do not. Memory Brain's code stays private; what
 
 ## Try it in two minutes
 
-![ci](https://github.com/csmoya/how-i-build-with-ai/actions/workflows/ci.yml/badge.svg)
 ![node](https://img.shields.io/badge/node-22%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
@@ -104,10 +103,11 @@ or a sparse checkout, a close that failed halfway. Each one fixed has a test tha
 
 ## When each check runs
 
-Before every push (after `npm run hooks`) and in CI: the tests; complexity that may not grow (`ohc complexity`,
+Before every push (after `npm run hooks`), on the machine that pushes: the lint; the tests; complexity that may not grow (`ohc complexity`,
 `ohc crap`); the mutation setup (`ohc stryker-ranges`); search quality (`ohc retrieval`, `ohc discovery`); the promises
 (`ohc event-model`); who can see what (`ohc permissions`); and code in English (`ohc english`). A test fails if one stops
-running, and the agent cannot skip the hook with `git push --no-verify`. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
+running, and the agent cannot skip the hook with `git push --no-verify`. There is no GitHub Actions: nothing runs
+after the push, so the hook is the gate. What costs model time or needs a person's judgment runs only when you ask. `ohc private` runs only on your
 machine, against a list of names that Git ignores. [The full table](docs/reference.md#when-each-check-runs) says what runs where.
 
 ## Keep reading

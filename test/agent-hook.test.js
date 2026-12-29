@@ -405,7 +405,7 @@ test('a protected check changed through the shell and committed in the same sess
 test('the agent cannot lift the protection through its edit tools: the hook, what it runs and what watches it are protected', () => {
   const config = loadConfig({ cwd: ROOT });
   const owned = readFileSync(`${ROOT}.github/CODEOWNERS`, 'utf8').split('\n').filter((l) => l.startsWith('/')).map((l) => l.split(/\s+/)[0]);
-  for (const file of ['src/agent-hook.mjs', 'bin/agent-hook.mjs', 'src/config.mjs', 'package.json', '.githooks/pre-push', '.github/workflows/ci.yml',
+  for (const file of ['src/agent-hook.mjs', 'bin/agent-hook.mjs', 'src/config.mjs', 'package.json', '.githooks/pre-push',
     'test/triggers.test.js', 'test/agent-hook.test.js', 'test/pre-push.test.js', 'tsconfig.json', 'eslint.config.js', 'AGENTS.md', 'CLAUDE.md']) {
     assert.equal(protectedFile(`${ROOT}${file}`, config), true, file);
     assert.ok(owned.some((o) => (o.endsWith('/') ? `/${file}`.startsWith(o) : o === `/${file}`)), `${file} has an owner in CODEOWNERS`);

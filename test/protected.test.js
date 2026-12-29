@@ -9,7 +9,6 @@ import { tempProject } from './helpers.mjs';
 import { run, changedProtected } from '../src/commands/protected.mjs';
 import { loadConfig } from '../src/config.mjs';
 
-const ROOT = new URL('..', import.meta.url).pathname;
 
 function repository(protect = ['test/acceptance.test.js', 'harness/*baseline.json', 'harness.config.json']) {
   const { root } = tempProject({ 'test/acceptance.test.js': 'expects 3\n', 'harness/crap-baseline.json': '{}\n', 'src/code.mjs': 'one\n' },
@@ -82,11 +81,4 @@ test('a deleted protected check counts; a base that does not exist cannot be mea
   git('rm', '-q', 'test/acceptance.test.js'); commit('drop the test');
   assert.deepEqual(changedProtected(loadConfig({ cwd: root }), 'main'), ['test/acceptance.test.js']);
   assert.equal((await ohc('--base', 'no-such-ref')).code, 2);
-});
-
-test('CI runs it on pull requests against the base branch, with a label as the person\'s yes, and reports on pushes', () => {
-  const ci = readFileSync(`${ROOT}.github/workflows/ci.yml`, 'utf8');
-  assert.match(ci, /if: github\.event_name == 'pull_request'\n\s+run: node bin\/ohc\.mjs protected --base "origin\/\$\{\{ github\.base_ref \}\}"/);
-  assert.match(ci, /--agreed "\$\{\{ join\(github\.event\.pull_request\.labels\.\*\.name, ' '\) \}\}"/);
-  assert.match(ci, /if: github\.event_name == 'push'\n\s+run: node bin\/ohc\.mjs protected --base "\$\{\{ github\.event\.before \}\}" --report/);
 });

@@ -54,31 +54,32 @@ layer has something real to measure. The server is Quill, a toy for notes and ta
 
 "Before a push" means with the Git hook installed (`npm run hooks`); without it, nothing runs on your machine by
 itself. [When each check runs](#when-each-check-runs) has the full table, and
-[`test/triggers.test.js`](../test/triggers.test.js) fails if the hook or CI stop running a gate.
+[`test/triggers.test.js`](../test/triggers.test.js) fails if the hook stops running a gate. This repository has no GitHub Actions: every check runs on the
+machine that pushes, so a push that skipped the hook was not checked by anyone.
 
 | Layer | What it checks | How | When |
 |---|---|---|---|
-| 0. Static | Mistakes that need no execution: undefined or unused names, duplicate keys, unreachable code; and code written in English | ESLint with correctness rules only ([`eslint.config.js`](../eslint.config.js)); `ohc english` (names and comments, JavaScript and Python) | ESLint in CI, and before a push when installed locally; `ohc english` before a push, in CI and from the agent after each edit |
-| 1. Unit and protocol | Each tool, through the protocol | `node:test` | Before a push and in CI (`npm test`) |
-| 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators with shrinking ([`example/test/properties.test.js`](../example/test/properties.test.js), [`property.mjs`](../example/test/property.mjs)) | Before a push and in CI (`npm test`) |
-| 3. Independent acceptance | What the public contract promises, written by someone who never saw the code | Black-box tests over stdio ([`example/test/acceptance.test.js`](../example/test/acceptance.test.js)) | Before a push and in CI (`npm test`) |
-| 4. Complexity, CRAP, mutation | That no function gets riskier to change, and that the tests catch real faults | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges`, `ohc mutation-changed`, `ohc mutation-batches` | Ratchets and the Stryker self-check before a push and in CI; mutation by hand, or in CI on demand |
-| 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees; in CI only when started by hand with a key |
-| 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Before a push and in CI |
-| 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | The model before a push and in CI; the real run before a push only when the tools changed, and in CI when a key is set |
-| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove), `ohc event-model --delta` (the model against real usage: what is promised and never fired, what happens that the model does not know) | Checks and golden tests before a push and in CI; the examiner, the tree, the readings, the risk report and the delta by hand |
-| 9. Permissions | That nobody can see or change what is not theirs: each tool, called by each kind of caller, with arguments that point at the owner's data | `ohc permissions` (the matrix, secret seals, a baseline with each tool's permission class) | Before a push and in CI, through `npm test` ("ohc permissions on the example passes its gate"); also in `npm run gates` |
+| 0. Static | Mistakes that need no execution: undefined or unused names, duplicate keys, unreachable code; and code written in English | ESLint with correctness rules only ([`eslint.config.js`](../eslint.config.js)); `ohc english` (names and comments, JavaScript and Python) | ESLint before a push (`npm install` brings it); `ohc english` before a push and from the agent after each edit |
+| 1. Unit and protocol | Each tool, through the protocol | `node:test` | Before a push (`npm test`) |
+| 2. Properties | That a rule holds for any input, not just the examples you thought of | Seeded generators with shrinking ([`example/test/properties.test.js`](../example/test/properties.test.js), [`property.mjs`](../example/test/property.mjs)) | Before a push (`npm test`) |
+| 3. Independent acceptance | What the public contract promises, written by someone who never saw the code | Black-box tests over stdio ([`example/test/acceptance.test.js`](../example/test/acceptance.test.js)) | Before a push (`npm test`) |
+| 4. Complexity, CRAP, mutation | That no function gets riskier to change, and that the tests catch real faults | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges`, `ohc mutation-changed`, `ohc mutation-batches` | Ratchets and the Stryker self-check before a push; mutation by hand |
+| 5. QA with real Claude | That the model uses the tools correctly: it asks before deleting, does not write when only reading, and ignores instructions hidden in data | `ohc scenarios` | By hand, before shipping anything the model sees |
+| 6. Retrieval | That search brings back everything it should, not just one result | `ohc retrieval` | Before a push |
+| 7. Discovery | That the model finds the right tool when it searches for one | `ohc discovery` (a model, in ms) and `ohc discovery --real` (Claude Code's own ToolSearch) | The model before a push; the real run before a push only when the tools changed |
+| 8. Event model | That the promises of the business hold: each golden promise runs as a test, was seen failing once, and the model cannot drift from the code | `ohc event-model` (checks, fingerprints, observed red), golden tests in `npm test`, `ohc event-model --examine` (a source-blind check by Claude Code or Codex), `ohc event-model --ost` (why each slice is built), `ohc event-model --read-usage` (the tree read from real usage), `ohc event-model --risk` (where to split, and what to remove), `ohc event-model --delta` (the model against real usage: what is promised and never fired, what happens that the model does not know) | Checks and golden tests before a push; the examiner, the tree, the readings, the risk report and the delta by hand |
+| 9. Permissions | That nobody can see or change what is not theirs: each tool, called by each kind of caller, with arguments that point at the owner's data | `ohc permissions` (the matrix, secret seals, a baseline with each tool's permission class) | Before a push, through `npm test` ("ohc permissions on the example passes its gate"); also in `npm run gates` |
 | 10. Usage to cases | Which cases the harness is missing, according to what real agents did in production | `ohc cases` (an adapter reads feedback, per-account traces and 5xx alerts; it proposes, ranked and classified, and writes no tests) | By hand; `--gate` fails on unresolved defects and on a resolved case that came back |
 
 Every command exits with one of three codes:
 
-| Code | Meaning | What CI and hooks do |
+| Code | Meaning | What the hooks do |
 |---|---|---|
 | 0 | OK | Carry on |
 | 1 | Gate failed | Block |
 | 2 | Could not measure | Warn and carry on |
 
-The layers that need Claude return 2 when there is no CLI or no API key, so CI stays green without a secret.
+The layers that need Claude return 2 when there is no CLI or no API key, so a push goes through without a secret.
 
 ## When each check runs
 
@@ -89,19 +90,19 @@ person agreed on, or to a baseline, waits for a person's yes; the tests, the typ
 that changed a file, so a failure sends it back to work, and after three times, or once it stops changing files, the person is told; and a protected check changed through the shell is reported at that moment. If the hook
 itself breaks, an edit waits and the turn does not end quietly. A shell command that writes to a
 protected check waits for a person too. Codex is wired the same way, with a refusal where Claude Code asks; both were
-checked live. In CI, `ohc protected` fails a pull request that changes a protected check until a person labels it. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
+checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it first.
 [`AGENTS.md`](../AGENTS.md) gives the agent the one command and the rules.
 
-| Check | Before a push (hook installed) | CI | From the agent (hook) |
-|---|---|---|---|
-| Lint | Only if ESLint is installed locally; the last line says when it did not run | Yes | When the agent ends a turn, only if ESLint is installed locally; the person is told once per session when it is not |
-| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes | Yes, when the agent ends a turn |
-| `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
-| `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
-| `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
-| `ohc loose-ends` / `ohc close` (what each chat left, whose move it is) | No | No | Yes, with `agentHook.closure`: a turn that changed files ends by saying what is left; a session starts with what others left |
-| `ohc checks` (one table per change: passed, failed and not run) | No | No | By hand, once, when a change is handed over |
-| `ohc only-here` (work that exists only on this computer) | No | No, CI only sees what was pushed | By hand, before calling work done, and on a schedule over every repository |
+| Check | Before a push (hook installed) | From the agent (hook) |
+|---|---|---|
+| Lint | Yes, after `npm install`; the last line says when it did not run | When the agent ends a turn, only if ESLint is installed locally; the person is told once per session when it is not |
+| `npm run types` (the TypeScript compiler on the JavaScript) | Yes, after `npm install` | Yes, when the agent ends a turn |
+| `ohc protected` (protected checks changed against the base) | No; it is for a CI of your own | No |
+| `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
+| `ohc branches` (every branch is finished or open for a written reason) | No | Yes; the agent hook says it once when a turn ends on such a branch |
+| `ohc loose-ends` / `ohc close` (what each chat left, whose move it is) | No | Yes, with `agentHook.closure`: a turn that changed files ends by saying what is left; a session starts with what others left |
+| `ohc checks` (one table per change: passed, failed and not run) | No | By hand, once, when a change is handed over |
+| `ohc only-here` (work that exists only on this computer) | No | By hand, before calling work done, and on a schedule over every repository |
 | `ohc differential` (same calls, base commit and now) | No | No | By hand, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
 | `ohc private` (the terms of a local list, in what a push sends) | Yes; warns when there is no list on this machine | No: the list is not there | No |
@@ -117,7 +118,7 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No | No |
 
 Everything in the table can also be run by hand; `npm run gates` runs the eight gate commands at once.
-[`test/triggers.test.js`](../test/triggers.test.js) fails if the hook or CI stop running one of them, and it allows a gate
+[`test/triggers.test.js`](../test/triggers.test.js) fails if the hook stops running one of them, and it allows a gate
 to be covered through a named test in `npm test` instead of running twice. The agent hook, the live check behind it, its phase and the
 condition for removing it are in [docs/agent-hook.md](agent-hook.md).
 
@@ -224,8 +225,8 @@ A full Stryker run on the example (`npx -p @stryker-mutator/core stryker run exa
 
 3. Accept today's state as the baseline with `ohc complexity --fix-baseline` and `ohc crap --fix-baseline`. From then
    on, nothing may get worse.
-4. Copy [`.githooks/pre-push`](../.githooks/pre-push) and run `git config core.hooksPath .githooks`, or use
-   [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+4. Copy [`.githooks/pre-push`](../.githooks/pre-push) and run `git config core.hooksPath .githooks`. Every command
+   also runs in a CI of your own: each one exits 0, 1 or 2 (below).
 
 The code layers (0 to 4) work on any Node.js codebase. Layers 5 to 7 need an MCP server that speaks stdio, in MCP 2026-07-28 or, for older servers, with the `initialize` handshake: the client asks first. Layer 8
 needs a model file (start from [`example/event-model/model.js`](../example/event-model/model.js)); its risk report also
@@ -719,7 +720,7 @@ Next: get lint to run in full, or hand over saying it did not
   neither: a change in one of those is not seen.
 - **It does not prove who wrote it.** An agent can still type a table by hand. Running the command again settles it.
 
-It exits 1 when a check failed, and 2 when one in `checks.run` did not run. CI does not print it: each step there
+It exits 1 when a check failed, and 2 when one in `checks.run` did not run. A CI would not print it: each step there
 already has its own result. Whether a table leads to better decisions than the agent's message is not known. If it
 tells you nothing new in twenty changes, take it out. The same goes for `touches`: if in twenty changes it never names
 a check you had forgotten, or you ignore more than half of what it asks for, remove it.
@@ -728,7 +729,8 @@ a check you had forgotten, or you ignore more than half of what it asks for, rem
 
 `ohc protected --base origin/main` lists the files in `agentHook.protect` that differ between the base and `HEAD`: the
 agreed tests, the baselines, the fingerprints, and the harness itself. The [agent hook](agent-hook.md) asks before an
-agent edits one of them, but only where it is installed and switched on. This is the same list read from Git. In CI a
+agent edits one of them, but only where it is installed and switched on. This is the same list read from Git, for a
+CI of your own (this repository has none). There a
 pull request that changes one fails until a person adds the label the step names, `checks-ok-<digest>`: the digest is a
 hash of the protected diff, so a yes covers what the person read and a change made after it needs a new label. A push straight to
 `main` gets the list as warnings (`--report`). The list as it was at the base counts as well, so a pull request cannot
@@ -1268,7 +1270,6 @@ harness/                    this repo's own complexity and CRAP baselines (and m
 test/                       the harness's own tests, with a scripted fake `claude`
 docs/                       this reference, the walkthroughs, the stories and the static demo (index.html)
 .githooks/pre-push          the pre-push template
-.github/workflows/ci.yml    CI on pushes to main and on pull requests; Claude layers when a key is configured
 ```
 
 ## What is not here
@@ -1278,7 +1279,7 @@ docs/                       this reference, the walkthroughs, the stories and th
 - **The private telemetry.** `ohc cases` (layer 10) and `ohc event-model --read-usage` / `--delta` are the generic
   half: they read usage through an adapter you write. The private server's own adapters, its traces and its numbers
   stay private; Quill's adapters return invented usage.
-- **A full mutation run on every push.** In CI it runs on demand (`workflow_dispatch`); locally, per change.
+- **A full mutation run on every push.** It runs by hand; per change, `ohc mutation-changed`.
 
 ## Author
 

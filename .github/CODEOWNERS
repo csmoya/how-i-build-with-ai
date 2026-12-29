@@ -1,5 +1,5 @@
 # The checks a person agreed on, and the harness that holds them. A pull request that touches one of these asks for the
-# owner's review; `ohc protected` in CI (see harness.config.json, agentHook.protect) fails it until a person says yes.
+# owner's review. `ohc protected` reads the same list (harness.config.json, agentHook.protect) for a CI of your own.
 /harness.config.json            @csmoya
 /harness/                       @csmoya
 /example/harness/               @csmoya
