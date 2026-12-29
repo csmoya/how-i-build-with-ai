@@ -103,19 +103,19 @@ checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it firs
 | `ohc loose-ends` / `ohc close` (what each chat left, whose move it is) | No | Yes, with `agentHook.closure`: a turn that changed files ends by saying what is left; a session starts with what others left |
 | `ohc checks` (one table per change: passed, failed and not run) | No | By hand, once, when a change is handed over |
 | `ohc only-here` (work that exists only on this computer) | No | By hand, before calling work done, and on a schedule over every repository |
-| `ohc differential` (same calls, base commit and now) | No | No | By hand, before merging a change meant to keep behaviour |
-| `ohc english` (names and comments in English) | Yes | Yes | Yes, after an edit to watched code |
-| `ohc private` (the terms of a local list, in what a push sends) | Yes; warns when there is no list on this machine | No: the list is not there | No |
-| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes | Yes, when the agent ends a turn (Claude Code) |
-| `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | Yes | No |
-| `ohc retrieval` | Yes | Yes | No |
-| `ohc discovery` (the search model, milliseconds) | Yes | Yes | Yes, after an edit to a watched file |
-| `ohc event-model` (model checks, fingerprints, observed red) | Yes | Yes | No |
-| `ohc discovery --real` (Claude Code's own search) | Only when the tools changed; warns without a CLI or key | When an API key is set | No |
-| `ohc mutation-changed` | No | Plan only | No |
-| `ohc metrics` (the trend line) | No | Printed, not saved | No |
-| Full mutation run, `ohc scenarios` | No | Only when started by hand | No |
-| `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No | No |
+| `ohc differential` (same calls, base commit and now) | No | By hand, before merging a change meant to keep behaviour |
+| `ohc english` (names and comments in English) | Yes | Yes, after an edit to watched code |
+| `ohc private` (the terms of a local list, in what a push sends) | Yes; warns when there is no list on this machine | No |
+| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes, when the agent ends a turn (Claude Code) |
+| `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | No |
+| `ohc retrieval` | Yes | No |
+| `ohc discovery` (the search model, milliseconds) | Yes | Yes, after an edit to a watched file |
+| `ohc event-model` (model checks, fingerprints, observed red) | Yes | No |
+| `ohc discovery --real` (Claude Code's own search) | Only when the tools changed; warns without a CLI or key | No |
+| `ohc mutation-changed` | No | No |
+| `ohc metrics` (the trend line) | No | No |
+| Full mutation run, `ohc scenarios` | No | No |
+| `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No |
 
 Everything in the table can also be run by hand; `npm run gates` runs the eight gate commands at once.
 [`test/triggers.test.js`](../test/triggers.test.js) fails if the hook stops running one of them, and it allows a gate
