@@ -586,16 +586,27 @@ ohc close --left "try the sign-up with a real account" --who person --until 2027
 ohc close --done l3 --why "merged in 3ad91c3"
 ```
 
-- **`--nothing`** is a claim, so it is checked: it is refused while this tree has files in no commit, the branch
-  checked out has work the base lacks and no reason, or a commit is on no remote (with no remote at all, every commit counts). Pushing and merging wait for the
-  person, so the honest answer is then `--left "push the two commits" --who person`.
+- **`--nothing`** is a claim about this chat, so it is checked: it is refused while this tree has files in no commit,
+  the branch checked out has work the base lacks and no reason, or a commit (on a branch or a detached HEAD) is not in
+  this repository's copy of a remote branch (with no remote at all, every commit counts). Items already on record stay
+  as they are. Pushing and merging wait for the person, so the honest answer is then `--left "push the two commits" --who person`.
 - **`--left`** writes an item to `looseEnds.file` (`harness/loose-ends.json`), committed with the work so it travels:
-  what, whose move (`person` or `agent`; "nobody" is not accepted), until when, the day it was written and the chat
-  it came from (`--chat`, or Claude Code's `CLAUDE_CODE_SESSION_ID`).
-- **`--done`** removes an item and needs `--why`, so a person can check it was finished.
+  what, whose move (`person` or `agent`; "nobody" is not accepted), until when (a day that exists), the day it was
+  written and the chat it came from. The same text said again is the same item, with the newer owner and date.
+- **`--done`** removes an item and needs `--why`; the id, the text, the reason and the day are kept in the chat's
+  record inside `.git`, so a person can check it was finished.
 
-A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. Nobody has to come back
-to that chat for it to show:
+Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODEX_THREAD_ID`, then Claude Code's
+`CLAUDE_CODE_SESSION_ID`, and with neither the call is refused (the question at the end of the turn always names the
+chat). Everything is read before anything is written, under one lock shared by every worktree: two chats closing at
+once do not lose each other's items, and a chat that cannot get the lock in three seconds gets exit 2. The record is a
+plain file inside the repository: a path that leaves it, or a link on the way, is refused. Ids are reused once an item
+is closed, so name an item by its text, not only by its id, in anything that outlives it.
+
+A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. So is one that changed
+files in a turn already sent back, or in a turn that ends in red, unless it had answered. A chat whose start was not
+seen (no `SessionStart` hook) is asked at its first stop if the tree has work in no commit. Committing the record
+after answering is a change too, so the next turn that ends asks again. Nobody has to come back to that chat for it to show:
 
 ```text
 Loose ends · 1 that could lose work · 1 unclosed chats · 1 overdue
@@ -604,10 +615,10 @@ UNCLOSED   chat 6471236a · ended with changes and said nothing about what is le
 OVERDUE    l1 · try the sign-up with a real account · person's move · ran out on 2027-01-05 · chat 2b1f09c4
 ```
 
-`ohc loose-ends` reads and changes nothing. It lists only what needs someone, in the order of what is lost if it waits:
+`ohc loose-ends` reads and changes no file (comparing branches, Git may store objects). It lists only what needs someone, in the order of what is lost if it waits:
 work that is in no commit or on no remote, then chats that said nothing, then branches (with `agentHook.branches`),
-then items whose date ran out. Items in date are counted; `--all` lists them. `--json` gives the same rows to a panel.
-It exits 1 when something needs someone, 0 with `--report`. A session starts with how many there are, of which kind, whose
+then items whose date ran out or that have no owner or no text (`INVALID`). Items in date are counted; `--all` lists
+them. `--json` gives the same rows to a panel. It exits 1 when something needs someone, with `--json` too; 0 with `--report`. A session starts with how many there are, of which kind, whose
 move and their ids, minus branches, which the branch notice already gives. Never their text: the file travels with
 merges, so anyone may have written it, and it reaches the agent through the command's output as data. An item written on a branch shows elsewhere once the branch is merged.
 `looseEnds.ohc` is how the agent runs ohc in your repository (`npx ohc`, `node bin/ohc.mjs`); the question at the end of

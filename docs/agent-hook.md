@@ -9,7 +9,7 @@
 | Moment | Claude Code event | What the hook does | If it finds something |
 |---|---|---|---|
 | The end of a turn, on a branch | `Stop` | With `agentHook.branches`: is this branch finished, or open for a reason on record ([`ohc branches`](reference.md#branches-finished-or-open-for-a-reason))? | Said once per session: say what is left to finish it, or write why it stays open and until when. A reason that ran out goes to the person. The hook never merges or deletes |
-| The end of a turn that changed files | `Stop` | With `agentHook.closure`: has this chat said what is left since the tree last changed ([`ohc close`](reference.md#loose-ends-what-a-chat-leaves-and-whose-move-it-is))? | Asked once per change: `--nothing` (checked against Git), `--left` with whose move and a date, or `--done`. A chat that stops without it shows as unclosed in `ohc loose-ends` |
+| The end of a turn that changed files | `Stop` | With `agentHook.closure`: has this chat said what is left since the tree last changed ([`ohc close`](reference.md#loose-ends-what-a-chat-leaves-and-whose-move-it-is))? | Asked once per change: `--nothing` (checked against Git), `--left` with whose move and a date, or `--done`. A chat that stops without it shows as unclosed in `ohc loose-ends`. Same answer in Codex (`decision: block`); its `SessionStart` gets the counts as `additionalContext` |
 | A session starts, with branches left behind | `SessionStart` | The same check over every branch | The list goes into the session as context, with the instruction to tell the person what ran out |
 | A session starts | `SessionStart` | Remembers the commit the session started from | Nothing is said |
 | Before an edit or a shell command | `PreToolUse` | Looks for the file in `agentHook.protect`: the file an edit names, or a file a shell command that writes names. Runs no check | In Claude Code the edit waits for a person's yes (`permissionDecision: "ask"`); without a person, as in `claude -p`, it does not happen. In Codex, which has no `ask`, the edit is denied and the reason says a person decides |
@@ -72,8 +72,15 @@ every edit they would stall the agent, so they stay in the pre-push hook and CI.
 | Claude Code | [`.claude/settings.json`](../.claude/settings.json): `PreToolUse` and `PostToolUse` hooks on `Edit`, `Write` and `MultiEdit`, and a `Stop` hook | Nothing to do |
 | Codex | [`.codex/hooks.json`](../.codex/hooks.json): `PreToolUse` and `PostToolUse` hooks on every tool, and a `Stop` hook; the script ignores edits to files nobody watches or protects | Codex runs a project hook only after you trust it: open `codex` in the repository and accept the hook once |
 
+Both files also carry `SessionStart`, for the branch and loose-ends notices. The loose ends need both agents wired:
+a repository with only `.claude/settings.json` asks nothing of a chat in Codex. Pass `--agent codex` in Codex's
+command. Codex 0.165 sends `session_id` and `cwd` to both events and `stop_hook_active` to `Stop`, and takes
+`additionalContext` and `decision: block` as Claude Code does (checked against the schemas in the binary,
+2026-12-29).
+
 To turn it off for a session, start the agent with `OHC_AGENT_HOOK=off`. To remove it, delete those two files. The
-same script works in your own project: copy the blocks and point the command at `bin/agent-hook.mjs`.
+same script works in your own project: copy the blocks and point the command at `bin/agent-hook.mjs`. With no
+`package.json`, `npx -y -p github:<owner>/how-i-build-with-ai#<tag> ohc-agent-hook` runs it pinned to a tag.
 
 ## How the agent writes: ponytail, not a copy
 

@@ -13,7 +13,7 @@
 // and Delete), so several files can come in one edit.
 // Output: exit 0 when the edit touches nothing watched, the gate passes, or it cannot measure (that never blocks an
 // edit); exit 2 with the gate's findings on stderr when the gate fails, which is how the hook hands text back to the
-// model. Checked against a live Claude Code session on 2026-12-14 (docs/agent-hook.md); the Codex wiring is not.
+// model. Checked against a live Claude Code session on 2026-12-14 and live with Codex on 2026-12-19 (docs/agent-hook.md).
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -23,7 +23,7 @@ import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
 import { inspect, settings } from './branches.mjs';
-import { closureAtStart, closureAtStop } from './loose-ends.mjs';
+import { closureAtStart, closureAtStop, oneLine } from './loose-ends.mjs';
 
 // Gates that run in well under a second on the example and need no network, model or key.
 export const FAST_GATES = ['english', 'discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
@@ -260,7 +260,8 @@ const behindText = (base) => (rel) => `${rel} is a protected check and it change
 const LEFT_OPEN = ['no-reason', 'rejected', 'expired'];
 const BRANCH_SAID = '(branch) ';
 const plural = (n) => `${n} commit${n === 1 ? '' : 's'}`;
-const ranOut = (b) => `${b.reason.until} (${b.reason.why}${b.reason.who ? `; waiting on ${b.reason.who}` : ''})`;
+// The reason file travels with merges, so its words reach the agent as one short line, never as lines of their own.
+const ranOut = (b) => `${oneLine(b.reason.until, 10)} (${oneLine(b.reason.why, 120)}${b.reason.who ? `; waiting on ${oneLine(b.reason.who, 40)}` : ''})`;
 
 const BEHIND = {
   delete: () => 'finished, still there',
@@ -382,8 +383,10 @@ const stillRed = (failed, rounds) => `The turn ended in red, and the agent had a
 // ends and the person is told.
 export function atStop(input, config, { run = runCommand } = {}) {
   const { failed, again, rounds, missing } = checkTurn(input, config, run);
-  if (failed.length && !again) return { ...QUIET, tell: [stillRed(failed, rounds), missing].filter(Boolean).join('\n') };
-  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closureAtStop(input, config)].filter(Boolean);
+  // A turn that ends here is not asked what is left, but a chat that changed files is still recorded as unclosed.
+  if (failed.length && !again) { closureAtStop({ ...input, stop_hook_active: true }, config); return { ...QUIET, tell: [stillRed(failed, rounds), missing].filter(Boolean).join('\n') }; }
+  const closing = closureAtStop(input, config);
+  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closing].filter(Boolean);
   const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   const answer = said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
   return missing ? { ...answer, tell: missing } : answer;
