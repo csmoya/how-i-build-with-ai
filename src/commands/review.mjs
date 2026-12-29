@@ -17,14 +17,15 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { parseFlags, EXIT } from '../args.mjs';
 import { reviewOnce } from '../review/core.mjs';
-import { claudeReviewer } from '../review/ask.mjs';
+import { reviewerFor } from '../review/ask.mjs';
 import { open, changeAgainst, withChange } from '../review/state.mjs';
 
 const OPTIONS = { base: { type: 'string' }, only: { type: 'string' }, nits: { type: 'boolean' }, resolve: { type: 'string' }, why: { type: 'string' }, reset: { type: 'boolean' }, eval: { type: 'boolean' }, case: { type: 'string', multiple: true } };
 const KINDS = ['bugs', 'security'];
 const MAX_DIFF = 400000;
 
-const settings = (config) => ({ base: 'main', guide: 'REVIEW.md', model: 'sonnet', votes: 1, maxRounds: 3, cases: null, timeout: 900, ...config.review });
+const settings = (config) => ({ base: 'main', guide: 'REVIEW.md', cli: 'claude', model: 'sonnet', verifier: null, votes: 1, maxRounds: 3, cases: null, timeout: 900, ...config.review });
+const CLIS = ['claude', 'codex'];
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 const where = (f) => `${f.id} · ${f.file}:${f.line} · ${f.class} · ${f.summary}`;
@@ -81,13 +82,14 @@ async function round(out, config, s, store, { diff, kinds, ask, nits }) {
   const result = await reviewOnce({ diff, kinds, votes: s.votes, reported: state.reported, ask, ...tools(config, s) });
   if (!result) {
     const why = ask.lastError;
-    const signIn = why && /log ?in|api key|authenticat|oauth|expired/i.test(why) ? ' The Claude Code CLI is not signed in: run `claude auth login` and try again.' : '';
+    const signIn = why && /log ?in|logged in|api key|authenticat|oauth|expired/i.test(why) ? (ask.cli === 'codex' ? ' The Codex CLI is not signed in: run `codex login` and try again.' : ' The Claude Code CLI is not signed in: run `claude auth login` and try again.') : '';
     out.error(`review: could not read the reviewer's answer (no answer, or not the JSON asked for); could not measure.${signIn}${why ? `\n  the CLI said: ${why}` : ''}`);
     return EXIT.notMeasured;
   }
   state.rounds += 1;
   state.reported.push(...result.findings);
   store.keep();
+  if (ask.who) out.log(ask.who);
   return report(out, { round: state.rounds, result, earlier, closed, state, nits });
 }
 
@@ -155,12 +157,31 @@ async function reviewBranch(out, config, s, flags, job) {
   return diff ? round(out, config, s, store, { diff, ...job }) : code;
 }
 
+// Who finds and who checks. The verifier defaults to the reviewer; set review.verifier to put the other model on the
+// findings, so a change is not marked by the same model that wrote it.
+function twoReviewers(config, s, spent) {
+  const timeoutMs = s.timeout * 1000;
+  const model = s.cli === 'codex' && s.model === 'sonnet' ? null : s.model;  // sonnet is Claude's default, not a Codex model
+  const find = reviewerFor({ cli: s.cli, model, root: config.root, timeoutMs, spent });
+  const v = s.verifier ? { cli: s.verifier.cli ?? s.cli, model: s.verifier.model ?? null } : { cli: s.cli, model };
+  const check = s.verifier ? reviewerFor({ ...v, root: config.root, timeoutMs, spent }) : find;
+  /** @type {any} */
+  const ask = (prompt, meta = {}) => {
+    const who = meta.kind === 'verify' ? check : find;
+    return who(prompt, meta).then((text) => { if (text === null) { ask.lastError = who.lastError; ask.cli = who === check ? v.cli : s.cli; } return text; });
+  };
+  if (s.verifier) ask.who = `found by ${s.cli} · checked by ${v.cli}`;
+  return ask;
+}
+
 /** @param {string[]} argv @param {{ config: any, out: any, ask?: (prompt: string, meta: { kind: string, root?: string }) => Promise<string | null> }} context */
 export async function run(argv, { config, out, ask }) {
   const { flags } = parseFlags(argv, OPTIONS);
   const s = settings(config);
   const spent = { usd: 0 };
-  const job = { kinds: KINDS.includes(flags.only) ? [flags.only] : KINDS, nits: flags.nits, ask: ask ?? claudeReviewer({ root: config.root, model: s.model, timeoutMs: s.timeout * 1000, spent }) };
+  const bad = [s.cli, s.verifier?.cli ?? s.cli].find((c) => !CLIS.includes(c));
+  if (bad !== undefined) { out.error(`review: review.cli must be claude or codex, not ${bad}; could not measure.`); return EXIT.notMeasured; }
+  const job = { kinds: KINDS.includes(flags.only) ? [flags.only] : KINDS, nits: flags.nits, ask: ask ?? twoReviewers(config, s, spent) };
   const code = await (flags.eval ? evaluate(out, config, s, job, flags.case) : reviewBranch(out, config, s, flags, job));
   if (spent.usd) out.log(`cost ${spent.usd.toFixed(2)} $`);
   return code;
