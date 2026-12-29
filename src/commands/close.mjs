@@ -4,14 +4,14 @@
 //   ohc close --left "what" --who person|agent --until YYYY-MM-DD    one thing left, whose move it is and until when
 //   ohc close --done <id> --why "how it was finished"                an item that is finished
 //
-// --chat names the chat; left out, Codex's CODEX_THREAD_ID, then Claude Code's CLAUDE_CODE_SESSION_ID, and with neither
+// --chat names the chat; left out, Codex's CODEX_SESSION_ID or CODEX_THREAD_ID, then CLAUDE_CODE_SESSION_ID, and with neither
 // it is refused. Exactly one of --nothing, --left and --done. Items go to looseEnds.file, which is meant to be committed;
 // what the chat said, and how each item was finished, is kept inside .git. Everything is read before anything is
 // written, under one lock. Exit 1 when the input is incomplete or "nothing" is not true, 2 when Git or a file on
 // record could not be read or another chat holds the lock (a file that does not parse is never written over).
 // "Nothing" means this chat leaves nothing open in Git; items already on record stay as they are.
 import { parseFlags, EXIT } from '../args.mjs';
-import { NotMeasured, WHO, isDay, localDay, nextId, readChats, readItems, stillOpen, treeOf, withLock, writeChats, writeItems } from '../loose-ends.mjs';
+import { NotMeasured, WHO, isDay, localDay, nextId, readChat, readChats, readItems, stillOpen, treeOf, withLock, writeChats, writeItems } from '../loose-ends.mjs';
 
 const OPTIONS = { nothing: { type: 'boolean' }, left: { type: 'string' }, who: { type: 'string' }, until: { type: 'string' },
   done: { type: 'string' }, why: { type: 'string' }, chat: { type: 'string' }, today: { type: 'string' } };
@@ -57,12 +57,14 @@ const refuse = (out, text) => { out.error(text); return EXIT.failed; };
 
 function closing(argv, { config, out, env = process.env }) {
   const { flags } = parseFlags(argv, OPTIONS);
-  const chat = flags.chat ?? env.CODEX_THREAD_ID ?? env.CLAUDE_CODE_SESSION_ID;
+  // Codex's hooks get the session id its subagents share (CODEX_SESSION_ID); CODEX_THREAD_ID is one thread's own.
+  const chat = flags.chat ?? env.CODEX_SESSION_ID ?? env.CODEX_THREAD_ID ?? env.CLAUDE_CODE_SESSION_ID;
   if (!chat) return refuse(out, 'close: say which chat this is with --chat <id> (the question at the end of the turn gives it).');
   if ([flags.nothing, flags.left !== undefined, flags.done !== undefined].filter(Boolean).length !== 1) return refuse(out, 'close: say exactly one of --nothing, --left "what" or --done <id>.');
   const today = flags.today ?? localDay();
   return withLock(config, () => {
     const chats = readChats(config.root);
+    readChat(config.root, chat);
     /** @type {{ error?: string, said?: string, closed?: object }} */
     const r = flags.left !== undefined ? left(flags, config, chat, today) : flags.done !== undefined ? done(flags, config) : nothing(config);
     if (r.error) return refuse(out, r.error);

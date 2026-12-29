@@ -384,12 +384,16 @@ const stillRed = (failed, rounds) => `The turn ended in red, and the agent had a
 export function atStop(input, config, { run = runCommand } = {}) {
   const { failed, again, rounds, missing } = checkTurn(input, config, run);
   // A turn that ends here is not asked what is left, but a chat that changed files is still recorded as unclosed.
-  if (failed.length && !again) { closureAtStop({ ...input, stop_hook_active: true }, config); return { ...QUIET, tell: [stillRed(failed, rounds), missing].filter(Boolean).join('\n') }; }
+  if (failed.length && !again) {
+    const closing = closureAtStop({ ...input, stop_hook_active: true }, config);
+    return { ...QUIET, tell: [stillRed(failed, rounds), missing, closing.tell].filter(Boolean).join('\n') };
+  }
   const closing = closureAtStop(input, config);
-  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closing].filter(Boolean);
+  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closing.ask].filter(Boolean);
   const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   const answer = said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
-  return missing ? { ...answer, tell: missing } : answer;
+  const tell = [missing, closing.tell].filter(Boolean).join('\n');
+  return tell ? { ...answer, tell } : answer;
 }
 
 // PostToolUse: runs the configured gates and the project's own commands when a watched file was edited. Returns the

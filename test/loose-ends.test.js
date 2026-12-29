@@ -3,14 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import { run as looseEnds } from '../src/commands/loose-ends.mjs';
 import { run as close } from '../src/commands/close.mjs';
 import { decide } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
-import { withLock } from '../src/loose-ends.mjs';
 
 function repository(extra = {}) {
   const { root } = tempProject({ 'src/code.mjs': 'one\n', '.gitignore': 'node_modules\n' }, { agentHook: { watch: [], closure: true }, ...extra });
@@ -247,11 +246,13 @@ test('another chat writing the record holds a lock: close waits, then says it co
   assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
 });
 
-test('a lock left by a chat that died is taken over', async () => {
+test('an old lock is never taken over: a person removes it, and the command says where it is', async () => {
   const { close, root } = repository();
   mkdirSync(`${root}/.git/ohc-loose-ends.lock`);
   utimesSync(`${root}/.git/ohc-loose-ends.lock`, new Date(Date.now() - 600000), new Date(Date.now() - 600000));
-  assert.equal((await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 0);
+  const r = await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c');
+  assert.equal(r.code, 2);
+  assert.match(r.text, /ohc-loose-ends\.lock/);
 });
 
 test('a branch reason reaches the session as one short line, never as lines of its own', async () => {
@@ -291,8 +292,9 @@ test('without --chat, close names the chat from Codex first, then Claude Code, a
   const said = [];
   const out = { log: (m) => said.push(m), error: (m) => said.push(m) };
   const argv = ['--left', 'x', '--who', 'agent', '--until', '2027-01-05'];
-  assert.equal(await close(argv, { config: config(), out, env: { CODEX_THREAD_ID: 'cx', CLAUDE_CODE_SESSION_ID: 'cl' } }), 0);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(`${root}/.git/ohc-chats.json`, 'utf8'))), ['cx']);
+  // Codex gives its hooks the session id shared with its subagents (CODEX_SESSION_ID), not the thread's own.
+  assert.equal(await close(argv, { config: config(), out, env: { CODEX_SESSION_ID: 'cs', CODEX_THREAD_ID: 'cx', CLAUDE_CODE_SESSION_ID: 'cl' } }), 0);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(`${root}/.git/ohc-chats.json`, 'utf8'))), ['cs']);
   assert.equal(await close(['--left', 'y', '--who', 'agent', '--until', '2027-01-05'], { config: config(), out, env: {} }), 1);
   assert.match(said.join('\n'), /--chat/);
 });
@@ -370,9 +372,58 @@ test('what is left needs a text: an empty --left is refused and writes nothing',
   assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
 });
 
-test('a chat releases only its own lock, never one another chat took over', async () => {
-  const { root, config } = repository();
-  const lock = `${root}/.git/ohc-loose-ends.lock`;
-  withLock(config(), () => { rmSync(lock, { recursive: true }); mkdirSync(lock); writeFileSync(`${lock}/owner`, 'someone else'); });
-  assert.equal(readFileSync(`${lock}/owner`, 'utf8'), 'someone else');
+test('a temporary file planted beside the record is never written through', async () => {
+  const { close, root, write } = repository();
+  write('elsewhere.json', 'kept\n');
+  mkdirSync(`${root}/harness`, { recursive: true });
+  for (let pid = process.pid; pid <= process.pid; pid++) symlinkSync(`${root}/elsewhere.json`, `${root}/harness/loose-ends.json.${pid}.tmp`);
+  await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c');
+  assert.equal(readFileSync(`${root}/elsewhere.json`, 'utf8'), 'kept\n');
+});
+
+test('a chat record of the wrong inner shape stops --done before the item goes', async () => {
+  const { close, root, write } = repository();
+  await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'other');
+  write('.git/ohc-chats.json', JSON.stringify({ c: { closed: {} } }));
+  assert.equal((await close('--done', 'l1', '--why', 'finished', '--chat', 'c')).code, 2);
+  assert.ok(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8')).l1);
+});
+
+test('work after an answer, in a turn sent back, leaves the chat unclosed; committing the answer does not', async () => {
+  const { root, config, write, close, commit, ends } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  await close('--left', 'commit the change', '--who', 'agent', '--until', '2027-01-05', '--chat', 'chat-1');
+  commit('the change and what is left');
+  await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.doesNotMatch((await ends('--today', '2026-12-29')).text, /UNCLOSED/, 'committing what was answered is no new work');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0, 'nor does the next turn ask again for it');
+  write('src/code.mjs', 'three\n');
+  await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.match((await ends('--today', '2026-12-29')).text, /UNCLOSED {3}chat chat-1/);
+});
+
+test('a turn sent back that cannot measure tells the person, even though it does not ask the agent', async () => {
+  const { root, config, write } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  mkdirSync(`${root}/.git/ohc-loose-ends.lock`);
+  const r = await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.equal(r.code, 0);
+  assert.match(r.tell ?? '', /loose ends/i);
+});
+
+test('a change only in the index counts as a change', async () => {
+  const { root, config, write, git } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n'); git('add', 'src/code.mjs'); git('restore', '--source=HEAD', '--worktree', 'src/code.mjs');
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});
+
+test('outside a Git repository close writes nothing at all', async () => {
+  const { root } = tempProject({}, {});
+  const said = [];
+  const code = await close(['--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c'], { config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) } });
+  assert.equal(code, 2);
+  assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
 });

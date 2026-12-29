@@ -596,17 +596,26 @@ ohc close --done l3 --why "merged in 3ad91c3"
 - **`--done`** removes an item and needs `--why`; the id, the text, the reason and the day are kept in the chat's
   record inside `.git`, so a person can check it was finished.
 
-Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODEX_THREAD_ID`, then Claude Code's
-`CLAUDE_CODE_SESSION_ID`, and with neither the call is refused (the question at the end of the turn always names the
-chat). Everything is read before anything is written, under one lock shared by every worktree: two chats closing at
-once do not lose each other's items, and a chat that cannot get the lock in three seconds gets exit 2. The record is a
-plain file inside the repository: a path that leaves it, or a link on the way, is refused. Ids are reused once an item
-is closed, so name an item by its text, not only by its id, in anything that outlives it.
+Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODEX_SESSION_ID` (the id its hooks get,
+shared with its subagents) or `CODEX_THREAD_ID`, then Claude Code's `CLAUDE_CODE_SESSION_ID`, and with neither the
+call is refused (the question at the end of the turn always names the chat). Outside a Git repository nothing is
+written. Everything is read and checked before anything is written, under one lock shared by every worktree: two
+chats closing at once do not lose each other's items. A chat that cannot get the lock in three seconds gets exit 2.
+A lock is never taken over, however old, because without a lock of the operating system any takeover can remove a
+live one: if no chat is running, a person removes the folder the message names. The record is a plain file inside
+the repository: a path that leaves it, or a link on the way, is refused, and it is written through a new file that
+is renamed into place. The items and the chat's record are two files: a disk that fails between the two writes can
+leave the first changed. Ids are reused once an item is closed, so name an item by its text, not only by its id, in
+anything that outlives it.
+
+What counts as a change is the content of the work, not its history: the files in the working tree, and the index
+when it holds something of its own. Committing what was already there is not new work, so a chat that answers and
+then commits the record is not asked again.
 
 A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. So is one that changed
-files in a turn already sent back, or in a turn that ends in red, unless it had answered. A chat whose start was not
-seen (no `SessionStart` hook) is asked at its first stop if the tree has work in no commit. Committing the record
-after answering is a change too, so the next turn that ends asks again. Nobody has to come back to that chat for it to show:
+files after it answered in a turn already sent back, or in a turn that ends in red; if that cannot be measured, the
+person is told. A chat whose start was not seen (no `SessionStart` hook) is asked at its first stop if the tree has
+work in no commit; work it committed before that is not seen. Nobody has to come back to that chat for it to show:
 
 ```text
 Loose ends · 1 that could lose work · 1 unclosed chats · 1 overdue

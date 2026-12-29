@@ -4,16 +4,17 @@
 // shows as unclosed. Read by `ohc loose-ends`, written by `ohc close` and the agent hook.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { inspect as branchesOf } from './branches.mjs';
 
-const git = (root, ...args) => {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+const gitWith = (env, root, ...args) => {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, env });
   return r.status === 0 ? r.stdout.trim() : null;
 };
+const git = (root, ...args) => gitWith(process.env, root, ...args);
 const lines = (text) => (text ?? '').split('\n').filter(Boolean);
-const names = (text) => (text ?? '').split('\0').filter(Boolean);
 // A measurement that failed is not a clean result: the commands turn this into exit 2, could not measure.
 export class NotMeasured extends Error {}
 const must = (value, what) => { if (value === null) throw new NotMeasured(`could not read Git (${what}); could not measure.`); return value; };
@@ -47,10 +48,11 @@ function fileOf(config) {
   }
   return file;
 }
-// Written whole to a file beside it and renamed: a reader never sees half a file, and a chat that dies leaves the old one.
+// Written whole to a new file beside it and renamed: a reader never sees half a file, and a chat that dies leaves the old
+// one. The new file is created, never opened: something already at that name (a link someone planted) is refused.
 function writeWhole(file, text) {
-  const next = `${file}.${process.pid}.tmp`;
-  writeFileSync(next, text);
+  const next = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  writeFileSync(next, text, { flag: 'wx' });
   renameSync(next, file);
 }
 
@@ -70,38 +72,26 @@ function chatsFile(root) {
 }
 
 // Two chats that read, change and write the record at the same time would lose one of the two. One lock for every
-// worktree (inside the shared .git): who holds it reads and writes; the rest wait a moment, then could not measure.
-// Each lock names its owner, and a chat removes only its own. A lock older than a minute was left by a chat that died
-// (holding it takes milliseconds): it is moved aside in one rename, which only one waiter can win, and put back if what
-// was moved turns out to be fresh.
-// shortcut: no OS lock in Node; the takeover is safe unless a holder stalls for over a minute, upgrade if that happens.
+// worktree (inside the shared .git): who holds it reads and writes, for milliseconds; the rest wait three seconds, then
+// could not measure. A lock is never taken over, however old: without an OS lock (Node has none) every takeover can
+// remove a live one, so a lock left by a chat that died is removed by a person, and the message says where it is.
 const LOCK_WAIT_MS = 3000;
-const LOCK_STALE_MS = 60000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const ageOf = (dir) => Date.now() - (statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-const ownerOf = (lock) => { try { return readFileSync(join(lock, 'owner'), 'utf8'); } catch { return null; } };
-
-function takeOver(lock, token) {
-  const aside = `${lock}.${token}`;
-  try { renameSync(lock, aside); } catch { return; }
-  if (ageOf(aside) > LOCK_STALE_MS) { rmSync(aside, { recursive: true, force: true }); return; }
-  try { renameSync(aside, lock); } catch { rmSync(aside, { recursive: true, force: true }); }
-}
 
 /** @template T @param {any} config @param {() => T} work @returns {T} */
 export function withLock(config, work) {
-  const lock = join(commonDir(config.root) ?? config.root, 'ohc-loose-ends.lock');
-  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const dir = commonDir(config.root);
+  if (!dir) throw new NotMeasured('this folder is not in a Git repository that can be read; nothing is written.');
+  const lock = join(dir, 'ohc-loose-ends.lock');
   const giveUp = Date.now() + LOCK_WAIT_MS;
   for (;;) {
-    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), token); break; } catch (e) {
+    try { mkdirSync(lock); break; } catch (e) {
       if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
-      if (ageOf(lock) > LOCK_STALE_MS) { takeOver(lock, token); continue; }
-      if (Date.now() > giveUp) throw new NotMeasured('another chat is writing the loose ends right now; try again in a moment.');
+      if (Date.now() > giveUp) throw new NotMeasured(`another chat is writing the loose ends (${lock}); try again in a moment. If no chat is running, a person removes that folder.`);
       pause(50);
     }
   }
-  try { return work(); } finally { if (ownerOf(lock) === token) rmSync(lock, { recursive: true, force: true }); }
+  try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
 }
 export const readChats = (root) => readJson(chatsFile(root), '.git/ohc-chats.json');
 export const inRepository = (root) => chatsFile(root) !== null;
@@ -110,15 +100,26 @@ export function writeChats(root, chats) {
   if (file) writeWhole(file, JSON.stringify(chats));
 }
 
-// The state of the working tree: the commit, and the size and date of every file that differs from it or is new. Null
-// when Git could not say: a tree nobody measured is never the same as the last one.
-// Names come NUL-separated and from the top of the repository, so a name Git would quote (café.mjs) is still found.
+// The content of the work, not its history: the tree of every file in the working tree (ignored ones aside), and the
+// tree in the index when it differs from both that and HEAD. Committing changes neither, so a chat that answers and then commits did no new
+// work; a change only in the index, or in a file whose name Git would quote, changes one of them. Measured on a copy of
+// the index, never the index itself (Git stores the objects, as it does for any `git add`). Null when Git could not
+// say: a tree nobody measured is never the same as the last one.
 export function treeOf(root) {
-  const read = [git(root, 'rev-parse', '--show-toplevel'), git(root, 'rev-parse', 'HEAD'), git(root, 'diff', '--name-only', '-z', 'HEAD'),
-    git(root, 'ls-files', '-z', '--full-name', '--others', '--exclude-standard')];
-  if (read.includes(null)) return null;
-  const stamp = (rel) => { const s = lstatSync(join(read[0] ?? root, rel), { throwIfNoEntry: false }); return `${rel} ${s?.size} ${s?.mtimeMs}`; };
-  return createHash('sha256').update([read[1], ...[...names(read[2]), ...names(read[3])].map(stamp)].join('\n')).digest('hex');
+  const index = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
+  if (index === null) return null;
+  const copy = join(tmpdir(), `ohc-index-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  try {
+    if (existsSync(index)) copyFileSync(index, copy);
+    const env = { ...process.env, GIT_INDEX_FILE: copy };
+    const staged = gitWith(env, root, 'write-tree');
+    const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
+    const work = added === null ? null : gitWith(env, root, 'write-tree');
+    if (work === null) return null;
+    // Staging or committing what is in the working tree is not new work; an index that differs from both is.
+    const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? '';
+    return createHash('sha256').update(staged === head || staged === work ? work : `${work} ${staged}`).digest('hex');
+  } finally { rmSync(copy, { force: true }); }
 }
 
 const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -186,6 +187,13 @@ export function looseEnds(config, { today = localDay() } = {}) {
 
 // Counts, owners and ids only: the file travels with merges, so its text reaches the agent through the command's
 // output, never as part of the hook's own words.
+// What each chat said must have the shape close writes, or close stops before it writes anything.
+function checkChat(chat, shown) {
+  if (chat.closed !== undefined && !(Array.isArray(chat.closed) && chat.closed.every(isObject))) throw new NotMeasured(`${shown} has a chat whose "closed" is not a list; fix it by hand before anything is written to it.`);
+  return chat;
+}
+export const readChat = (root, id) => checkChat(readChats(root)[id] ?? {}, '.git/ohc-chats.json');
+
 const KIND_SAID = { unsaved: 'could lose work', unpushed: 'could lose work', unclosed: 'unclosed chats', overdue: 'overdue', invalid: 'without an owner or a text' };
 function exceptionsText(config) {
   const groups = new Map();
@@ -230,14 +238,18 @@ const unreadable = (input, config) => (existsSync(join(config.root, '.git'))
 
 // Stop (agentHook.closure): a turn that changed the tree since the chat last said what is left is asked to say it. Until
 // it does, the chat is unclosed: a person sees it in `ohc loose-ends` even if no chat comes back to it. A turn already
-// sent back (`stop_hook_active`) is not asked again, but what it changed is still recorded unless the chat already answered.
+// sent back (`stop_hook_active`) is not asked again, but what it changed is still recorded, and what could not be
+// measured is told to the person (`tell`), since nobody asks the agent.
+/** @returns {{ ask: string, tell: string }} */
 export function closureAtStop(input, config) {
-  if (!config.agentHook?.closure) return '';
+  const none = { ask: '', tell: '' };
+  if (!config.agentHook?.closure) return none;
   const ask = !input.stop_hook_active;
-  if (!inRepository(config.root)) return ask ? unreadable(input, config) : '';
-  try { return stopText(input, config, ask); } catch (e) {
+  if (!inRepository(config.root)) return ask ? { ask: unreadable(input, config), tell: '' } : none;
+  try { return { ask: stopText(input, config, ask), tell: '' }; } catch (e) {
     if (!(e instanceof NotMeasured)) throw e;
-    return ask ? askText(config, input.session_id ?? 'unknown', `Loose ends could not be read (${e.message}) Tell the person. `) : '';
+    const why = `Loose ends could not be read (${e.message})`;
+    return ask ? { ask: askText(config, input.session_id ?? 'unknown', `${why} Tell the person. `), tell: '' } : { ask: '', tell: `${why} This chat may have left work that is not on record.` };
   }
 }
 
@@ -247,8 +259,7 @@ function stopText(input, config, ask) {
     const chats = readChats(config.root);
     const c = chats[id] ?? {};
     const tree = treeOf(config.root);
-    // A turn sent back after the chat said what is left (and committed it, as it is told to) is not undone by that commit.
-    if (unchanged(tree, c, config.root) || (!ask && ['said', 'nothing'].includes(c.state))) {
+    if (unchanged(tree, c, config.root)) {
       if (!c.start && !c.tree) writeChats(config.root, { ...chats, [id]: { start: tree } });
       return false;
     }
