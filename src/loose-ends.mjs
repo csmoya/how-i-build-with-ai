@@ -154,7 +154,8 @@ const dirtyFiles = (path) => lines(must(git(path, 'status', '--porcelain', '--un
 // means in this repository's copy of the remote branches, as of the last fetch.
 function unpushed(root) {
   const remote = lines(must(git(root, 'remote'), 'remotes')).length > 0;
-  const count = Number(must(git(root, 'rev-list', '--count', 'HEAD', '--branches', ...(remote ? ['--not', '--remotes'] : [])), 'commits on no remote'));
+  const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD') === null ? [] : ['HEAD'];
+  const count = Number(must(git(root, 'rev-list', '--count', ...head, '--branches', ...(remote ? ['--not', '--remotes'] : [])), 'commits on no remote'));
   return count ? `${s(count, 'commit')}${remote ? ' on no remote' : ' and no remote'}` : '';
 }
 const worktreePaths = (root) => lines(must(git(root, 'worktree', 'list', '--porcelain'), 'worktrees')).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));

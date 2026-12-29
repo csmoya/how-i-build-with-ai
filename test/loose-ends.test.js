@@ -504,3 +504,11 @@ test('a file marked assume-unchanged is still measured', async () => {
   write('src/code.mjs', 'two and more\n');
   assert.equal((await hook(root, config(), 'Stop')).code, 2);
 });
+
+test('a repository with no commit yet is measured, not could-not-measure', async () => {
+  const { root } = tempProject({}, { agentHook: { watch: [], closure: true } });
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: root });
+  const said = [];
+  const code = await looseEnds([], { config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) } });
+  assert.notEqual(code, 2, said.join('\n'));
+});
