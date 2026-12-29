@@ -70,24 +70,38 @@ function chatsFile(root) {
 }
 
 // Two chats that read, change and write the record at the same time would lose one of the two. One lock for every
-// worktree (inside the shared .git): who holds it reads and writes; the rest wait a moment, then could not measure. A
-// lock older than a minute was left by a chat that died.
+// worktree (inside the shared .git): who holds it reads and writes; the rest wait a moment, then could not measure.
+// Each lock names its owner, and a chat removes only its own. A lock older than a minute was left by a chat that died
+// (holding it takes milliseconds): it is moved aside in one rename, which only one waiter can win, and put back if what
+// was moved turns out to be fresh.
+// shortcut: no OS lock in Node; the takeover is safe unless a holder stalls for over a minute, upgrade if that happens.
 const LOCK_WAIT_MS = 3000;
 const LOCK_STALE_MS = 60000;
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const ageOf = (dir) => Date.now() - (statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+const ownerOf = (lock) => { try { return readFileSync(join(lock, 'owner'), 'utf8'); } catch { return null; } };
+
+function takeOver(lock, token) {
+  const aside = `${lock}.${token}`;
+  try { renameSync(lock, aside); } catch { return; }
+  if (ageOf(aside) > LOCK_STALE_MS) { rmSync(aside, { recursive: true, force: true }); return; }
+  try { renameSync(aside, lock); } catch { rmSync(aside, { recursive: true, force: true }); }
+}
+
 /** @template T @param {any} config @param {() => T} work @returns {T} */
 export function withLock(config, work) {
   const lock = join(commonDir(config.root) ?? config.root, 'ohc-loose-ends.lock');
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const giveUp = Date.now() + LOCK_WAIT_MS;
   for (;;) {
-    try { mkdirSync(lock); break; } catch (e) {
+    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), token); break; } catch (e) {
       if (/** @type {any} */ (e).code !== 'EEXIST') throw e;
-      if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? 0) > LOCK_STALE_MS) { rmSync(lock, { recursive: true, force: true }); continue; }
+      if (ageOf(lock) > LOCK_STALE_MS) { takeOver(lock, token); continue; }
       if (Date.now() > giveUp) throw new NotMeasured('another chat is writing the loose ends right now; try again in a moment.');
       pause(50);
     }
   }
-  try { return work(); } finally { rmSync(lock, { recursive: true, force: true }); }
+  try { return work(); } finally { if (ownerOf(lock) === token) rmSync(lock, { recursive: true, force: true }); }
 }
 export const readChats = (root) => readJson(chatsFile(root), '.git/ohc-chats.json');
 export const inRepository = (root) => chatsFile(root) !== null;

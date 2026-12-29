@@ -18,8 +18,9 @@ const OPTIONS = { nothing: { type: 'boolean' }, left: { type: 'string' }, who: {
 
 function left(flags, config, chat, today) {
   if (!WHO.includes(flags.who) || !isDay(flags.until)) return { error: `close: --left needs --who ${WHO.join('|')} (whose move it is) and --until YYYY-MM-DD, a day that exists.` };
-  const items = readItems(config);
   const what = flags.left.trim().replace(/\s+/g, ' ');
+  if (!what) return { error: 'close: --left needs a text: what is left, in a few words.' };
+  const items = readItems(config);
   // The same thing said twice (a retried stop, two chats) stays one item; the newer owner and date win.
   const same = Object.keys(items).find((k) => String(items[k].what ?? '').trim().replace(/\s+/g, ' ') === what);
   const id = same ?? nextId(items);

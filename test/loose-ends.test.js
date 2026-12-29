@@ -3,13 +3,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import { run as looseEnds } from '../src/commands/loose-ends.mjs';
 import { run as close } from '../src/commands/close.mjs';
 import { decide } from '../src/agent-hook.mjs';
 import { loadConfig } from '../src/config.mjs';
+import { withLock } from '../src/loose-ends.mjs';
 
 function repository(extra = {}) {
   const { root } = tempProject({ 'src/code.mjs': 'one\n', '.gitignore': 'node_modules\n' }, { agentHook: { watch: [], closure: true }, ...extra });
@@ -361,4 +362,17 @@ test('a commit only on a detached HEAD is not "nothing left"', async () => {
   const r = await close('--nothing', '--chat', 'c');
   assert.equal(r.code, 1);
   assert.match(r.text, /1 commit on no remote/);
+});
+
+test('what is left needs a text: an empty --left is refused and writes nothing', async () => {
+  const { close, root } = repository();
+  assert.equal((await close('--left', '  ', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 1);
+  assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
+});
+
+test('a chat releases only its own lock, never one another chat took over', async () => {
+  const { root, config } = repository();
+  const lock = `${root}/.git/ohc-loose-ends.lock`;
+  withLock(config(), () => { rmSync(lock, { recursive: true }); mkdirSync(lock); writeFileSync(`${lock}/owner`, 'someone else'); });
+  assert.equal(readFileSync(`${lock}/owner`, 'utf8'), 'someone else');
 });
