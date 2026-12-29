@@ -621,3 +621,24 @@ test('the list says it could not measure, not that a file changed', async () => 
   process.env.TMPDIR = '/nonexistent-ohc-tmp';
   try { assert.equal((await ends('--report')).code, 2); } finally { process.env.TMPDIR = was; }
 });
+
+// Eighth round of the outside review (Codex, 2026-12-29).
+
+test('a start that could not take the lock still asks once the work is committed', async () => {
+  const { root, config, write, commit } = repository();
+  mkdirSync(`${root}/.git/ohc-loose-ends.lock`);
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  spawnSync('rmdir', [`${root}/.git/ohc-loose-ends.lock`]);
+  write('src/code.mjs', 'two\n'); commit();
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});
+
+test('committing only the record leaves what is staged of its own the same work', async () => {
+  const { root, config, write, git, close } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'A\n'); git('add', 'src/code.mjs'); write('src/code.mjs', 'B\n');
+  await close('--left', 'finish B', '--who', 'agent', '--until', '2027-01-05', '--chat', 'chat-1');
+  git('add', 'harness/loose-ends.json');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'record', '--only', 'harness/loose-ends.json');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0);
+});

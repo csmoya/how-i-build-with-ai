@@ -611,14 +611,14 @@ leave the first changed. Ids are reused once an item is closed, so name an item 
 anything that outlives it.
 
 What counts as a change is the content of the work, not its history: the files in the working tree, and the index
-when it holds something of its own. Committing what was already there is not new work, so a chat that answers and
+when it holds something of its own, file by file. Committing what was already there is not new work, so a chat that answers and
 then commits the record is not asked again, and a chat that goes back to the work it answered for is closed again.
 A tree that cannot be measured (a merge in progress) stops `close` before it writes anything. A file marked
 assume-unchanged or skip-worktree is measured anyway, and `--nothing` and the list see it; changes inside a submodule are not (its commit is). A
 chat that starts again with the same id keeps the start it is measured from. A chat first seen at a stop that finds
 work stays unclosed until it answers, even once the work is committed. A tree that cannot be measured at a stop leaves
-the chat unclosed, and a turn sent back tells the person; one that cannot be measured at the start is asked at the
-first stop. A chat answers from the worktree it works in: an answer given from another worktree, or another chat's
+the chat unclosed, and a turn sent back tells the person; one that cannot be measured or recorded at the start
+(another chat held the lock) is asked at the first stop. A chat answers from the worktree it works in: an answer given from another worktree, or another chat's
 close in the same one, changes the tree the chat is measured on, and it is asked again. Reading never refreshes Git's index file.
 
 A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. So is one that changed

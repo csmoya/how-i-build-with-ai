@@ -3,6 +3,7 @@
 // when it stopped lives inside .git (never committed): a chat that changed files and stopped without saying what is left
 // shows as unclosed. Read by `ohc loose-ends`, written by `ohc close` and the agent hook.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -141,8 +142,19 @@ function measure(root, env) {
   const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
   const work = added === null ? null : gitWith(env, root, 'write-tree');
   if (work === null) return null;
-  const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? '';
-  return `${work} ${staged === head || staged === work ? '-' : staged}`;
+  const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? EMPTY_TREE;
+  return `${work} ${ownOf(root, head, staged, work)}`;
+}
+
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+// What the index holds of its own: each file whose staged content is neither HEAD's nor the working tree's, by file, so
+// committing another file leaves it the same. `-` when there is none.
+function ownOf(root, head, staged, work) {
+  if (staged === head || staged === work) return '-';
+  const changed = (a, b) => lines(git(root, 'diff-tree', '-r', '--no-renames', a, b) ?? '').map((l) => l.split('\t'));
+  const toWork = new Set(changed(staged, work).map(([, path]) => path));
+  const own = changed(head, staged).filter(([, path]) => toWork.has(path)).map(([meta, path]) => `${meta.split(' ')[3]} ${path}`).sort();
+  return own.length ? createHash('sha256').update(own.join('\n')).digest('hex') : '-';
 }
 // The same work: the same working tree, and an index with the same change of its own or none now.
 export const sameWork = (now, then) => {
@@ -252,8 +264,22 @@ export function closureAtStart(input, config) {
   if (!config.agentHook?.closure || !inRepository(config.root)) return '';
   try { return startText(input, config); } catch (e) {
     if (!(e instanceof NotMeasured)) throw e;
+    unmeasuredStart(config.root, input.session_id ?? 'unknown');
     return `Loose ends could not be measured: ${e.message} Tell the person in your first reply; nothing here passes as "nothing left".`;
   }
+}
+
+// A start that could not be recorded (the lock was held) leaves a mark of its own, outside the lock: that chat's first
+// stop then asks, whatever the tree looks like.
+const startMark = (root, id) => join(commonDir(root) ?? root, `ohc-start-${createHash('sha256').update(id).digest('hex').slice(0, 16)}`);
+function unmeasuredStart(root, id) { if (commonDir(root)) writeFileSync(startMark(root, id), ''); }
+
+// The chat's record, or for a chat whose start left only its mark, a start that could not be measured.
+function takeMark(root, id, known) {
+  const mark = startMark(root, id);
+  const marked = existsSync(mark);
+  rmSync(mark, { force: true });
+  return known ?? (marked ? { start: 'unmeasured' } : {});
 }
 
 function startText(input, config) {
@@ -306,7 +332,7 @@ function stopText(input, config, ask) {
   const id = input.session_id ?? 'unknown';
   const changed = withLock(config, () => {
     const chats = readChats(config.root);
-    const c = chats[id] ?? {};
+    const c = takeMark(config.root, id, chats[id]);
     const tree = treeOf(config.root);
     if (tree === null) {
       writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', at: localDay(), transcript: input.transcript_path ?? c.transcript } });
