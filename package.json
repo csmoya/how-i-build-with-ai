@@ -1,6 +1,6 @@
 {
   "name": "how-i-build-with-ai",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ship code an AI agent wrote without it breaking: layered checks for Node.js and MCP servers (complexity and CRAP ratchets, mutation on what changed, retrieval and tool-discovery gates, QA scenarios against real Claude).",
   "license": "MIT",
   "author": "Carlos Moya",
