@@ -470,3 +470,37 @@ test('going back to what was answered closes the chat again', async () => {
   assert.equal((await hook(root, config(), 'Stop')).code, 0);
   assert.doesNotMatch((await ends('--today', '2026-12-29')).text, /UNCLOSED/);
 });
+
+// Fourth round of the outside review (Codex, 2026-12-29).
+
+test('a close that cannot record its answer puts the items back as they were', async () => {
+  const { close, root, write, git, commit } = repository();
+  await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c');
+  write('.gitattributes', 'harness/loose-ends.json filter=has-l1\n'); commit();
+  git('config', 'filter.has-l1.clean', 'grep l1'); git('config', 'filter.has-l1.required', 'true');
+  assert.equal((await close('--done', 'l1', '--why', 'finished', '--chat', 'c')).code, 2);
+  assert.ok(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8')).l1);
+});
+
+test('the record is never a file inside .git', async () => {
+  const { close } = repository({ agentHook: { watch: [], closure: true }, looseEnds: { file: '.git/ohc-chats.json' } });
+  assert.equal((await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 2);
+});
+
+test('a second start of the same chat does not wipe out that it is unclosed', async () => {
+  const { root, config, write, ends } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  await hook(root, config(), 'Stop');
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.match((await ends('--today', '2026-12-29')).text, /UNCLOSED {3}chat chat-1/);
+});
+
+test('a file marked assume-unchanged is still measured', async () => {
+  const { root, config, write, git } = repository();
+  git('update-index', '--assume-unchanged', 'src/code.mjs');
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two and more\n');
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});

@@ -40,7 +40,7 @@ function fileOf(config) {
   const shown = settings(config).file;
   const file = resolve(config.root, shown);
   const rel = relative(config.root, file);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new NotMeasured(`looseEnds.file (${shown}) is not a file inside the repository.`);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('.git')) throw new NotMeasured(`looseEnds.file (${shown}) is not a file inside the repository and outside .git.`);
   let at = config.root;
   for (const part of rel.split(sep)) {
     at = join(at, part);
@@ -57,6 +57,12 @@ function writeWhole(file, text) {
 }
 
 export const readItems = (config) => readJson(fileOf(config), settings(config).file);
+// The record as it is now, and how to put it back: a close that cannot record its answer leaves no half-change.
+export function keepItems(config) {
+  const file = fileOf(config);
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  return () => (text === null ? rmSync(file, { force: true }) : writeWhole(file, text));
+}
 export function writeItems(config, items) {
   const file = fileOf(config);
   mkdirSync(dirname(file), { recursive: true });
@@ -105,6 +111,14 @@ export function writeChats(root, chats) {
 // work; a change only in the index, or in a file whose name Git would quote, changes one of them. Measured on a copy of
 // the index, never the index itself (Git stores the objects, as it does for any `git add`). Null when Git could not
 // say: a tree nobody measured is never the same as the last one.
+// A file marked assume-unchanged is measured anyway: the mark is taken off in the copy of the index, never in the index.
+function unmark(root, env) {
+  const marked = (gitWith(env, root, 'ls-files', '-v', '-z', '--full-name', ':/') ?? '').split('\0').filter((l) => /^[a-z] /.test(l)).map((l) => l.slice(2));
+  if (!marked.length) return true;
+  const top = gitWith(env, root, 'rev-parse', '--show-toplevel') ?? root;
+  return spawnSync('git', ['update-index', '--no-assume-unchanged', '-z', '--stdin'], { cwd: top, env, input: marked.join('\0') }).status === 0;
+}
+
 // The result is "<working tree> <index>", the index part `-` when it holds nothing of its own (it is HEAD or the
 // working tree): staging, or committing what was staged, then leaves the work as it was.
 export function treeOf(root) {
@@ -114,14 +128,18 @@ export function treeOf(root) {
   try {
     // The copy keeps the index's time: Git re-reads a file changed in the same instant as its index only by that time.
     if (existsSync(index)) { copyFileSync(index, copy); const t = statSync(index); utimesSync(copy, t.atime, t.mtime); }
-    const env = { ...process.env, GIT_INDEX_FILE: copy };
-    const staged = gitWith(env, root, 'write-tree');
-    const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
-    const work = added === null ? null : gitWith(env, root, 'write-tree');
-    if (work === null) return null;
-    const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? '';
-    return `${work} ${staged === head || staged === work ? '-' : staged}`;
+    return measure(root, { ...process.env, GIT_INDEX_FILE: copy });
   } catch { return null; } finally { rmSync(copy, { force: true }); }
+}
+
+function measure(root, env) {
+  if (!unmark(root, env)) return null;
+  const staged = gitWith(env, root, 'write-tree');
+  const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
+  const work = added === null ? null : gitWith(env, root, 'write-tree');
+  if (work === null) return null;
+  const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? '';
+  return `${work} ${staged === head || staged === work ? '-' : staged}`;
 }
 // The same work: the same working tree, and an index with the same change of its own or none now.
 export const sameWork = (now, then) => {
@@ -229,7 +247,8 @@ function startText(input, config) {
   const id = input.session_id ?? 'unknown';
   withLock(config, () => {
     const chats = readChats(config.root);
-    if (!chats[id]?.start || !['resume', 'compact'].includes(input.source)) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
+    // A chat that is unclosed keeps the start it is measured from, however it starts again.
+    if (chats[id]?.state !== 'unclosed' && (!chats[id]?.start || !['resume', 'compact'].includes(input.source))) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
   });
   const said = exceptionsText(config);
   return said.length ? ['Loose ends on record:', ...said,
