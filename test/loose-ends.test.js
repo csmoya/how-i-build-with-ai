@@ -604,3 +604,20 @@ test('an output that fails after close leaves the answer and the items together'
   const answered = existsSync(`${root}/.git/ohc-chats.json`) && readFileSync(`${root}/.git/ohc-chats.json`, 'utf8').includes('"said"');
   assert.equal(kept, answered);
 });
+
+// Seventh round of the outside review (Codex, 2026-12-29).
+
+test('a skip-worktree link whose target is missing is still measured', async () => {
+  const { close, git, root, commit } = repository();
+  symlinkSync('absent-A', `${root}/config-link`); commit();
+  git('update-index', '--skip-worktree', 'config-link');
+  spawnSync('rm', [`${root}/config-link`]); symlinkSync('absent-B', `${root}/config-link`);
+  assert.equal((await close('--nothing', '--chat', 'c')).code, 1);
+});
+
+test('the list says it could not measure, not that a file changed', async () => {
+  const { ends } = repository();
+  const was = process.env.TMPDIR;
+  process.env.TMPDIR = '/nonexistent-ohc-tmp';
+  try { assert.equal((await ends('--report')).code, 2); } finally { process.env.TMPDIR = was; }
+});

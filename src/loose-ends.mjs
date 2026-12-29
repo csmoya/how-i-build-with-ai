@@ -117,7 +117,7 @@ function unmark(root, env) {
   const top = gitWith(env, root, 'rev-parse', '--show-toplevel') ?? root;
   const entries = (gitWith(env, root, 'ls-files', '-v', '-z', '--full-name', ':/') ?? '').split('\0').filter(Boolean);
   const lower = entries.filter((l) => /^[a-z] /.test(l)).map((l) => l.slice(2));
-  const skipped = entries.filter((l) => /^[Ss] /.test(l)).map((l) => l.slice(2)).filter((f) => existsSync(join(top, f)));
+  const skipped = entries.filter((l) => /^[Ss] /.test(l)).map((l) => l.slice(2)).filter((f) => lstatSync(join(top, f), { throwIfNoEntry: false }));
   const off = (flag, files) => !files.length || spawnSync('git', ['update-index', flag, '-z', '--stdin'], { cwd: top, env, input: files.join('\0') }).status === 0;
   return off('--no-assume-unchanged', lower) && off('--no-skip-worktree', skipped);
 }
@@ -157,7 +157,10 @@ const dirtyFiles = (path) => lines(must(git(path, '--no-optional-locks', 'status
 // A change Git status does not show (a file marked assume-unchanged) still shows in the measured working tree.
 const hiddenChange = (root) => {
   const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}');
-  return head !== null && String(treeOf(root)).split(' ')[0] !== head;
+  if (head === null) return false;
+  const tree = treeOf(root);
+  if (tree === null) throw new NotMeasured(`the working tree of ${root} could not be measured.`);
+  return tree.split(' ')[0] !== head;
 };
 // Commits that exist only here: on any branch or on a detached HEAD. With no remote, every one of them. "On a remote"
 // means in this repository's copy of the remote branches, as of the last fetch.

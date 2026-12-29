@@ -600,7 +600,7 @@ Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODE
 shared with its subagents) or `CODEX_THREAD_ID`, then Claude Code's `CLAUDE_CODE_SESSION_ID`, and with neither the
 call is refused (the question at the end of the turn always names the chat). Outside a Git repository nothing is
 written. Everything is read and checked before anything is written, and a close that fails after writing the items (it
-measures the tree once more to record the answer) puts them back as they were, under one lock shared by every worktree: two
+measures the tree once more to record the answer) puts them back as they were (an error printing the result, once both are saved, leaves both), under one lock shared by every worktree: two
 chats closing at once do not lose each other's items. A chat that cannot get the lock in three seconds gets exit 2.
 A lock is never taken over, however old, because without a lock of the operating system any takeover can remove a
 live one: if no chat is running, a person removes the folder the message names. The record is a plain file inside
