@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { tempProject } from './helpers.mjs';
 import { run as looseEnds } from '../src/commands/loose-ends.mjs';
@@ -567,4 +567,40 @@ test('loose-ends leaves the index file as it was', async () => {
   const before = readFileSync(`${root}/.git/index`);
   await ends('--report');
   assert.deepEqual(readFileSync(`${root}/.git/index`), before);
+});
+
+// Sixth round of the outside review (Codex, 2026-12-29).
+
+test('"nothing" sees a change in a file marked skip-worktree', async () => {
+  const { close, git, write } = repository();
+  git('update-index', '--skip-worktree', 'src/code.mjs');
+  write('src/code.mjs', 'changed behind the mark\n');
+  assert.equal((await close('--nothing', '--chat', 'c')).code, 1);
+});
+
+test('a first stop sees a change behind assume-unchanged, and so does loose-ends', async () => {
+  const { root, config, git, write, ends } = repository();
+  git('update-index', '--assume-unchanged', 'src/code.mjs');
+  write('src/code.mjs', 'changed behind the mark\n');
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+  assert.match((await ends('--today', '2026-12-29')).text, /UNSAVED/);
+});
+
+test('a start that could not be measured still asks once the work is committed', async () => {
+  const { root, config, write, git, commit } = repository();
+  git('checkout', '-qb', 'other'); write('src/code.mjs', 'other\n'); git('commit', '-qam', 'other');
+  git('checkout', '-q', 'main'); write('src/code.mjs', 'mine\n'); git('commit', '-qam', 'mine');
+  git('merge', '-q', 'other');
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'resolved\n'); commit();
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});
+
+test('an output that fails after close leaves the answer and the items together', async () => {
+  const { root, config } = repository();
+  const failing = { log: () => { throw new Error('output failed'); }, error: () => {} };
+  await assert.rejects(close(['--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c'], { config: config(), out: failing }));
+  const kept = existsSync(`${root}/harness/loose-ends.json`);
+  const answered = existsSync(`${root}/.git/ohc-chats.json`) && readFileSync(`${root}/.git/ohc-chats.json`, 'utf8').includes('"said"');
+  assert.equal(kept, answered);
 });

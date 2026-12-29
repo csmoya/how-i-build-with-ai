@@ -111,12 +111,15 @@ export function writeChats(root, chats) {
 // work; a change only in the index, or in a file whose name Git would quote, changes one of them. Measured on a copy of
 // the index, never the index itself (Git stores the objects, as it does for any `git add`). Null when Git could not
 // say: a tree nobody measured is never the same as the last one.
-// A file marked assume-unchanged is measured anyway: the mark is taken off in the copy of the index, never in the index.
+// A file marked assume-unchanged, or skip-worktree and present on disk, is measured anyway: the marks are taken off in
+// the copy of the index, never in the index. A file a sparse checkout leaves out stays as it is.
 function unmark(root, env) {
-  const marked = (gitWith(env, root, 'ls-files', '-v', '-z', '--full-name', ':/') ?? '').split('\0').filter((l) => /^[a-z] /.test(l)).map((l) => l.slice(2));
-  if (!marked.length) return true;
   const top = gitWith(env, root, 'rev-parse', '--show-toplevel') ?? root;
-  return spawnSync('git', ['update-index', '--no-assume-unchanged', '-z', '--stdin'], { cwd: top, env, input: marked.join('\0') }).status === 0;
+  const entries = (gitWith(env, root, 'ls-files', '-v', '-z', '--full-name', ':/') ?? '').split('\0').filter(Boolean);
+  const lower = entries.filter((l) => /^[a-z] /.test(l)).map((l) => l.slice(2));
+  const skipped = entries.filter((l) => /^[Ss] /.test(l)).map((l) => l.slice(2)).filter((f) => existsSync(join(top, f)));
+  const off = (flag, files) => !files.length || spawnSync('git', ['update-index', flag, '-z', '--stdin'], { cwd: top, env, input: files.join('\0') }).status === 0;
+  return off('--no-assume-unchanged', lower) && off('--no-skip-worktree', skipped);
 }
 
 // The result is "<working tree> <index>", the index part `-` when it holds nothing of its own (it is HEAD or the
@@ -184,7 +187,7 @@ const BRANCH_KIND = { 'no-reason': 'no reason', expired: 'expired', rejected: 'r
 
 // What could lose work: changes in no commit in any worktree, and commits on no remote.
 function atRisk(root) {
-  const rows = worktreePaths(root).map((path) => ({ path, n: dirtyFiles(path) })).filter((t) => t.n)
+  const rows = worktreePaths(root).map((path) => ({ path, n: dirtyFiles(path) || (hiddenChange(path) ? 1 : 0) })).filter((t) => t.n)
     .map((t) => ({ kind: 'unsaved', rank: 0, who: 'nobody', what: `${t.path} · ${s(t.n, 'file')} in no commit` }));
   const ahead = unpushed(root);
   return ahead ? [...rows, { kind: 'unpushed', rank: 0, who: 'nobody', what: ahead }] : rows;
@@ -255,7 +258,7 @@ function startText(input, config) {
   withLock(config, () => {
     const chats = readChats(config.root);
     // A chat seen before keeps the start it is measured from, however it starts again.
-    if (!chats[id]?.start && chats[id]?.state !== 'unclosed') writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
+    if (!chats[id]?.start && chats[id]?.state !== 'unclosed') writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) ?? 'unmeasured' } });
   });
   const said = exceptionsText(config);
   return said.length ? ['Loose ends on record:', ...said,
@@ -265,7 +268,7 @@ function startText(input, config) {
 
 // A measured tree equal to the last one said or started from changed nothing. A chat first seen at Stop (no SessionStart
 // hook) cannot say what it changed: with a clean tree it starts here; with work in no commit it is asked.
-const unchanged = (tree, c, root) => ((c.start || c.tree) ? sameWork(tree, c.tree ?? c.start) : c.state !== 'unclosed' && dirtyFiles(root) === 0);
+const unchanged = (tree, c, root) => ((c.start || c.tree) ? sameWork(tree, c.tree ?? c.start) : c.state !== 'unclosed' && dirtyFiles(root) === 0 && !hiddenChange(root));
 // A folder with a .git that Git cannot read: whether files changed is unknown, so the question is asked.
 const unreadable = (input, config) => (existsSync(join(config.root, '.git'))
   ? askText(config, input.session_id ?? 'unknown', 'Git could not be read, so this turn cannot tell whether files changed. ') : '');

@@ -599,8 +599,8 @@ ohc close --done l3 --why "merged in 3ad91c3"
 Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODEX_SESSION_ID` (the id its hooks get,
 shared with its subagents) or `CODEX_THREAD_ID`, then Claude Code's `CLAUDE_CODE_SESSION_ID`, and with neither the
 call is refused (the question at the end of the turn always names the chat). Outside a Git repository nothing is
-written. Everything is read and checked before anything is written, and a close that cannot record its answer
-afterwards puts the items back as they were, under one lock shared by every worktree: two
+written. Everything is read and checked before anything is written, and a close that fails after writing the items (it
+measures the tree once more to record the answer) puts them back as they were, under one lock shared by every worktree: two
 chats closing at once do not lose each other's items. A chat that cannot get the lock in three seconds gets exit 2.
 A lock is never taken over, however old, because without a lock of the operating system any takeover can remove a
 live one: if no chat is running, a person removes the folder the message names. The record is a plain file inside
@@ -614,10 +614,12 @@ What counts as a change is the content of the work, not its history: the files i
 when it holds something of its own. Committing what was already there is not new work, so a chat that answers and
 then commits the record is not asked again, and a chat that goes back to the work it answered for is closed again.
 A tree that cannot be measured (a merge in progress) stops `close` before it writes anything. A file marked
-assume-unchanged is measured anyway, and `--nothing` sees it; changes inside a submodule are not (its commit is). A
+assume-unchanged or skip-worktree is measured anyway, and `--nothing` and the list see it; changes inside a submodule are not (its commit is). A
 chat that starts again with the same id keeps the start it is measured from. A chat first seen at a stop that finds
 work stays unclosed until it answers, even once the work is committed. A tree that cannot be measured at a stop leaves
-the chat unclosed, and a turn sent back tells the person. Reading never refreshes Git's index file.
+the chat unclosed, and a turn sent back tells the person; one that cannot be measured at the start is asked at the
+first stop. A chat answers from the worktree it works in: an answer given from another worktree, or another chat's
+close in the same one, changes the tree the chat is measured on, and it is asked again. Reading never refreshes Git's index file.
 
 A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. So is one that changed
 files after it answered in a turn already sent back, or in a turn that ends in red; if that cannot be measured, the

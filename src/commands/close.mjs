@@ -68,22 +68,26 @@ function closing(argv, { config, out, env = process.env }) {
     readChat(config.root, chat);
     if (treeOf(config.root) === null) throw new NotMeasured('the working tree could not be measured (a merge in progress?); nothing is written.');
     const putBack = keepItems(config);
-    try { return said(flags, { config, out, chats, chat, today }); } catch (e) {
+    /** @type {{ error?: string, said?: string }} */
+    let r;
+    try { r = said(flags, { config, chats, chat, today }); } catch (e) {
       putBack();
       throw e;
     }
+    if (r.error) return refuse(out, r.error);
+    out.log(r.said);
+    return EXIT.ok;
   });
 }
 
 // Whatever fails after the items are written puts them back: the caller holds the record as it was.
-function said(flags, { config, out, chats, chat, today }) {
+function said(flags, { config, chats, chat, today }) {
   /** @type {{ error?: string, said?: string, closed?: object }} */
   const r = flags.left !== undefined ? left(flags, config, chat, today) : flags.done !== undefined ? done(flags, config) : nothing(config);
-  if (r.error) return refuse(out, r.error);
+  if (r.error) return r;
   const closed = r.closed ? [...(chats[chat]?.closed ?? []), { ...r.closed, at: today }] : chats[chat]?.closed;
   remember(config, chats, chat, { state: flags.nothing ? 'nothing' : 'said', at: today, ...(closed ? { closed } : {}) });
-  out.log(r.said);
-  return EXIT.ok;
+  return r;
 }
 
 // What the chat said, with the tree it said it for. Measured after the write, since the record is part of the tree.
