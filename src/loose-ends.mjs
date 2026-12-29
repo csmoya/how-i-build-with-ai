@@ -1,0 +1,133 @@
+// Loose ends: what a chat leaves unfinished, written down with whose move it is, until when and the chat it came from.
+// Items live in looseEnds.file (harness/loose-ends.json), committed, so they travel with the code. What each chat said
+// when it stopped lives inside .git (never committed): a chat that changed files and stopped without saying what is left
+// shows as unclosed. Read by `ohc loose-ends`, written by `ohc close` and the agent hook.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { inspect as branchesOf } from './branches.mjs';
+
+const git = (root, ...args) => {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  return r.status === 0 ? r.stdout.trim() : null;
+};
+const lines = (text) => (text ?? '').split('\n').filter(Boolean);
+export const localDay = () => new Date().toLocaleDateString('sv-SE');
+export const WHO = ['person', 'agent'];
+export const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export const settings = (config) => ({ file: 'harness/loose-ends.json', ohc: 'ohc', ...config.looseEnds });
+const fileOf = (config) => resolve(config.root, settings(config).file);
+
+export function readItems(config) {
+  try { return existsSync(fileOf(config)) ? JSON.parse(readFileSync(fileOf(config), 'utf8')) : {}; } catch { return {}; }
+}
+export function writeItems(config, items) {
+  mkdirSync(dirname(fileOf(config)), { recursive: true });
+  writeFileSync(fileOf(config), `${JSON.stringify(items, null, 2)}\n`);
+}
+export const nextId = (items) => `l${1 + Math.max(0, ...Object.keys(items).map((k) => Number(k.slice(1)) || 0))}`;
+
+// What each chat said when it stopped, shared by every worktree of the repository. No repository, no record.
+function chatsFile(root) {
+  const dir = git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  return dir ? join(dir, 'ohc-chats.json') : null;
+}
+export function readChats(root) {
+  const file = chatsFile(root);
+  try { return file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; } catch { return {}; }
+}
+export function writeChats(root, chats) {
+  const file = chatsFile(root);
+  if (file) writeFileSync(file, JSON.stringify(chats));
+}
+
+// The state of the working tree: the commit, and the size and date of every file that differs from it or is new.
+export function treeOf(root) {
+  const stamp = (rel) => { const s = lstatSync(join(root, rel), { throwIfNoEntry: false }); return `${rel} ${s?.size} ${s?.mtimeMs}`; };
+  const files = [...lines(git(root, 'diff', '--name-only', 'HEAD')), ...lines(git(root, 'ls-files', '--others', '--exclude-standard'))];
+  return createHash('sha256').update([git(root, 'rev-parse', 'HEAD'), ...files.map(stamp)].join('\n')).digest('hex');
+}
+
+const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const dirtyFiles = (path) => lines(git(path, 'status', '--porcelain', '--untracked-files=all')).length;
+const unpushed = (root) => (lines(git(root, 'remote')).length ? Number(git(root, 'rev-list', '--count', '--branches', '--not', '--remotes') ?? 0) : 0);
+const worktreePaths = (root) => lines(git(root, 'worktree', 'list', '--porcelain')).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+
+// Why "nothing is left" is not true here: work in no commit in this tree, the branch checked out with work the base
+// lacks and no reason that holds, and commits on no remote.
+export function stillOpen(config) {
+  const out = [];
+  const dirty = dirtyFiles(config.root);
+  if (dirty) out.push(`${s(dirty, 'file')} in no commit`);
+  const found = branchesOf(config);
+  const here = found ? found.branches.find((b) => b.name === found.current) : null;
+  if (here && ['no-reason', 'expired', 'rejected'].includes(here.state)) out.push(`${here.name}: ${s(here.commits, 'commit')} not in ${found?.base} and ${here.reason ? 'a reason that ran out' : 'no reason on record'}`);
+  const ahead = unpushed(config.root);
+  if (ahead) out.push(`${s(ahead, 'commit')} on no remote`);
+  return out;
+}
+
+const BRANCH_KIND = { 'no-reason': 'no reason', expired: 'expired', rejected: 'rejected', unsaved: 'unsaved', delete: 'finished' };
+
+// What could lose work: changes in no commit in any worktree, and commits on no remote.
+function atRisk(root) {
+  const rows = worktreePaths(root).map((path) => ({ path, n: dirtyFiles(path) })).filter((t) => t.n)
+    .map((t) => ({ kind: 'unsaved', rank: 0, who: 'nobody', what: `${t.path} · ${s(t.n, 'file')} in no commit` }));
+  const ahead = unpushed(root);
+  return ahead ? [...rows, { kind: 'unpushed', rank: 0, who: 'nobody', what: `${s(ahead, 'commit')} on no remote` }] : rows;
+}
+
+const unclosed = (root) => Object.entries(readChats(root)).filter(([, c]) => c.state === 'unclosed')
+  .map(([chat, c]) => ({ kind: 'unclosed', rank: 1, who: 'nobody', since: c.at, transcript: c.transcript, what: `chat ${chat} · ended with changes and said nothing about what is left` }));
+
+function branchRows(config, today) {
+  const found = config.agentHook?.branches ? branchesOf(config, { today }) : null;
+  return (found?.branches ?? []).filter((b) => b.state !== 'open' && b.state !== 'unsaved')
+    .map((b) => ({ kind: 'branch', rank: 2, who: b.reason?.who ?? 'nobody', what: `branch ${b.name} · ${BRANCH_KIND[b.state] ?? b.state}` }));
+}
+
+const itemRows = (config, today) => Object.entries(readItems(config))
+  .map(([id, item]) => ({ kind: item.until < today ? 'overdue' : 'open', rank: item.until < today ? 3 : 4, id, ...item }));
+
+// Every loose end, as rows a person or a panel reads: what could lose work first, then what nobody answered for, then
+// what ran out, then what is open with an owner. `exception` is false only for the last.
+/** @param {any} config @param {{ today?: string }} [options] */
+export function looseEnds(config, { today = localDay() } = {}) {
+  const rows = [...atRisk(config.root), ...unclosed(config.root), ...branchRows(config, today), ...itemRows(config, today)];
+  return rows.sort((a, b) => a.rank - b.rank).map(({ rank, ...row }) => ({ ...row, exception: rank < 4 }));
+}
+
+const exceptionsText = (config) => looseEnds(config).filter((r) => r.exception && r.kind !== 'branch')
+  .map((r) => `- ${r.id ? `${r.id}: ` : ''}${r.what} (${r.who}'s move${r.until ? `, until ${r.until}` : ''}${r.transcript ? `, ${r.transcript}` : ''})`);
+
+// SessionStart (agentHook.closure): remember the tree the chat started from, and tell it what other chats left.
+export function closureAtStart(input, config) {
+  if (!config.agentHook?.closure) return '';
+  const chats = readChats(config.root);
+  const id = input.session_id ?? 'unknown';
+  if (!chats[id]?.start || !['resume', 'compact'].includes(input.source)) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
+  const said = exceptionsText(config);
+  return said.length ? [`Loose ends on record (\`${settings(config).ohc} loose-ends\` lists them):`, ...said,
+    'Tell the person about the ones that are theirs or that nobody owns. Do not close one you did not finish.'].join('\n') : '';
+}
+
+// Stop (agentHook.closure): a turn that changed the tree since the chat last said what is left is asked to say it. Until
+// it does, the chat is unclosed: a person sees it in `ohc loose-ends` even if no chat comes back to it.
+export function closureAtStop(input, config) {
+  if (!config.agentHook?.closure || input.stop_hook_active) return '';
+  const chats = readChats(config.root);
+  const id = input.session_id ?? 'unknown';
+  const c = chats[id] ?? {};
+  const tree = treeOf(config.root);
+  if (!c.start && !c.tree) { writeChats(config.root, { ...chats, [id]: { start: tree } }); return ''; }
+  if (tree === (c.tree ?? c.start)) return '';
+  writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', at: localDay(), transcript: input.transcript_path ?? c.transcript } });
+  const ohc = `${settings(config).ohc} close`;
+  return [`Before this turn ends, say what is left of this work, for whoever opens the next chat. One of:`,
+    `- \`${ohc} --nothing --chat ${id}\` (Git checks it and refuses while something is open)`,
+    `- \`${ohc} --left "what" --who person|agent --until YYYY-MM-DD --chat ${id}\`, once for each thing`,
+    `- \`${ohc} --done <id> --why "how" --chat ${id}\` for an item on record that you finished`,
+    `If the chat stops without it, it shows as unclosed in \`${settings(config).ohc} loose-ends\`.`].join('\n');
+}

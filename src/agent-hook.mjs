@@ -23,6 +23,7 @@ import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
 import { inspect, settings } from './branches.mjs';
+import { closureAtStart, closureAtStop } from './loose-ends.mjs';
 
 // Gates that run in well under a second on the example and need no network, model or key.
 export const FAST_GATES = ['english', 'discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
@@ -227,7 +228,7 @@ export function atStart(input, config) {
   if (head) m.seen['(base)'] = head;
   if (m) m.seen[BRANCHES_AT_START] = localBranches(config.root);
   m?.keep();
-  const context = branchesLeftBehind(config);
+  const context = [branchesLeftBehind(config), closureAtStart(input, config)].filter(Boolean).join('\n\n');
   return context ? { ...QUIET, context } : QUIET;
 }
 
@@ -382,7 +383,7 @@ const stillRed = (failed, rounds) => `The turn ended in red, and the agent had a
 export function atStop(input, config, { run = runCommand } = {}) {
   const { failed, again, rounds, missing } = checkTurn(input, config, run);
   if (failed.length && !again) return { ...QUIET, tell: [stillRed(failed, rounds), missing].filter(Boolean).join('\n') };
-  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config)];
+  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closureAtStop(input, config)].filter(Boolean);
   const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   const answer = said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
   return missing ? { ...answer, tell: missing } : answer;

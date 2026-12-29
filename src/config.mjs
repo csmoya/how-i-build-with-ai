@@ -42,7 +42,9 @@ export const DEFAULTS = {
   english: { paths: null, exclude: [], allow: [], baseline: 'harness/english-baseline.json' },
   // protect: files, folders or globs the agent may not edit without a person saying yes (tests agreed on, baselines);
   // onStop: shell commands run when the agent ends a turn and a file changed, a failure sends it back to work, three times at most.
-  agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [], branches: false },
+  agentHook: { watch: [], gate: 'discovery', commands: [], protect: [], onStop: [], branches: false, closure: false },
+  // looseEnds (with agentHook.closure): file holds what chats left, committed with the code; ohc is how the agent runs ohc here.
+  looseEnds: { file: 'harness/loose-ends.json', ohc: 'ohc' },
   // branches: base is the branch work ends up in; reasons is the file that says why a branch stays open and until when.
   // review: guide is what the owners ask of a review, votes how many verifiers check each finding, maxRounds when the loop stops,
   // cases the changes with a known answer that the reviewer is scored on.

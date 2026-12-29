@@ -99,6 +99,7 @@ checked live. In CI, `ohc protected` fails a pull request that changes a protect
 | `ohc protected` (protected checks changed against the base) | No | Pull requests fail without a person's label; pushes are reported | No |
 | `ohc review` (a fresh-context reader for bugs and one for security; a second one checks each finding) | No | No | By hand, when a change is ready for a person; `--eval` scores the reviewer on known cases |
 | `ohc branches` (every branch is finished or open for a written reason) | No | No | Yes; the agent hook says it once when a turn ends on such a branch |
+| `ohc loose-ends` / `ohc close` (what each chat left, whose move it is) | No | No | Yes, with `agentHook.closure`: a turn that changed files ends by saying what is left; a session starts with what others left |
 | `ohc checks` (one table per change: passed, failed and not run) | No | No | By hand, once, when a change is handed over |
 | `ohc only-here` (work that exists only on this computer) | No | No, CI only sees what was pushed | By hand, before calling work done, and on a schedule over every repository |
 | `ohc differential` (same calls, base commit and now) | No | No | By hand, before merging a change meant to keep behaviour |
@@ -569,6 +570,47 @@ is closed: a reminder to whoever holds the work is what has been measured to hel
 what has been measured to cost merged work. When a session starts it is told every branch left behind, not only its
 own, and at the end of a turn it answers for the branch it is on and for the ones it made during the session. A reason that ran out is not the agent's to renew: it is told to pass it to the person, who decides between
 finishing, deleting and a new date. The hook never merges or deletes for the agent.
+
+### Loose ends: what a chat leaves, and whose move it is
+
+Branches are half of what a chat leaves behind. The other half is not in Git: "try the sign-up with a real account",
+"waiting for the person's two secrets", "measure again on the 18th". It ends up in a summary nobody rereads, and a
+chat that simply stops says nothing at all. Silence reads the same as "done".
+
+With `agentHook.closure` on, a turn that changed the working tree since the chat last spoke about it ends with one
+question: what is left? The agent answers with `ohc close`, in one of three ways:
+
+```bash
+ohc close --nothing                                                    # Git checks it
+ohc close --left "try the sign-up with a real account" --who person --until 2027-01-05
+ohc close --done l3 --why "merged in 3ad91c3"
+```
+
+- **`--nothing`** is a claim, so it is checked: it is refused while this tree has files in no commit, the branch
+  checked out has work the base lacks and no reason, or a commit is on no remote. Pushing and merging wait for the
+  person, so the honest answer is then `--left "push the two commits" --who person`.
+- **`--left`** writes an item to `looseEnds.file` (`harness/loose-ends.json`), committed with the work so it travels:
+  what, whose move (`person` or `agent`; "nobody" is not accepted), until when, the day it was written and the chat
+  it came from (`--chat`, or Claude Code's `CLAUDE_CODE_SESSION_ID`).
+- **`--done`** removes an item and needs `--why`, so a person can check it was finished.
+
+A chat that stops without answering is marked unclosed, inside `.git`, with its transcript. Nobody has to come back
+to that chat for it to show:
+
+```text
+Loose ends · 1 that could lose work · 1 unclosed chats · 1 overdue
+UNSAVED    /home/ana/code/notes-fix · 14 files in no commit · nobody's move
+UNCLOSED   chat 6471236a · ended with changes and said nothing about what is left · nobody's move · ~/.claude/projects/notes/6471236a.jsonl
+OVERDUE    l1 · try the sign-up with a real account · person's move · ran out on 2027-01-05 · chat 2b1f09c4
+```
+
+`ohc loose-ends` reads and changes nothing. It lists only what needs someone, in the order of what is lost if it waits:
+work that is in no commit or on no remote, then chats that said nothing, then branches (with `agentHook.branches`),
+then items whose date ran out. Items in date are counted; `--all` lists them. `--json` gives the same rows to a panel.
+It exits 1 when something needs someone, 0 with `--report`. A session starts with the same list, minus branches, which
+the branch notice already gives. An item written on a branch shows elsewhere once the branch is merged.
+`looseEnds.ohc` is how the agent runs ohc in your repository (`npx ohc`, `node bin/ohc.mjs`); the question at the end of
+the turn names that command.
 
 ### Only here: what would go with this computer
 
@@ -1179,6 +1221,7 @@ src/
   review/                   the fresh-context review: what is asked, how answers are sorted, rounds, the reviewer
   branches.mjs              branches that are still there: finished, open for a reason, or neither
   only-here.mjs             work that exists only on this computer: no remote, not pushed, in no commit
+  loose-ends.mjs            what each chat left: items with whose move and until when, unclosed chats, the checks behind --nothing
   forge.mjs                 the pull or merge request of each branch, from gh or glab
   mcp/                      stdio client, logging proxy, server spec
   claude.mjs                running the Claude Code CLI in isolation

@@ -1,0 +1,136 @@
+// `ohc loose-ends` and `ohc close`: what a chat leaves unfinished is written down, with whose move it is and the chat it
+// came from, and a chat may say that nothing is left only when Git agrees.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { tempProject } from './helpers.mjs';
+import { run as looseEnds } from '../src/commands/loose-ends.mjs';
+import { run as close } from '../src/commands/close.mjs';
+import { decide } from '../src/agent-hook.mjs';
+import { loadConfig } from '../src/config.mjs';
+
+function repository(extra = {}) {
+  const { root } = tempProject({ 'src/code.mjs': 'one\n', '.gitignore': 'node_modules\n' }, { agentHook: { watch: [], closure: true }, ...extra });
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+  const write = (rel, text) => { mkdirSync(dirname(`${root}/${rel}`), { recursive: true }); writeFileSync(`${root}/${rel}`, text); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'base');
+  const config = () => loadConfig({ cwd: root });
+  const call = (command) => async (...argv) => {
+    const said = [];
+    const code = await command(argv, { config: config(), out: { log: (m) => said.push(m), error: (m) => said.push(m) } });
+    return { code, text: said.join('\n') };
+  };
+  const commit = (message = 'work') => { git('add', '-A'); git('commit', '-qm', message); };
+  return { root, git, write, commit, config, ends: call(looseEnds), close: call(close) };
+}
+
+const hook = (root, config, event, extra = {}) => decide({ cwd: root, hook_event_name: event, session_id: 'chat-1', ...extra }, config);
+
+test('nothing on record and a clean tree: one line, exit 0', async () => {
+  const r = await repository().ends('--today', '2026-12-29');
+  assert.equal(r.code, 0);
+  assert.match(r.text, /^Nothing left open without an owner\./);
+});
+
+test('a chat writes what is left: whose move, until when, and the chat it came from', async () => {
+  const { close, ends, root, commit } = repository();
+  const c = await close('--left', 'try the sign-up with a real account', '--who', 'person', '--until', '2027-01-05', '--chat', 'chat-7', '--today', '2026-12-29');
+  assert.equal(c.code, 0);
+  const file = JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
+  assert.deepEqual(file.l1, { what: 'try the sign-up with a real account', who: 'person', until: '2027-01-05', since: '2026-12-29', chat: 'chat-7' });
+  commit();
+  const before = await ends('--today', '2027-01-02', '--all');
+  assert.equal(before.code, 0);
+  assert.match(before.text, /open {7}l1 · try the sign-up with a real account · person's move · until 2027-01-05 · chat chat-7/);
+  const late = await ends('--today', '2027-01-06');
+  assert.equal(late.code, 1);
+  assert.match(late.text, /OVERDUE {4}l1 · try the sign-up with a real account · person's move · ran out on 2027-01-05 · chat chat-7/);
+});
+
+test('what is left needs whose move it is and a date', async () => {
+  const { close } = repository();
+  assert.equal((await close('--left', 'something', '--chat', 'c')).code, 1);
+  assert.equal((await close('--left', 'something', '--who', 'nobody', '--until', '2027-01-05', '--chat', 'c')).code, 1);
+  assert.equal((await close('--left', 'something', '--who', 'agent', '--until', 'soon', '--chat', 'c')).code, 1);
+});
+
+test('"nothing is left" is refused while Git shows work in no commit or a branch without a reason', async () => {
+  const { close, write, git, commit } = repository();
+  write('src/half.mjs', 'half\n');
+  const dirty = await close('--nothing', '--chat', 'chat-2');
+  assert.equal(dirty.code, 1);
+  assert.match(dirty.text, /1 file in no commit/);
+  git('checkout', '-qb', 'half-done'); commit();
+  const branch = await close('--nothing', '--chat', 'chat-2');
+  assert.equal(branch.code, 1);
+  assert.match(branch.text, /half-done: 1 commit not in main and no reason on record/);
+  git('checkout', '-q', 'main'); git('merge', '-q', 'half-done'); git('branch', '-qd', 'half-done');
+  assert.equal((await close('--nothing', '--chat', 'chat-2')).code, 0);
+});
+
+test('a finished item goes with a reason; an unknown one is an error', async () => {
+  const { close, ends, root, commit } = repository();
+  await close('--left', 'merge the docs', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c');
+  assert.equal((await close('--done', 'l9', '--why', 'merged', '--chat', 'c')).code, 1);
+  assert.equal((await close('--done', 'l1', '--chat', 'c')).code, 1);
+  const done = await close('--done', 'l1', '--why', 'merged in 3ad91c3', '--chat', 'c');
+  assert.equal(done.code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8')), {});
+  commit();
+  assert.match((await ends()).text, /Nothing left open/);
+});
+
+test('loose ends put what can lose work first, and nobody owns it', async () => {
+  const { close, ends, write, commit } = repository();
+  await close('--left', 'late thing', '--who', 'agent', '--until', '2026-12-01', '--chat', 'c', '--today', '2026-11-20');
+  commit();
+  write('src/new.mjs', 'x\n');
+  const r = await ends('--today', '2026-12-29');
+  assert.equal(r.code, 1);
+  const rows = r.text.split('\n').slice(1);
+  assert.match(rows[0], /^UNSAVED {4}.+ · 1 file in no commit · nobody's move/);
+  assert.match(rows[1], /^OVERDUE {4}l1/);
+  assert.match(r.text, /^Loose ends · 1 that could lose work · 1 overdue/);
+});
+
+test('--json gives the same rows for a panel', async () => {
+  const { close, ends, commit } = repository();
+  await close('--left', 'late thing', '--who', 'person', '--until', '2026-12-01', '--chat', 'c', '--today', '2026-11-20');
+  commit();
+  const r = await ends('--json', '--today', '2026-12-29');
+  const rows = JSON.parse(r.text);
+  assert.deepEqual(rows.map((x) => [x.kind, x.who, x.id]), [['overdue', 'person', 'l1']]);
+});
+
+test('the turn that changed files ends by saying what is left; once said, the next turn is quiet', async () => {
+  const { root, config, write, close } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  assert.equal((await hook(root, config(), 'Stop')).code, 0, 'a turn that changed nothing asks for nothing');
+  write('src/code.mjs', 'two\n');
+  const asked = await hook(root, config(), 'Stop');
+  assert.equal(asked.code, 2);
+  assert.match(asked.message, /say what is left/);
+  assert.match(asked.message, /ohc close --nothing --chat chat-1/);
+  await close('--left', 'commit the change', '--who', 'agent', '--until', '2027-01-05', '--chat', 'chat-1');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0);
+});
+
+test('a chat that ended without saying anything shows as unclosed, and the next session hears about it', async () => {
+  const { root, config, write, ends } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  await hook(root, config(), 'Stop', { transcript_path: '/tmp/chat-1.jsonl' });
+  const r = await ends('--today', '2026-12-29');
+  assert.match(r.text, /UNCLOSED {3}chat chat-1 · ended with changes and said nothing about what is left · nobody's move · \/tmp\/chat-1\.jsonl/);
+  const next = await hook(root, config(), 'SessionStart', { source: 'startup', session_id: 'chat-2' });
+  assert.match(next.context, /chat chat-1 · ended with changes/);
+});
+
+test('without agentHook.closure the turn ends as before', async () => {
+  const { root, config, write } = repository({ agentHook: { watch: [] } });
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0);
+});
