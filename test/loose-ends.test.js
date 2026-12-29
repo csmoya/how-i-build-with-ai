@@ -427,3 +427,46 @@ test('outside a Git repository close writes nothing at all', async () => {
   assert.equal(code, 2);
   assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
 });
+
+// Third round of the outside review (Codex, 2026-12-29).
+
+test('a tree that cannot be measured stops close before the item is written', async () => {
+  const { close, root, git, write } = repository();
+  git('checkout', '-qb', 'other'); write('src/code.mjs', 'other\n'); git('commit', '-qam', 'other');
+  git('checkout', '-q', 'main'); write('src/code.mjs', 'mine\n'); git('commit', '-qam', 'mine');
+  git('merge', '-q', 'other');
+  assert.equal((await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 2);
+  assert.throws(() => readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
+});
+
+test('Git lost in a turn sent back is told to the person', async () => {
+  const { root, config, write } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  write('.git/HEAD', 'not a ref\n');
+  const r = await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.match(r.tell ?? '', /loose ends/i);
+});
+
+test('committing part of what was staged after answering is no new work', async () => {
+  const { root, config, write, git, close, ends } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'A\n'); git('add', 'src/code.mjs'); write('src/code.mjs', 'B\n');
+  await close('--left', 'finish B', '--who', 'agent', '--until', '2027-01-05', '--chat', 'chat-1');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'A');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0);
+  assert.doesNotMatch((await ends('--today', '2026-12-29')).text, /UNCLOSED/);
+});
+
+test('going back to what was answered closes the chat again', async () => {
+  const { root, config, write, close, ends } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'A\n');
+  await close('--left', 'finish it', '--who', 'agent', '--until', '2027-01-05', '--chat', 'chat-1');
+  write('src/code.mjs', 'B\n');
+  await hook(root, config(), 'Stop', { stop_hook_active: true });
+  assert.match((await ends('--today', '2026-12-29')).text, /UNCLOSED/);
+  write('src/code.mjs', 'A\n');
+  assert.equal((await hook(root, config(), 'Stop')).code, 0);
+  assert.doesNotMatch((await ends('--today', '2026-12-29')).text, /UNCLOSED/);
+});

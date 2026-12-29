@@ -65,13 +65,21 @@ function closing(argv, { config, out, env = process.env }) {
   return withLock(config, () => {
     const chats = readChats(config.root);
     readChat(config.root, chat);
+    if (treeOf(config.root) === null) throw new NotMeasured('the working tree could not be measured (a merge in progress?); nothing is written.');
     /** @type {{ error?: string, said?: string, closed?: object }} */
     const r = flags.left !== undefined ? left(flags, config, chat, today) : flags.done !== undefined ? done(flags, config) : nothing(config);
     if (r.error) return refuse(out, r.error);
-    const was = chats[chat] ?? {};
-    const closed = r.closed ? [...(was.closed ?? []), { ...r.closed, at: today }] : was.closed;
-    writeChats(config.root, { ...chats, [chat]: { ...was, state: flags.nothing ? 'nothing' : 'said', tree: treeOf(config.root), at: today, ...(closed ? { closed } : {}) } });
+    const closed = r.closed ? [...(chats[chat]?.closed ?? []), { ...r.closed, at: today }] : chats[chat]?.closed;
+    remember(config, chats, chat, { state: flags.nothing ? 'nothing' : 'said', at: today, ...(closed ? { closed } : {}) }, r.said);
     out.log(r.said);
     return EXIT.ok;
   });
+}
+
+// What the chat said, with the tree it said it for. Measured after the write, since the record is part of the tree.
+function remember(config, chats, chat, said, done) {
+  const tree = treeOf(config.root);
+  if (tree === null) throw new NotMeasured(`${done} But the working tree could not be measured after it, so this chat's answer is not on record; run close again.`);
+  const { answered: _answered, ...kept } = chats[chat] ?? {};
+  writeChats(config.root, { ...chats, [chat]: { ...kept, ...said, tree } });
 }

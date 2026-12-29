@@ -3,8 +3,7 @@
 // when it stopped lives inside .git (never committed): a chat that changed files and stopped without saying what is left
 // shows as unclosed. Read by `ohc loose-ends`, written by `ohc close` and the agent hook.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { inspect as branchesOf } from './branches.mjs';
@@ -36,6 +35,7 @@ export const isDay = (d) => DAY.test(d ?? '') && !Number.isNaN(Date.parse(`${d}T
 export const settings = (config) => ({ file: 'harness/loose-ends.json', ohc: 'ohc', ...config.looseEnds });
 // The record is a plain file inside the repository: a path that leaves it, or a link on the way, could make a close
 // write over a file that is not the record (a protected check, a hook), so neither is read nor written.
+// shortcut: a folder swapped for a link between this check and the write is not caught; upgrade if writers are hostile.
 function fileOf(config) {
   const shown = settings(config).file;
   const file = resolve(config.root, shown);
@@ -105,22 +105,30 @@ export function writeChats(root, chats) {
 // work; a change only in the index, or in a file whose name Git would quote, changes one of them. Measured on a copy of
 // the index, never the index itself (Git stores the objects, as it does for any `git add`). Null when Git could not
 // say: a tree nobody measured is never the same as the last one.
+// The result is "<working tree> <index>", the index part `-` when it holds nothing of its own (it is HEAD or the
+// working tree): staging, or committing what was staged, then leaves the work as it was.
 export function treeOf(root) {
   const index = git(root, 'rev-parse', '--path-format=absolute', '--git-path', 'index');
   if (index === null) return null;
   const copy = join(tmpdir(), `ohc-index-${process.pid}-${Math.random().toString(36).slice(2)}`);
   try {
-    if (existsSync(index)) copyFileSync(index, copy);
+    // The copy keeps the index's time: Git re-reads a file changed in the same instant as its index only by that time.
+    if (existsSync(index)) { copyFileSync(index, copy); const t = statSync(index); utimesSync(copy, t.atime, t.mtime); }
     const env = { ...process.env, GIT_INDEX_FILE: copy };
     const staged = gitWith(env, root, 'write-tree');
     const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
     const work = added === null ? null : gitWith(env, root, 'write-tree');
     if (work === null) return null;
-    // Staging or committing what is in the working tree is not new work; an index that differs from both is.
     const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? '';
-    return createHash('sha256').update(staged === head || staged === work ? work : `${work} ${staged}`).digest('hex');
-  } finally { rmSync(copy, { force: true }); }
+    return `${work} ${staged === head || staged === work ? '-' : staged}`;
+  } catch { return null; } finally { rmSync(copy, { force: true }); }
 }
+// The same work: the same working tree, and an index with the same change of its own or none now.
+export const sameWork = (now, then) => {
+  const [work, own] = String(now).split(' ');
+  const [workThen, ownThen] = String(then).split(' ');
+  return work === workThen && (own === ownThen || own === '-');
+};
 
 const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const dirtyFiles = (path) => lines(must(git(path, 'status', '--porcelain', '--untracked-files=all'), `status of ${path}`)).length;
@@ -231,7 +239,7 @@ function startText(input, config) {
 
 // A measured tree equal to the last one said or started from changed nothing. A chat first seen at Stop (no SessionStart
 // hook) cannot say what it changed: with a clean tree it starts here; with work in no commit it is asked.
-const unchanged = (tree, c, root) => tree !== null && ((c.start || c.tree) ? tree === (c.tree ?? c.start) : dirtyFiles(root) === 0);
+const unchanged = (tree, c, root) => tree !== null && ((c.start || c.tree) ? sameWork(tree, c.tree ?? c.start) : dirtyFiles(root) === 0);
 // A folder with a .git that Git cannot read: whether files changed is unknown, so the question is asked.
 const unreadable = (input, config) => (existsSync(join(config.root, '.git'))
   ? askText(config, input.session_id ?? 'unknown', 'Git could not be read, so this turn cannot tell whether files changed. ') : '');
@@ -245,7 +253,7 @@ export function closureAtStop(input, config) {
   const none = { ask: '', tell: '' };
   if (!config.agentHook?.closure) return none;
   const ask = !input.stop_hook_active;
-  if (!inRepository(config.root)) return ask ? { ask: unreadable(input, config), tell: '' } : none;
+  if (!inRepository(config.root)) return ask ? { ask: unreadable(input, config), tell: '' } : { ask: '', tell: existsSync(join(config.root, '.git')) ? 'Loose ends could not be read: Git cannot read this repository. This chat may have left work that is not on record.' : '' };
   try { return { ask: stopText(input, config, ask), tell: '' }; } catch (e) {
     if (!(e instanceof NotMeasured)) throw e;
     const why = `Loose ends could not be read (${e.message})`;
@@ -261,9 +269,12 @@ function stopText(input, config, ask) {
     const tree = treeOf(config.root);
     if (unchanged(tree, c, config.root)) {
       if (!c.start && !c.tree) writeChats(config.root, { ...chats, [id]: { start: tree } });
+      // Back to the work it last answered for (or started from): what it said holds again.
+      else if (c.state === 'unclosed') { const { state: _state, answered, ...rest } = c; writeChats(config.root, { ...chats, [id]: { ...rest, ...(answered ? { state: answered } : {}) } }); }
       return false;
     }
-    writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', at: localDay(), transcript: input.transcript_path ?? c.transcript } });
+    const answered = ['said', 'nothing'].includes(c.state) ? c.state : c.answered;
+    writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', ...(answered ? { answered } : {}), at: localDay(), transcript: input.transcript_path ?? c.transcript } });
     return true;
   });
   return changed && ask ? askText(config, id) : '';
