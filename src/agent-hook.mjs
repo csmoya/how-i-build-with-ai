@@ -181,9 +181,45 @@ function shellAsk(input, config) {
     + 'If it disagrees with the code, say which of the two you think is wrong and why; a person decides whether the check changes.' : null;
 }
 
+// Guards (agentHook.guards): two commands that cost an agent its session are refused outright, because no person needs
+// to weigh them. The command line is read segment by segment, following each `cd`, so leaving first is allowed.
+const SEGMENTS = /\s*(?:&&|\|\||;)\s*/;
+const inside = (dir, parent) => { const r = relative(parent, dir); return !r.startsWith('..') && !isAbsolute(r); };
+// The worktree a `git [-C dir] worktree remove <path>` segment removes, resolved from where the shell is; null otherwise.
+function removedBy(words, cwd) {
+  if (words[0] !== 'git') return null;
+  const at = words.indexOf('-C');
+  const base = at > 0 ? resolve(cwd, words[at + 1]) : cwd;
+  const rest = at > 0 ? words.slice(at + 2) : words.slice(1);
+  const target = rest[0] === 'worktree' && rest[1] === 'remove' ? rest.slice(2).find((x) => !x.startsWith('-')) : null;
+  return target ? resolve(base, target) : null;
+}
+function removesOwnWorktree(command, start) {
+  let cwd = start;
+  for (const segment of command.split(SEGMENTS)) {
+    const w = segment.trim().split(/\s+/);
+    if (w[0] === 'cd' && w[1]) { cwd = resolve(cwd, w[1]); continue; }
+    const gone = removedBy(w, cwd);
+    if (gone && inside(cwd, gone)) return gone;
+  }
+  return null;
+}
+const BARE_SLEEP = /^\s*sleep\s+[\d.]+[smhd]?\s*$/;
+function guarded(input, config) {
+  const guards = config.agentHook.guards ?? [];
+  const command = shellCommand(input);
+  if (!command) return null;
+  const gone = guards.includes('worktree-remove') ? removesOwnWorktree(command, input.cwd ?? process.cwd()) : null;
+  if (gone) return `your shell is inside ${gone}, the worktree this removes: once it is gone every later command fails. cd out of it first (cd <main checkout> && git worktree remove ${gone}).`;
+  if (guards.includes('sleep') && BARE_SLEEP.test(command.split(SEGMENTS)[0])) return 'a bare sleep spends a turn waiting. If you are waiting for something, run it in the background and you are told when it ends; to wait for a condition, loop until it holds.';
+  return null;
+}
+
 // PreToolUse: an edit to a protected check is not refused, it is put in front of the person (`ask`). The agent can still
 // say the test is wrong; it cannot settle that by itself. No check runs here: the edit has not happened yet.
 export function beforeEdit(input, config) {
+  const deny = guarded(input, config);
+  if (deny) return { ...QUIET, deny };
   const file = editedPaths(input).find((f) => protectedFile(f, config));
   const viaShell = file ? null : shellAsk(input, config);
   if (viaShell) return { ...QUIET, ask: viaShell };
@@ -442,9 +478,10 @@ const reply = (out, value) => out(JSON.stringify(value));
 // How each answer reaches the agent. Codex has no "ask", so there a protected check is denied and the reason says who
 // decides. At the end of a turn the block goes out as a decision on stdout: Claude Code reads "No such file" on a Stop
 // hook's stderr as a missing script and lets the turn end, and that text is exactly what a failing test may print.
-/** @param {{ code: number, message: string, ask?: string, context?: string, tell?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
-export function emit({ code, message, ask, context, tell }, input, { agent, out, err }) {
+/** @param {{ code: number, message: string, ask?: string, deny?: string, context?: string, tell?: string }} result @param {any} input @param {{ agent?: string, out: (m: string) => void, err: (m: string) => void }} io */
+export function emit({ code, message, ask, deny, context, tell }, input, { agent, out, err }) {
   if (context) reply(out, { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } });
+  if (deny) { reply(out, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: deny } }); return EXIT.ok; }
   // `systemMessage` is shown to the person, not to the agent, in Claude Code and in Codex.
   const toPerson = tell ? { systemMessage: tell } : {};
   if (ask) {
