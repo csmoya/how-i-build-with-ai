@@ -87,7 +87,7 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc only-here
 | The agent says all is well and does not say what it never ran | [`ohc checks`](docs/reference.md#checks-one-table-per-change-with-what-did-not-run) | Your list of commands |
 | The agent will change the test instead of the code | The same hook, and [`ohc protected`](docs/reference.md#protected-checks-in-ci) | Claude Code or Codex |
 | The code gets harder to change with every push | [`ohc complexity`, `ohc crap --ratchet`](docs/reference.md#complexity-and-crap-ratchets-not-targets) | A Node.js project |
-| A chat stops at 80 % and nobody knows what was left | [`ohc loose-ends`, `ohc close`](docs/reference.md#loose-ends-what-a-chat-leaves-and-whose-move-it-is) | Git; the agent hook for the question at the end of a turn |
+| A chat stops at 80 % and nobody knows what was left | [`ohc loose-ends`, `ohc close`](docs/reference.md#loose-ends-what-a-chat-leaves-and-whose-move-it-is) | Git; the agent hook (Claude Code or Codex) for the question at the end of a turn |
 | The computer breaks and the work was only there | [`ohc only-here`](docs/reference.md#only-here-what-would-go-with-this-computer) | Git |
 | Whoever wrote the change is also the one reviewing it | [`ohc review`](docs/reference.md#review-a-reader-with-a-fresh-context-before-a-person) | The Claude Code CLI; it costs model time |
 | The assistant never finds the right tool | [`ohc discovery`](docs/reference.md#discovery-a-model-of-the-search-checked-against-the-real-one) | An MCP server and a list of queries |
@@ -96,6 +96,11 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc only-here
 
 [The reference](docs/reference.md#use-it-on-your-own-project) has the setup and every other check. This is not a coding
 agent and does not replace one: it checks what whichever agent you use has written.
+
+**New in 0.3.2: loose ends in Codex too.** At the end of a turn that changed files, Claude Code and Codex both ask the
+chat to say what it leaves ([how to wire both](docs/agent-hook.md)). Ten rounds of an outside review by Codex found more
+than thirty ways the record could lie or lose an item: two chats writing at once, a lock taken over, work behind `assume-unchanged`
+or a sparse checkout, a close that failed halfway. Each one fixed has a test that was seen failing first; the few left are written down as limits.
 
 ## When each check runs
 
