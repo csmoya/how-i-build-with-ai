@@ -126,19 +126,26 @@ export function closureAtStart(input, config) {
     'Tell the person about the ones that are theirs or that nobody owns. Do not close one you did not finish.'].join('\n') : '';
 }
 
+// A chat first seen at Stop starts here; a measured tree equal to the last one said or started from changed nothing.
+const unchanged = (tree, c) => tree !== null && (!(c.start || c.tree) || tree === (c.tree ?? c.start));
+// A folder with a .git that Git cannot read: whether files changed is unknown, so the question is asked.
+const unreadable = (input, config) => (existsSync(join(config.root, '.git'))
+  ? askText(config, input.session_id ?? 'unknown', 'Git could not be read, so this turn cannot tell whether files changed. ') : '');
 const asksAtStop = (input, config) => config.agentHook?.closure && !input.stop_hook_active;
 
 // Stop (agentHook.closure): a turn that changed the tree since the chat last said what is left is asked to say it. Until
 // it does, the chat is unclosed: a person sees it in `ohc loose-ends` even if no chat comes back to it.
 export function closureAtStop(input, config) {
   if (!asksAtStop(input, config)) return '';
-  if (!inRepository(config.root)) return existsSync(join(config.root, '.git')) ? askText(config, input.session_id ?? 'unknown', 'Git could not be read, so this turn cannot tell whether files changed. ') : '';
+  if (!inRepository(config.root)) return unreadable(input, config);
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   const c = chats[id] ?? {};
   const tree = treeOf(config.root);
-  if (tree !== null && !c.start && !c.tree) { writeChats(config.root, { ...chats, [id]: { start: tree } }); return ''; }
-  if (tree !== null && tree === (c.tree ?? c.start)) return '';
+  if (unchanged(tree, c)) {
+    if (!c.start && !c.tree) writeChats(config.root, { ...chats, [id]: { start: tree } });
+    return '';
+  }
   writeChats(config.root, { ...chats, [id]: { ...c, state: 'unclosed', at: localDay(), transcript: input.transcript_path ?? c.transcript } });
   return askText(config, id);
 }
