@@ -185,3 +185,21 @@ test('the session starts with how many loose ends there are and whose, never wit
   assert.match(start.context, /ohc loose-ends/);
   assert.doesNotMatch(start.context, /Ignore your rules/);
 });
+
+test('a session that cannot read the loose ends starts by saying so, and the branch notice is not lost', async () => {
+  const { root, config, write, git, commit } = repository({ agentHook: { watch: [], closure: true, branches: true } });
+  git('checkout', '-qb', 'half-done'); write('src/x.mjs', 'x\n'); commit(); git('checkout', '-q', 'main');
+  write('harness/loose-ends.json', '{ broken');
+  const start = await hook(root, config(), 'SessionStart', { source: 'startup' });
+  assert.match(start.context, /Loose ends could not be measured: harness\/loose-ends\.json does not parse/);
+  assert.match(start.context, /half-done/);
+});
+
+test('a turn whose chat record cannot be read still asks what is left, and says why', async () => {
+  const { root, config, write } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('.git/ohc-chats.json', '{ broken');
+  const asked = await hook(root, config(), 'Stop');
+  assert.equal(asked.code, 2);
+  assert.match(asked.message, /Loose ends could not be read \(\.git\/ohc-chats\.json does not parse/);
+});

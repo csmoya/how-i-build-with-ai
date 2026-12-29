@@ -136,6 +136,13 @@ function exceptionsText(config) {
 // SessionStart (agentHook.closure): remember the tree the chat started from, and tell it what other chats left.
 export function closureAtStart(input, config) {
   if (!config.agentHook?.closure || !inRepository(config.root)) return '';
+  try { return startText(input, config); } catch (e) {
+    if (!(e instanceof NotMeasured)) throw e;
+    return `Loose ends could not be measured: ${e.message} Tell the person in your first reply; nothing here passes as "nothing left".`;
+  }
+}
+
+function startText(input, config) {
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   if (!chats[id]?.start || !['resume', 'compact'].includes(input.source)) writeChats(config.root, { ...chats, [id]: { ...chats[id], start: treeOf(config.root) } });
@@ -157,6 +164,13 @@ const asksAtStop = (input, config) => config.agentHook?.closure && !input.stop_h
 export function closureAtStop(input, config) {
   if (!asksAtStop(input, config)) return '';
   if (!inRepository(config.root)) return unreadable(input, config);
+  try { return stopText(input, config); } catch (e) {
+    if (!(e instanceof NotMeasured)) throw e;
+    return askText(config, input.session_id ?? 'unknown', `Loose ends could not be read (${e.message}) Tell the person. `);
+  }
+}
+
+function stopText(input, config) {
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   const c = chats[id] ?? {};
