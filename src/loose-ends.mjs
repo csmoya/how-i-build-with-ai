@@ -139,7 +139,7 @@ export function treeOf(root) {
 function measure(root, env) {
   if (!unmark(root, env)) return null;
   const staged = gitWith(env, root, 'write-tree');
-  const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--', ':/');
+  const added = staged === null ? null : gitWith(env, root, 'add', '-A', '--sparse', '--', ':/');
   const work = added === null ? null : gitWith(env, root, 'write-tree');
   if (work === null) return null;
   const head = git(root, 'rev-parse', '--verify', '-q', 'HEAD^{tree}') ?? EMPTY_TREE;

@@ -642,3 +642,14 @@ test('committing only the record leaves what is staged of its own the same work'
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'record', '--only', 'harness/loose-ends.json');
   assert.equal((await hook(root, config(), 'Stop')).code, 0);
 });
+
+// Ninth round of the outside review (Codex, 2026-12-29).
+
+test('a file written outside a sparse checkout is still measured', async () => {
+  const { root, config, write, git, commit } = repository();
+  write('docs/guide.md', 'one\n'); commit();
+  git('sparse-checkout', 'set', '--cone', 'src');
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('docs/guide.md', 'changed\n');
+  assert.equal((await hook(root, config(), 'Stop')).code, 2);
+});
