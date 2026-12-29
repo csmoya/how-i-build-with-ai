@@ -52,6 +52,17 @@ test('a chat writes what is left: whose move, until when, and the chat it came f
   assert.match(late.text, /OVERDUE {4}l1 · try the sign-up with a real account · person's move · ran out on 2027-01-05 · chat chat-7/);
 });
 
+test('the same thing left twice is one item: the second keeps its id and brings the newer owner and date', async () => {
+  const { close, root } = repository();
+  await close('--left', 'decide whether to ship the branch', '--who', 'person', '--until', '2027-01-05', '--chat', 'chat-1', '--today', '2026-12-29');
+  const again = await close('--left', '  decide whether to ship the branch ', '--who', 'agent', '--until', '2027-01-07', '--chat', 'chat-1', '--today', '2026-12-30');
+  assert.equal(again.code, 0);
+  assert.match(again.text, /^l1 already on record/);
+  const file = JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
+  assert.deepEqual(Object.keys(file), ['l1']);
+  assert.deepEqual(file.l1, { what: 'decide whether to ship the branch', who: 'agent', until: '2027-01-07', since: '2026-12-29', chat: 'chat-1' });
+});
+
 test('what is left needs whose move it is and a date', async () => {
   const { close } = repository();
   assert.equal((await close('--left', 'something', '--chat', 'c')).code, 1);

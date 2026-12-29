@@ -16,9 +16,12 @@ const OPTIONS = { nothing: { type: 'boolean' }, left: { type: 'string' }, who: {
 function left(flags, config, chat, today) {
   if (!WHO.includes(flags.who) || !DAY.test(flags.until ?? '')) return { error: `close: --left needs --who ${WHO.join('|')} (whose move it is) and --until YYYY-MM-DD.` };
   const items = readItems(config);
-  const id = nextId(items);
-  writeItems(config, { ...items, [id]: { what: flags.left, who: flags.who, until: flags.until, since: today, chat } });
-  return { said: `${id} written: ${flags.left} · ${flags.who}'s move until ${flags.until}. Commit it with the work.` };
+  const what = flags.left.trim().replace(/\s+/g, ' ');
+  // The same thing said twice (a retried stop, two chats) stays one item; the newer owner and date win.
+  const same = Object.keys(items).find((k) => String(items[k].what ?? '').trim().replace(/\s+/g, ' ') === what);
+  const id = same ?? nextId(items);
+  writeItems(config, { ...items, [id]: { what, who: flags.who, until: flags.until, since: same ? items[same].since : today, chat } });
+  return { said: `${id} ${same ? 'already on record, now' : 'written:'} ${what} · ${flags.who}'s move until ${flags.until}. Commit it with the work.` };
 }
 
 function done(flags, config) {
