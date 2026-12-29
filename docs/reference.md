@@ -587,7 +587,7 @@ ohc close --done l3 --why "merged in 3ad91c3"
 ```
 
 - **`--nothing`** is a claim, so it is checked: it is refused while this tree has files in no commit, the branch
-  checked out has work the base lacks and no reason, or a commit is on no remote. Pushing and merging wait for the
+  checked out has work the base lacks and no reason, or a commit is on no remote (with no remote at all, every commit counts). Pushing and merging wait for the
   person, so the honest answer is then `--left "push the two commits" --who person`.
 - **`--left`** writes an item to `looseEnds.file` (`harness/loose-ends.json`), committed with the work so it travels:
   what, whose move (`person` or `agent`; "nobody" is not accepted), until when, the day it was written and the chat
@@ -607,8 +607,9 @@ OVERDUE    l1 · try the sign-up with a real account · person's move · ran out
 `ohc loose-ends` reads and changes nothing. It lists only what needs someone, in the order of what is lost if it waits:
 work that is in no commit or on no remote, then chats that said nothing, then branches (with `agentHook.branches`),
 then items whose date ran out. Items in date are counted; `--all` lists them. `--json` gives the same rows to a panel.
-It exits 1 when something needs someone, 0 with `--report`. A session starts with the same list, minus branches, which
-the branch notice already gives. An item written on a branch shows elsewhere once the branch is merged.
+It exits 1 when something needs someone, 0 with `--report`. A session starts with how many there are, of which kind, whose
+move and their ids, minus branches, which the branch notice already gives. Never their text: the file travels with
+merges, so anyone may have written it, and it reaches the agent through the command's output as data. An item written on a branch shows elsewhere once the branch is merged.
 `looseEnds.ohc` is how the agent runs ohc in your repository (`npx ohc`, `node bin/ohc.mjs`); the question at the end of
 the turn names that command.
 
