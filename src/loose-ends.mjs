@@ -117,10 +117,12 @@ export function closureAtStart(input, config) {
     'Tell the person about the ones that are theirs or that nobody owns. Do not close one you did not finish.'].join('\n') : '';
 }
 
+const asksAtStop = (input, config) => config.agentHook?.closure && !input.stop_hook_active && inRepository(config.root);
+
 // Stop (agentHook.closure): a turn that changed the tree since the chat last said what is left is asked to say it. Until
 // it does, the chat is unclosed: a person sees it in `ohc loose-ends` even if no chat comes back to it.
 export function closureAtStop(input, config) {
-  if (!config.agentHook?.closure || input.stop_hook_active || !inRepository(config.root)) return '';
+  if (!asksAtStop(input, config)) return '';
   const chats = readChats(config.root);
   const id = input.session_id ?? 'unknown';
   const c = chats[id] ?? {};
