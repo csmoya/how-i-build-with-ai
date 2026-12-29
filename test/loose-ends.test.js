@@ -203,3 +203,23 @@ test('a turn whose chat record cannot be read still asks what is left, and says 
   assert.equal(asked.code, 2);
   assert.match(asked.message, /Loose ends could not be read \(\.git\/ohc-chats\.json does not parse/);
 });
+
+test('a file with the wrong shape (null, a list, an item that is not an object) is could-not-measure, never a crash', async () => {
+  for (const text of ['null', '"x"', '[]', '{ "l1": null }', '{ "l1": "late" }']) {
+    const { close, ends, write, root, config } = repository();
+    write('harness/loose-ends.json', text);
+    assert.equal((await ends()).code, 2, text);
+    assert.equal((await close('--left', 'x', '--who', 'agent', '--until', '2027-01-05', '--chat', 'c')).code, 2, text);
+    assert.equal(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'), text);
+    const start = await hook(root, config(), 'SessionStart', { source: 'startup' });
+    assert.match(start.context, /could not be measured/, text);
+  }
+});
+
+test('a chat record with the wrong shape still asks what is left', async () => {
+  const { root, config, write } = repository();
+  write('.git/ohc-chats.json', '{ "chat-1": null }');
+  const asked = await hook(root, config(), 'Stop');
+  assert.equal(asked.code, 2);
+  assert.match(asked.message, /could not be read/);
+});

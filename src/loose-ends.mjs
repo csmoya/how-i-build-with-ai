@@ -19,8 +19,12 @@ const must = (value, what) => { if (value === null) throw new NotMeasured(`could
 // A file that exists and does not parse is never read as empty: writing over it would lose everything on record.
 function readJson(file, shown) {
   if (!file || !existsSync(file)) return {};
-  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new NotMeasured(`${shown} does not parse; fix it by hand (a merge conflict?) before anything is written to it.`); }
+  let data;
+  try { data = JSON.parse(readFileSync(file, 'utf8')); } catch { throw new NotMeasured(`${shown} does not parse; fix it by hand (a merge conflict?) before anything is written to it.`); }
+  if (!isObject(data) || !Object.values(data).every(isObject)) throw new NotMeasured(`${shown} is not an object of objects; fix it by hand before anything is written to it.`);
+  return data;
 }
+const isObject = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
 export const localDay = () => new Date().toLocaleDateString('sv-SE');
 export const WHO = ['person', 'agent'];
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
