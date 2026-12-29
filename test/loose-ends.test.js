@@ -619,7 +619,7 @@ test('the list says it could not measure, not that a file changed', async () => 
   const { ends } = repository();
   const was = process.env.TMPDIR;
   process.env.TMPDIR = '/nonexistent-ohc-tmp';
-  try { assert.equal((await ends('--report')).code, 2); } finally { process.env.TMPDIR = was; }
+  try { assert.equal((await ends('--report')).code, 2); } finally { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; }
 });
 
 // Eighth round of the outside review (Codex, 2026-12-29).
