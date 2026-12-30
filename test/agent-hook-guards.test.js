@@ -94,3 +94,10 @@ test('a worktree named by the end of its path, as Git allows, is the same worktr
   const config = loadConfig({ cwd: root });
   assert.match((await decide(shell('git worktree remove --force wt', `${root}/side/wt`), config)).deny ?? '', /your shell is inside/);
 });
+
+// Found by ohc review (30 Dec 2026): a line the guards could not read threw, and the throw skipped the protected-file ask.
+test('a line the guards cannot read still asks before writing to a protected check', async () => {
+  const { root, config } = setup({ protect: ['harness.config.json'] });
+  const r = await decide(shell('git -C; echo x > harness.config.json', root), config);
+  assert.match(r.ask ?? '', /harness\.config\.json, a protected check/);
+});

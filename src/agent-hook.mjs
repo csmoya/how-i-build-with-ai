@@ -221,6 +221,7 @@ function worktreeOf(base, target) {
 function removedBy(words, cwd) {
   if (words[0] !== 'git') return null;
   const at = words.indexOf('-C');
+  if (at > 0 && !words[at + 1]) return null;
   const base = at > 0 ? resolve(cwd, words[at + 1]) : cwd;
   const rest = at > 0 ? words.slice(at + 2) : words.slice(1);
   const target = rest[0] === 'worktree' && rest[1] === 'remove' ? rest.slice(2).find((x) => !x.startsWith('-')) : null;
@@ -251,7 +252,9 @@ function guarded(input, config) {
 // PreToolUse: an edit to a protected check is not refused, it is put in front of the person (`ask`). The agent can still
 // say the test is wrong; it cannot settle that by itself. No check runs here: the edit has not happened yet.
 export function beforeEdit(input, config) {
-  const deny = guarded(input, config);
+  // The guards are a convenience: one that cannot read the line never stands in the way of the protected-file ask.
+  let deny = null;
+  try { deny = guarded(input, config); } catch { deny = null; }
   if (deny) return { ...QUIET, deny };
   const file = editedPaths(input).find((f) => protectedFile(f, config));
   const viaShell = file ? null : shellAsk(input, config);
