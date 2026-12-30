@@ -34,7 +34,7 @@ test('no GitHub Actions: everything runs on the machine that pushes', () => {
 });
 
 test('before a push, every gate runs as a step or through a named test in npm test', () => {
-  assert.ok(prePushSteps.some((s) => s === 'step tests npm test --silent'), 'pre-push runs npm test');
+  assert.ok(prePushSteps.some((s) => s === 'step tests node bin/ohc.mjs untouched -- npm test --silent'), 'pre-push runs npm test, and fails if it changed the working tree');
   for (const g of gates) {
     const via = VIA_NPM_TEST[nameOf(g)];
     if (via) {

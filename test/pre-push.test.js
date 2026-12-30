@@ -17,7 +17,10 @@ function push({ installed, realDiscovery, privateTerms = 0, tests = 'true', loca
   mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
   cpSync(HOOK, join(root, 'pre-push'));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts: { test: tests, types: 'true' } }));
-  writeFileSync(join(root, 'bin/ohc.mjs'), `process.exit(process.argv.includes('--real') ? ${realDiscovery} : process.argv[2] === 'private' ? (process.argv.slice(3).join(' ') === '--remote origin 1111' ? ${privateTerms} : 9) : 0);\n`);
+  // The stand-in for ohc: `untouched -- <command>` runs the command, as the real one does, so its output reaches the log.
+  writeFileSync(join(root, 'bin/ohc.mjs'), `import { spawnSync } from 'node:child_process';
+if (process.argv[2] === 'untouched') { const [c, ...a] = process.argv.slice(4); process.exit(spawnSync(c, a, { stdio: 'inherit' }).status); }
+process.exit(process.argv.includes('--real') ? ${realDiscovery} : process.argv[2] === 'private' ? (process.argv.slice(3).join(' ') === '--remote origin 1111' ? ${privateTerms} : 9) : 0);\n`);
   for (const name of installed) {
     writeFileSync(join(root, 'node_modules/.bin', name), '#!/bin/sh\nexit 0\n');
     chmodSync(join(root, 'node_modules/.bin', name), 0o755);

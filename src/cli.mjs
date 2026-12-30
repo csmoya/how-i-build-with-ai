@@ -20,6 +20,7 @@ export const COMMANDS = {
   private: { load: () => import('./commands/private.mjs'), about: 'nothing private goes out: the terms of a local, Git-ignored list, looked for in what a push sends' },
   'loose-ends': { load: () => import('./commands/loose-ends.mjs'), about: 'everything left open and whose move it is: work in no commit, unclosed chats, items that ran out; reads only' },
   close: { load: () => import('./commands/close.mjs'), about: 'what this chat leaves: --nothing (checked against Git), --left "what" --who --until, or --done <id> --why' },
+  untouched: { load: () => import('./commands/untouched.mjs'), about: 'runs a command and fails if it changed the working tree: a test run should leave the repository as it found it' },
   'only-here': { load: () => import('./commands/only-here.mjs'), about: 'work that exists only on this computer: no remote, not pushed, in no commit; reads, pushes nothing' },
   differential: { load: () => import('./commands/differential.mjs'), about: 'the same generated calls against the server at a base ref and now: every answer and the final state compared' },
   protected: { load: () => import('./commands/protected.mjs'), about: 'protected checks (tests, baselines, the harness itself) changed against a base ref; for CI' },

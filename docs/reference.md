@@ -106,7 +106,7 @@ checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it firs
 | `ohc differential` (same calls, base commit and now) | No | By hand, before merging a change meant to keep behaviour |
 | `ohc english` (names and comments in English) | Yes | Yes, after an edit to watched code |
 | `ohc private` (the terms of a local list, in what a push sends) | Yes; warns when there is no list on this machine | No |
-| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes | Yes, when the agent ends a turn (Claude Code) |
+| `npm test`: layers 1 to 3, golden promises, and the permissions matrix through `ohc permissions` on the example | Yes, through `ohc untouched`: the step fails if the tests changed the working tree | Yes, when the agent ends a turn (Claude Code) |
 | `ohc complexity`, `ohc crap --ratchet`, `ohc stryker-ranges` | Yes | No |
 | `ohc retrieval` | Yes | No |
 | `ohc discovery` (the search model, milliseconds) | Yes | Yes, after an edit to a watched file |
@@ -505,6 +505,14 @@ What the model reports is then sorted by rules that are code, tested with a scri
 - **An answer that is not the JSON asked for** is exit 2, could not measure. A reviewer that could not be read has
   not approved anything.
 
+**The other model.** By default both readers are Claude, and a change written with Claude Code is then marked by the
+model that wrote it. `review.cli` picks who reads the change (`claude` or `codex`), and `review.verifier`
+(`{ "cli": "codex", "model": null }`) puts another model on the findings: a finding fails the change only when the
+other model reproduces it, and the report says `found by claude · checked by codex`. Codex runs read-only in the
+repository, with nothing kept between runs and no project execution rules; without a model it uses the one in your
+Codex config. In this repository a round of Codex reading `ohc close` found more than thirty real bugs that the tests
+and Claude had missed, which is why the option exists.
+
 The loop of review and fix has an end. A finding is reported once: later rounds are told what was already said and
 anything repeated is discarded. It stays open until its line is rewritten or a person closes it with
 `--resolve <id> --why "..."`. After `review.maxRounds` rounds (three) with findings still open, the reviewer is not
@@ -642,6 +650,14 @@ move and their ids, minus branches, which the branch notice already gives. Never
 merges, so anyone may have written it, and it reaches the agent through the command's output as data. An item written on a branch shows elsewhere once the branch is merged.
 `looseEnds.ohc` is how the agent runs ohc in your repository (`npx ohc`, `node bin/ohc.mjs`); the question at the end of
 the turn names that command.
+
+### Untouched: a run leaves the repository as it found it
+
+`ohc untouched -- <command>` runs the command and fails when it changed the working tree: a fixture rewritten, a file
+left behind. Such a test passes on the machine that ran it and hands the next run a different tree. The tree is
+measured before and after, the way `ohc close` measures it (every file Git does not ignore, on a copy of the index),
+so what was already changed before the command is not held against it. The command's output goes straight through
+and a failing command keeps its own exit code. The pre-push step for the tests runs through it.
 
 ### Only here: what would go with this computer
 

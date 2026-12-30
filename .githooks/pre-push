@@ -43,7 +43,8 @@ if [ -x node_modules/.bin/eslint ]; then step lint npx eslint .; else missed "li
 if [ -x node_modules/.bin/tsc ]; then step types npm run types --silent; else missed "types (TypeScript is not installed)"; fi
 # npm test also runs the example's golden promises and its permissions matrix ("ohc permissions on the example passes
 # its gate"), so neither has a step of its own. test/triggers.test.js checks this list against `npm run gates`.
-step tests npm test --silent
+# ohc untouched fails the step when the tests changed the working tree: a run leaves the repository as it found it.
+step tests node bin/ohc.mjs untouched -- npm test --silent
 # A suite passes with skipped tests, and here they are named. The same reading as skippedTests() in src/,
 # byte by byte (LC_ALL=C): a test may print anything, and awk stops at a character it cannot read.
 skipped=$(LC_ALL=C awk '{ gsub(/\033\[[0-9;]*m/, "") }
