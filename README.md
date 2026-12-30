@@ -104,6 +104,7 @@ instead of reminders: the agent hook refuses removing the worktree the shell sta
 `ohc untouched` fails the pre-push when the tests changed the working tree. The ideas came from reading
 [noodle](https://github.com/poteto/noodle); the rule behind them is the one in [`AGENTS.md`](AGENTS.md#what-makes-each-rule-hold):
 a lesson that only a text states holds as long as the agent remembers it.
+In 0.4.1, `--config` after `--` belongs to the command `ohc untouched` runs, so `ohc untouched -- eslint --config x` works.
 
 **In 0.3.2: loose ends in Codex too.** At the end of a turn that changed files, Claude Code and Codex both ask the
 chat to say what it leaves ([how to wire both](docs/agent-hook.md)). Ten rounds of an outside review by Codex found more
