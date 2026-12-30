@@ -37,7 +37,10 @@ export function usage() {
 
 // --config is shared by every command, so it is read here before the command parses its own flags.
 export function configPathFrom(argv) {
-  const i = argv.findIndex((a) => a === '--config' || a.startsWith('--config='));
+  // What comes after -- belongs to the command ohc runs, not to ohc.
+  const end = argv.indexOf('--');
+  const own = end < 0 ? argv : argv.slice(0, end);
+  const i = own.findIndex((a) => a === '--config' || a.startsWith('--config='));
   if (i < 0) return undefined;
   return argv[i].includes('=') ? argv[i].split('=')[1] : argv[i + 1];
 }

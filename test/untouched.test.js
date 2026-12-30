@@ -55,3 +55,16 @@ test('without a command, or outside Git, it says so and runs nothing', async () 
   assert.equal(outside.code, 2);
   assert.match(outside.text, /not a Git repository/);
 });
+
+
+test('flags after -- belong to the command, --config included', async () => {
+  const { main } = await import('../src/cli.mjs');
+  const root = repo();
+  const said = [];
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    const code = await main(['untouched', '--', process.execPath, '-e', '1', '--', '--config', 'eslint.config.js'], { log: (m) => said.push(m), error: (m) => said.push(m) });
+    assert.equal(code, 0, said.join('\n'));
+  } finally { process.chdir(cwd); }
+});
