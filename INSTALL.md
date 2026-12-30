@@ -39,12 +39,16 @@ Start small. Every key you leave out takes its default from `src/config.mjs`:
     "protect": ["harness.config.json", ".claude/settings.json", ".codex/hooks.json", "harness/*baseline.json"],
     "onStop": ["npm test --silent"],
     "closure": true
+  },
+  "checks": {
+    "run": { "tests": "npm test --silent", "complexity": "npx ohc complexity", "crap": "npx ohc crap --ratchet" }
   }
 }
 ```
 
 Put the project's real source and test folders in `sources` and `tests`. In `protect`, add the tests the person
-agreed on (acceptance tests, end-to-end journeys): ask them which. Do not guess.
+agreed on (acceptance tests, end-to-end journeys): ask them which. Do not guess. `checks.run` is what `ohc checks`
+runs for the table at the end: put the project's own commands there.
 
 ## 3. Baselines: the person runs them
 
@@ -103,7 +107,7 @@ is [`.githooks/pre-push`](.githooks/pre-push) in this repository.
 npx ohc checks
 ```
 
-Paste its table as printed, `NOT RUN` rows included. Then tell the person what is left for them: the baselines, the
+The first run writes `reports/` and may ask to run it again: do. Paste its table as printed, `NOT RUN` rows included. Then tell the person what is left for them: the baselines, the
 `hooksPath`, trusting the hooks in Codex, and which tests to protect. Commit only with their yes; push only with their
 yes.
 

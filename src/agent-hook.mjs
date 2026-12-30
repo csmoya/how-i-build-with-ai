@@ -18,7 +18,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { stripVTControlCharacters } from 'node:util';
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { EXIT } from './args.mjs';
 import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
@@ -182,9 +182,41 @@ function shellAsk(input, config) {
 }
 
 // Guards (agentHook.guards): two commands that cost an agent its session are refused outright, because no person needs
-// to weigh them. The command line is read segment by segment, following each `cd`, so leaving first is allowed.
-const SEGMENTS = /\s*(?:&&|\|\||;)\s*/;
+// to weigh them. The line is read as the shell reads it: segments split outside quotes, quotes taken off the words,
+// the script of `sh -c` read in its place, and each `cd` followed only where it surely happens.
+// shortcut: no $(...), variables or globbing; a path built at run time is not seen.
+const SEGMENT = /(?:'[^']*'|"[^"]*"|[^;&|'"]|&(?!&)|\|(?!\|))+|&&|\|\||[;|]/g;
+const WORD = /'([^']*)'|"([^"]*)"|(\S+)/g;
+const wordsOf = (segment) => [...segment.matchAll(WORD)].map((m) => m[1] ?? m[2] ?? m[3]);
+const RUNS_SCRIPT = (w) => /(?:^|\/)(?:ba|z|da)?sh$/.test(w[0] ?? '') && /^-\w*c$/.test(w[1] ?? '');
+// The segments of a line, each with the separator after it; the script of `sh -c` in place of that segment.
+function segmentsOf(line) {
+  const parts = line.match(SEGMENT) ?? [];
+  const out = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    if (/^(?:&&|\|\||[;|])$/.test(parts[i])) continue;
+    const words = wordsOf(parts[i]);
+    if (RUNS_SCRIPT(words)) out.push(...segmentsOf(words[2] ?? ''));
+    else out.push({ words, next: parts[i + 1] ?? '' });
+  }
+  return out;
+}
+const scriptOf = (input) => {
+  const c = input.tool_input?.command ?? input.tool_input?.cmd;
+  if (!Array.isArray(c)) return shellCommand(input);
+  return RUNS_SCRIPT(c) ? c[2] ?? '' : c.map((w) => (/[\s;&|]/.test(w) ? `'${w}'` : w)).join(' ');
+};
 const inside = (dir, parent) => { const r = relative(parent, dir); return !r.startsWith('..') && !isAbsolute(r); };
+// Git names worktrees by their real path (/private/var, not /var, on macOS), so the shell's folder is read the same way.
+const real = (dir) => (existsSync(dir) ? realpathSync(dir) : dir);
+// Git also takes the last components of a worktree's path, when only one worktree ends that way.
+function worktreeOf(base, target) {
+  const path = real(resolve(base, target));
+  const listed = lines(git(base, 'worktree', 'list', '--porcelain')).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+  if (listed.includes(path)) return path;
+  const ending = listed.filter((w) => w.endsWith(`/${target.replace(/\/+$/, '')}`));
+  return ending.length === 1 ? ending[0] : path;
+}
 // The worktree a `git [-C dir] worktree remove <path>` segment removes, resolved from where the shell is; null otherwise.
 function removedBy(words, cwd) {
   if (words[0] !== 'git') return null;
@@ -192,26 +224,27 @@ function removedBy(words, cwd) {
   const base = at > 0 ? resolve(cwd, words[at + 1]) : cwd;
   const rest = at > 0 ? words.slice(at + 2) : words.slice(1);
   const target = rest[0] === 'worktree' && rest[1] === 'remove' ? rest.slice(2).find((x) => !x.startsWith('-')) : null;
-  return target ? resolve(base, target) : null;
+  return target ? worktreeOf(base, target) : null;
 }
-function removesOwnWorktree(command, start) {
-  let cwd = start;
-  for (const segment of command.split(SEGMENTS)) {
-    const w = segment.trim().split(/\s+/);
-    if (w[0] === 'cd' && w[1]) { cwd = resolve(cwd, w[1]); continue; }
-    const gone = removedBy(w, cwd);
+// A cd counts only when it surely happens: to a folder that exists, and not followed by `||`.
+const moved = (cwd, { words, next }) => (words[0] === 'cd' && words[1] && next !== '||' && existsSync(resolve(cwd, words[1])) ? real(resolve(cwd, words[1])) : cwd);
+function removesOwnWorktree(segments, start) {
+  let cwd = real(start);
+  for (const segment of segments) {
+    const gone = removedBy(segment.words, cwd);
     if (gone && inside(cwd, gone)) return gone;
+    cwd = moved(cwd, segment);
   }
   return null;
 }
-const BARE_SLEEP = /^\s*sleep\s+[\d.]+[smhd]?\s*$/;
+const bareSleep = ({ words }) => words[0] === 'sleep' && words.length === 2 && /^[\d.]+[smhd]?$/.test(words[1]);
 function guarded(input, config) {
   const guards = config.agentHook.guards ?? [];
-  const command = shellCommand(input);
-  if (!command) return null;
-  const gone = guards.includes('worktree-remove') ? removesOwnWorktree(command, input.cwd ?? process.cwd()) : null;
+  const segments = segmentsOf(scriptOf(input));
+  if (!segments.length) return null;
+  const gone = guards.includes('worktree-remove') ? removesOwnWorktree(segments, input.cwd ?? process.cwd()) : null;
   if (gone) return `your shell is inside ${gone}, the worktree this removes: once it is gone every later command fails. cd out of it first (cd <main checkout> && git worktree remove ${gone}).`;
-  if (guards.includes('sleep') && BARE_SLEEP.test(command.split(SEGMENTS)[0])) return 'a bare sleep spends a turn waiting. If you are waiting for something, run it in the background and you are told when it ends; to wait for a condition, loop until it holds.';
+  if (guards.includes('sleep') && segments.some(bareSleep)) return 'a bare sleep spends a turn waiting. If you are waiting for something, run it in the background and you are told when it ends; to wait for a condition, loop until it holds.';
   return null;
 }
 
