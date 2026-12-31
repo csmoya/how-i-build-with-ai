@@ -114,6 +114,7 @@ checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it firs
 | `ohc discovery --real` (Claude Code's own search) | Only when the tools changed; warns without a CLI or key | No |
 | `ohc mutation-changed` | No | No |
 | `ohc metrics` (the trend line) | No | No |
+| `ohc numbers` (taken back, rework and time to main, from Git) | No | No |
 | Full mutation run, `ohc scenarios` | No | No |
 | `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No |
 
@@ -1188,6 +1189,42 @@ $ ohc metrics
 ```
 
 A ratchet stops things getting worse. The trend shows whether they are getting better.
+
+### Numbers: what the history of the base says
+
+The checks say whether a change is right. They do not say whether working with them made things better. `ohc numbers`
+reads three figures from the first-parent history of the base branch, for a window you choose, so the same figures
+can be compared before and after you add a check or change how you work:
+
+```bash
+ohc numbers                                        # the last 90 days
+ohc numbers --since 2026-10-01 --until 2026-10-31  # one month, to compare with another
+ohc numbers --days 14                              # rework counts lines under 14 days old
+```
+
+```text
+Numbers · main · 2026-10-02 to 2026-12-31 · 94 commits landed
+taken back   0 of 94 (0.0 %) · undone later with git revert
+rework       2786 lines rewritten or deleted while under 21 days old · 11.4 % of the 24508 lines added · 88 commits did it
+to main      median 0.0 h · slowest 4.5 h · from the first commit authored to the base
+```
+
+That is this repository. A commit landed when it is on the first-parent line of the base and was committed inside the
+window; a merge counts as one.
+
+- **Taken back** counts landed commits that a later `git revert` undid. Git writes the hash it reverts into the
+  message, so nothing guesses from words. A revert by hand, or a fix that undoes a change without saying so, is not seen.
+- **Rework** counts the lines landed commits rewrote or deleted while they were under `--days` old (21 by default),
+  dated with `git blame` on the parent, and sets them against the lines added in the window. It is a ratio, not a
+  share: a window that deletes more young code than it adds goes over 100 %. Work rewritten inside a branch before its merge is not seen, and generated files count
+  like any other.
+- **To main** runs from the earliest author date among the commits a landed commit brings in to the moment it was
+  committed on the base. A squash keeps only its own author date, so it reads shorter than the work took. When
+  everyone commits straight to the base, it reads close to zero and says little.
+
+It sets no threshold and fails nothing: it exits 0 when it could measure, and 2 outside a Git repository, in a shallow clone (the history is cut off), without the
+base branch (`branches.base`, or `--base`) or when any Git read fails: a read that failed is never shown as a zero. Reading every landed commit with `git blame` took about twenty seconds for a hundred
+commits here, so it is not in the pre-push hook.
 
 ## What I learned building it
 
