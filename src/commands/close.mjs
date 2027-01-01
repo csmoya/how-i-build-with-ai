@@ -25,7 +25,9 @@ function left(flags, config, chat, today) {
   // The same thing said twice (a retried stop, two chats) stays one item; the newer owner and date win.
   const same = Object.keys(items).find((k) => String(items[k].what ?? '').trim().replace(/\s+/g, ' ') === what);
   const id = same ?? nextId(items);
-  writeItems(config, { ...items, [id]: { what, who: flags.who, until: flags.until, since: same ? items[same].since : today, chat } });
+  // Said again, it keeps how many times it was put off: the count is what shows an item that never closes.
+  const follows = same && Number(items[same].follows) ? { follows: Number(items[same].follows) } : {};
+  writeItems(config, { ...items, [id]: { what, who: flags.who, until: flags.until, since: same ? items[same].since : today, chat, ...follows } });
   return { said: `${id} ${same ? 'already on record, now' : 'written:'} ${what} · ${flags.who}'s move until ${flags.until}. Commit it with the work.` };
 }
 

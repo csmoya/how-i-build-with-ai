@@ -695,3 +695,13 @@ test('loose-ends ends with the same choice when something is overdue, and not ot
   assert.doesNotMatch((await ends('--today', '2027-01-01')).text, /follow it up/);
   assert.match((await ends('--today', '2027-01-03')).text, /Each overdue one: close it .*or follow it up/);
 });
+
+test('saying the same thing again keeps how many times it was put off, and loose-ends shows what it waits on', async () => {
+  const { close, ends, root, commit } = repository();
+  await close('--left', 'send the guide', '--who', 'person', '--until', '2027-01-02', '--chat', 'c1', '--today', '2026-12-29');
+  await close('--follow', 'l1', '--until', '2027-01-09', '--why', 'the directory reopens', '--chat', 'c2', '--today', '2027-01-04');
+  commit();
+  assert.match((await ends('--today', '2027-01-05', '--all')).text, /l1 · send the guide · person's move · until 2027-01-09 · waits on: the directory reopens/);
+  await close('--left', 'send the guide', '--who', 'agent', '--until', '2027-01-12', '--chat', 'c3', '--today', '2027-01-05');
+  assert.equal(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8')).l1.follows, 1);
+});

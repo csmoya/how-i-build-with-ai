@@ -13,7 +13,7 @@ import { NotMeasured, looseEnds, overdueChoice, settings } from '../loose-ends.m
 const OPTIONS = { all: { type: 'boolean' }, json: { type: 'boolean' }, report: { type: 'boolean' }, today: { type: 'string' } };
 const LABEL = { unsaved: 'UNSAVED', unpushed: 'UNPUSHED', unclosed: 'UNCLOSED', branch: 'BRANCH', overdue: 'OVERDUE', invalid: 'INVALID', open: 'open' };
 
-const when = (r) => (r.kind === 'overdue' ? ` · ran out on ${r.until}` : r.until ? ` · until ${r.until}` : '');
+const when = (r) => `${r.kind === 'overdue' ? ` · ran out on ${r.until}` : r.until ? ` · until ${r.until}` : ''}${r.waits ? ` · waits on: ${r.waits}` : ''}`;
 export const line = (r) => `${LABEL[r.kind].padEnd(10)} ${r.id ? `${r.id} · ` : ''}${r.what} · ${r.who}'s move${when(r)}${r.chat ? ` · chat ${r.chat}` : ''}${r.transcript ? ` · ${r.transcript}` : ''}`;
 
 function summary(rows) {

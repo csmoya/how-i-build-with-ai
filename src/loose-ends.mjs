@@ -225,7 +225,7 @@ export const overdueChoice = (ohc) => `Each overdue one: close it (\`${ohc} clos
 export const oneLine = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 function itemRow(id, item, today) {
   const until = isDay(item.until) ? item.until : '';
-  const row = { id: oneLine(id, 20), what: oneLine(item.what, 200), who: WHO.includes(item.who) ? item.who : 'nobody', until, since: oneLine(item.since, 10), chat: oneLine(item.chat, 64) };
+  const row = { id: oneLine(id, 20), what: oneLine(item.what, 200), who: WHO.includes(item.who) ? item.who : 'nobody', until, since: oneLine(item.since, 10), chat: oneLine(item.chat, 64), ...(item.waits ? { waits: oneLine(item.waits, 200) } : {}) };
   const kind = !row.what || row.who === 'nobody' ? 'invalid' : until < today ? 'overdue' : 'open';
   return { kind, rank: kind === 'open' ? 4 : 3, ...row };
 }
