@@ -110,8 +110,7 @@ regression, at the top of the report. With `learning.model` it also reviews your
 to the code since the model last changed, and tools in use that the model never names. Either one keeps a loose end
 open until someone updates the model. It calls no model and edits nothing: choosing the fix stays with you.
 Also in 0.5.0: [`ohc numbers`](docs/reference.md#numbers-what-the-history-of-the-base-says) reads from Git how much
-work was taken back or redone and how long it took to reach main, and `ohc close --follow` keeps an overdue loose end
-open only for something named that it still waits on.
+work was taken back or redone and how long it took to reach main.
 
 **In 0.4.0: the review on the other model, and lessons kept as code.** A change written with Claude Code was
 reviewed by Claude too. `review.verifier` now puts Codex (or Claude, the other way round) on every finding, and a
@@ -121,6 +120,7 @@ instead of reminders: the agent hook refuses removing the worktree the shell sta
 [noodle](https://github.com/poteto/noodle); the rule behind them is the one in [`AGENTS.md`](AGENTS.md#what-makes-each-rule-hold):
 a lesson that only a text states holds as long as the agent remembers it.
 In 0.4.1, `--config` after `--` belongs to the command `ohc untouched` runs, so `ohc untouched -- eslint --config x` works.
+In 0.4.2, an overdue loose end asks to be closed or followed: `ohc close --follow <id> --until D --why W` moves its date only by saying what it still waits on, and `ohc loose-ends` shows it.
 
 **In 0.3.2: loose ends in Codex too.** At the end of a turn that changed files, Claude Code and Codex both ask the
 chat to say what it leaves ([how to wire both](docs/agent-hook.md)). Ten rounds of an outside review by Codex found more
