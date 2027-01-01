@@ -92,6 +92,7 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc only-here
 | The assistant never finds the right tool | [`ohc discovery`](docs/reference.md#discovery-a-model-of-the-search-checked-against-the-real-one) | An MCP server and a list of queries |
 | A tool shows someone what is not theirs | [`ohc permissions`](docs/reference.md#permissions-matrix-nobody-sees-or-changes-what-is-not-theirs) | An MCP server and a small adapter |
 | You add checks and cannot tell whether work got better | [`ohc numbers`](docs/reference.md#numbers-what-the-history-of-the-base-says) | Git |
+| You fix what usage showed and never learn whether it worked | [`ohc learn`](docs/reference.md#learn-a-daily-loop-over-real-usage) | Your usage data |
 | You ship it, it works, and nobody uses it | [`ohc event-model --delta`](docs/reference.md#delta-against-real-usage) | Your promises written down, and your usage data |
 
 [The reference](docs/reference.md#use-it-on-your-own-project) has the setup and every other check. Or give

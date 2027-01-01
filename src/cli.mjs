@@ -21,6 +21,7 @@ export const COMMANDS = {
   'loose-ends': { load: () => import('./commands/loose-ends.mjs'), about: 'everything left open and whose move it is: work in no commit, unclosed chats, items that ran out; reads only' },
   close: { load: () => import('./commands/close.mjs'), about: 'what this chat leaves: --nothing (checked against Git), --left "what" --who --until, or --done <id> --why' },
   untouched: { load: () => import('./commands/untouched.mjs'), about: 'runs a command and fails if it changed the working tree: a test run should leave the repository as it found it' },
+  learn: { load: () => import('./commands/learn.mjs'), about: 'a daily loop over real usage: the same counts every day, a ledger of findings, regressions, fixes measured before and after' },
   numbers: { load: () => import('./commands/numbers.mjs'), about: 'from the history of the base: commits taken back, lines rewritten while new, time to reach the base' },
   'only-here': { load: () => import('./commands/only-here.mjs'), about: 'work that exists only on this computer: no remote, not pushed, in no commit; reads, pushes nothing' },
   differential: { load: () => import('./commands/differential.mjs'), about: 'the same generated calls against the server at a base ref and now: every answer and the final state compared' },

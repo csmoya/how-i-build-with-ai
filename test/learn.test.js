@@ -1,0 +1,187 @@
+// `ohc learn`: a daily loop over real usage. It keeps the same counts every day, carries a ledger of findings from one
+// day to the next (a finding that comes back after its fix is a regression), and measures a fix once its window has
+// passed, in equal windows before and after, saying "too little data" when there is too little. Quill's numbers are invented.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tempProject } from './helpers.mjs';
+import { dailyCounts, addDays, alertsFor, updateLedger, verdictOf, metricOf, expect as expectFix } from '../src/learning/learn.mjs';
+import { run } from '../src/commands/learn.mjs';
+import { loadConfig } from '../src/config.mjs';
+
+const call = (account, at, tool, extra = {}) => ({ account, events: [{ at, kind: 'call', tool, ...extra }] });
+
+test('dailyCounts: one entry per local day, with calls, connects, accounts, tools, errors by gist and other kinds', () => {
+  const traces = [
+    { account: 'c1', events: [
+      { at: '2026-11-03T22:30:00Z', kind: 'call', tool: 'save_note' },                 // 23:30 in Berlin, still the 3rd
+      { at: '2026-11-03T23:30:00Z', kind: 'call', tool: 'save_note', error: 'No note 41 in project 7' }, // the 4th in Berlin
+      { at: '2026-11-03T23:31:00Z', kind: 'connect' },
+      { at: '2026-11-03T23:32:00Z', kind: 'offer' }] },
+    call('c2', '2026-11-04T09:00:00Z', 'search', { error: 'No note 12 in project 3' }),
+  ];
+  const days = dailyCounts(traces, 'Europe/Berlin');
+  assert.deepEqual(Object.keys(days).sort(), ['2026-11-03', '2026-11-04']);
+  assert.deepEqual(days['2026-11-03'], { calls: 1, connects: 0, accounts: ['c1'], tools: { save_note: 1 }, errors: {}, kinds: {} });
+  const d4 = days['2026-11-04'];
+  assert.equal(d4.calls, 2);
+  assert.equal(d4.connects, 1);
+  assert.deepEqual(d4.accounts, ['c1', 'c2']);
+  assert.deepEqual(d4.errors, { 'No note N in project N': { n: 2, accounts: ['c1', 'c2'] } }, 'numbers fold into one gist');
+  assert.deepEqual(d4.kinds, { offer: 1 });
+});
+
+test('addDays keeps the history and never stores the day still running', () => {
+  const history = { '2026-11-01': { calls: 9 } };
+  const next = addDays(history, { '2026-11-01': { calls: 3 }, '2026-11-02': { calls: 4 }, '2026-11-03': { calls: 1 } }, '2026-11-03');
+  assert.deepEqual(next, { '2026-11-01': { calls: 3 }, '2026-11-02': { calls: 4 } });
+});
+
+const day = (calls, accounts, errors = {}) => ({ calls, connects: 0, accounts, tools: {}, errors, kinds: {} });
+
+test('alertsFor: a new error, a drop against the 7-day median, and an account that used it daily and stopped', () => {
+  const history = {};
+  for (let i = 1; i <= 7; i++) history[`2026-11-0${i}`] = day(20, ['c1', 'c2', 'c3'], { 'old error': { n: 1, accounts: ['c1'] } });
+  history['2026-11-08'] = day(6, ['c1', 'c2'], { 'old error': { n: 1, accounts: ['c1'] }, 'new error': { n: 2, accounts: ['c2'] } });
+  const a = alertsFor(history, '2026-11-08');
+  assert.deepEqual(a.newErrors, [{ gist: 'new error', n: 2, accounts: 1 }]);
+  assert.deepEqual(a.drops, [{ metric: 'calls', value: 6, median: 20 }]);
+  assert.deepEqual(a.stopped, ['c3']);
+});
+
+test('alertsFor says nothing about drops with too few days or a small median', () => {
+  const history = { '2026-11-01': day(2, ['c1']), '2026-11-02': day(0, []) };
+  assert.deepEqual(alertsFor(history, '2026-11-02').drops, []);
+});
+
+test('updateLedger: a new error opens a finding; one seen again moves its last date; one that comes back after a fix is a regression', () => {
+  let ledger = [{ id: 'f1', sign: 'error:old error', title: 'old error', status: 'deployed', seen: { first: '2026-10-20', last: '2026-10-25' } },
+    { id: 'f2', sign: 'error:known', title: 'known', status: 'open', seen: { first: '2026-10-20', last: '2026-10-21' } }];
+  const today = day(5, ['c1', 'c2'], { 'old error': { n: 1, accounts: ['c1'] }, known: { n: 3, accounts: ['c1', 'c2'] }, fresh: { n: 1, accounts: ['c2'] } });
+  const r = updateLedger(ledger, today, '2026-11-08');
+  ledger = r.ledger;
+  assert.deepEqual(r.regressions.map((f) => f.id), ['f1']);
+  assert.equal(ledger.find((f) => f.id === 'f1').regressed, '2026-11-08');
+  assert.deepEqual(ledger.find((f) => f.id === 'f2').seen, { first: '2026-10-20', last: '2026-11-08' });
+  assert.equal(ledger.find((f) => f.id === 'f2').accounts, 2);
+  assert.deepEqual(ledger.find((f) => f.id === 'f3'), { id: 'f3', sign: 'error:fresh', title: 'fresh', status: 'open', seen: { first: '2026-11-08', last: '2026-11-08' }, accounts: 1 });
+  assert.deepEqual(r.opened.map((f) => f.id), ['f3']);
+});
+
+test('metricOf reads calls, connects, accounts, errors, one tool, one error and one kind', () => {
+  const d = { calls: 7, connects: 2, accounts: ['c1', 'c2'], tools: { search: 3 }, errors: { boom: { n: 2, accounts: ['c1'] } }, kinds: { offer: 4 } };
+  assert.deepEqual(['calls', 'connects', 'accounts', 'errors', 'tool:search', 'tool:none', 'error:boom', 'kind:offer'].map((m) => metricOf(d, m)), [7, 2, 2, 2, 3, 0, 2, 4]);
+  assert.throws(() => metricOf(d, 'nonsense'), /Unknown metric/);
+});
+
+function weeks(before, after, accounts = ['c1', 'c2', 'c3']) {
+  const h = {};
+  for (let i = 0; i < 14; i++) h[`2026-11-${String(i + 1).padStart(2, '0')}`] = { ...day(0, accounts), tools: { search: i < 7 ? before : after } };
+  return h;
+}
+const fix = { id: 'f1', status: 'deployed', hypothesis: { metric: 'tool:search', direction: 'up', since: '2026-11-08', days: 7, check: '2026-11-15' } };
+
+test('verdictOf compares equal windows before and after: better, same, worse', () => {
+  assert.equal(verdictOf(fix, weeks(10, 14), {}).verdict, 'better');
+  assert.equal(verdictOf(fix, weeks(10, 11), {}).verdict, 'same');
+  assert.equal(verdictOf(fix, weeks(10, 6), {}).verdict, 'worse');
+  assert.equal(verdictOf({ ...fix, hypothesis: { ...fix.hypothesis, direction: 'down' } }, weeks(10, 6), {}).verdict, 'better');
+  const r = verdictOf(fix, weeks(10, 14), {});
+  assert.deepEqual([r.before, r.after], [10, 14]);
+});
+
+test('verdictOf says too little data when a window has gaps or too few accounts, and waits while the window is still open', () => {
+  const gaps = weeks(10, 14);
+  delete gaps['2026-11-03'];
+  assert.equal(verdictOf(fix, gaps, {}).verdict, 'too little data');
+  assert.equal(verdictOf(fix, weeks(10, 14, ['c1']), {}).verdict, 'too little data');
+  const open = weeks(10, 14);
+  delete open['2026-11-14'];
+  assert.equal(verdictOf(fix, open, {}), null, 'the last day of the window is not in yet');
+});
+
+test('expect writes a hypothesis on a finding and marks it deployed; a metric it cannot read is refused', () => {
+  const ledger = [{ id: 'f1', sign: 'error:x', title: 'x', status: 'open', seen: { first: '2026-11-01', last: '2026-11-02' } }];
+  const next = expectFix(ledger, { id: 'f1', metric: 'error:x', direction: 'down', since: '2026-11-08', days: 7 });
+  assert.deepEqual(next[0].hypothesis, { metric: 'error:x', direction: 'down', since: '2026-11-08', days: 7, check: '2026-11-15' });
+  assert.equal(next[0].status, 'deployed');
+  assert.throws(() => expectFix(ledger, { id: 'f9', metric: 'calls', direction: 'up', since: '2026-11-08', days: 7 }), /No finding f9/);
+  assert.throws(() => expectFix(ledger, { id: 'f1', metric: 'vibes', direction: 'up', since: '2026-11-08', days: 7 }), /Unknown metric/);
+  assert.throws(() => expectFix(ledger, { id: 'f1', metric: 'calls', direction: 'sideways', since: '2026-11-08', days: 7 }), /up or down/);
+});
+
+test('ohc learn: reads the adapter, keeps history and ledger, measures what matured and writes the report', async () => {
+  const { root } = tempProject({});
+  const traces = [];
+  for (let i = 0; i < 14; i++) {
+    for (const a of ['c1', 'c2', 'c3']) {
+      const at = `2026-11-${String(i + 1).padStart(2, '0')}T10:00:00Z`;
+      traces.push(call(a, at, 'search'));
+      if (i >= 7) traces.push(call(a, at, 'search'));                 // the fix doubled searches
+      if (i === 13 && a === 'c2') traces.push(call(a, at, 'save', { error: 'Quill lost note 4' }));
+    }
+  }
+  writeFileSync(`${root}/usage.mjs`, `export const readUsage = () => (${JSON.stringify({ windowDays: 14, traces })});`);
+  writeFileSync(`${root}/harness.config.json`, JSON.stringify({ learning: { usage: { module: 'usage.mjs', timeZone: 'UTC' } } }));
+  const ohc = async (...argv) => {
+    const said = [];
+    const code = await run(argv, { config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) }, now: new Date('2026-11-15T08:00:00Z') });
+    return { code, text: said.join('\n') };
+  };
+  assert.equal((await ohc('--add', 'Searches are rare', '--sign', 'tool:search')).code, 0);
+  assert.equal((await ohc('--expect', 'f1', '--metric', 'tool:search', '--direction', 'up', '--since', '2026-11-08', '--days', '7')).code, 0);
+  const r = await ohc();
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /2026-11-14/);
+  assert.match(r.text, /f1 .*better/);
+  assert.match(r.text, /new error.*Quill lost note N/i);
+  const ledger = readFileSync(`${root}/harness/learning/ledger.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(ledger[0].status, 'measured');
+  assert.equal(ledger[0].verdict.verdict, 'better');
+  assert.equal(ledger[1].sign, 'error:Quill lost note N');
+  const history = JSON.parse(readFileSync(`${root}/harness/learning/history.json`, 'utf8'));
+  assert.equal(Object.keys(history).length, 14);
+  assert.ok(!('2026-11-15' in history));
+  assert.ok(existsSync(`${root}/reports/learning.md`));
+  assert.doesNotMatch(readFileSync(`${root}/harness/learning/history.json`, 'utf8'), /@/, 'counts and aliases only');
+});
+
+test('ohc learn with no usage adapter could not measure', async () => {
+  const { root } = tempProject({});
+  const code = await run([], { config: loadConfig({ cwd: root }), out: { log: () => {}, error: () => {} } });
+  assert.equal(code, 2);
+});
+
+test('the report puts regressions first and says every alert, the fixes waiting and the open findings', async () => {
+  const { reportText, summary } = await import('../src/learning/report.mjs');
+  const waitingFix = { id: 'f3', title: 'search', status: 'deployed', hypothesis: { metric: 'tool:search', direction: 'up', since: '2026-11-01', days: 7, check: '2026-11-08' } };
+  const r = {
+    day: '2026-11-08', today: '2026-11-09',
+    counts: { calls: 3, connects: 1, accounts: ['c1'], tools: { search: 2, save: 1 }, errors: { boom: { n: 1, accounts: ['c1'] } }, kinds: {} },
+    alerts: { newErrors: [{ gist: 'boom', n: 1, accounts: 1 }, { gist: 'bang', n: 2, accounts: 2 }], drops: [{ metric: 'calls', value: 3, median: 20 }], stopped: ['c2', 'c4'] },
+    opened: [], regressions: [{ id: 'f1', title: 'boom', regressed: '2026-11-08' }],
+    measured: [{ id: 'f2', title: 'rare', hypothesis: { metric: 'calls' }, verdict: { verdict: 'too little data', why: 'a day of a window is missing' } },
+      { id: 'f4', title: 'slow', hypothesis: { metric: 'calls' }, verdict: { verdict: 'same', before: 4, after: 4.2 } }],
+    ledger: [{ id: 'f5', title: 'open one', status: 'open', seen: { first: '2026-11-01', last: '2026-11-08' } }, waitingFix],
+  };
+  const lines = summary(r, 'reports/learning.md');
+  assert.equal(lines[0], '2026-11-08: 3 calls from 1 accounts, 1 connects, 1 errors.');
+  assert.equal(lines[1], 'REGRESSION f1 boom: back on 2026-11-08 after its fix.');
+  assert.ok(lines.includes('measured f2 rare: too little data (a day of a window is missing)'));
+  assert.ok(lines.includes('measured f4 slow: same (calls 4 → 4.2 a day)'));
+  assert.ok(lines.includes('new error (1, 1 account): boom'));
+  assert.ok(lines.includes('new error (2, 2 accounts): bang'));
+  assert.ok(lines.includes('drop: calls 3 against a median of 20 over the 7 days before'));
+  assert.ok(lines.includes('stopped calling after using it daily: c2, c4'));
+  assert.equal(lines.at(-1), '1 open findings, 1 fixes waiting to be measured. Report: reports/learning.md');
+  const text = reportText(r);
+  assert.match(text, /^# Usage of 2026-11-08/);
+  assert.match(text, /- f3 search: tool:search up, measured from 2026-11-08 \(a day of its window is not in yet\)/);
+  assert.match(text, /- f5 open one \(seen 2026-11-01 to 2026-11-08\)/);
+  assert.match(text, /\| search \| 2 \|\n\| save \| 1 \|/);
+  const empty = reportText({ ...r, counts: undefined, regressions: [], measured: [], alerts: { newErrors: [], drops: [], stopped: [] }, ledger: [] });
+  assert.match(empty, /2026-11-08: no usage read for this day\./);
+  assert.match(empty, /## Fixes waiting to be measured\n\n- None\./);
+  assert.doesNotMatch(empty, /Calls by tool/);
+  assert.doesNotMatch(reportText({ ...r, today: '2026-11-07' }), /not in yet/);
+});

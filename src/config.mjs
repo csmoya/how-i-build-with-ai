@@ -57,6 +57,10 @@ export const DEFAULTS = {
   differential: { calls: null, seed: null, runs: 50, base: 'origin/main' },
   scenarios: { dir: 'harness/scenarios', seed: null, writeTools: [], history: 'harness/scenarios/history.jsonl', outDir: 'reports/scenarios',
     model: 'sonnet', runs: 3, jobs: 4, timeoutSeconds: 300, dropAlert: 0.2 },
+  // learning: usage is the adapter (eventModel.usage when null); history keeps one day of counts per date, ledger one
+  // finding per line, out the report. minAccounts, change: when a fix gets a verdict; drop, minMedian, dailyOf: the alerts.
+  learning: { usage: null, history: 'harness/learning/history.json', ledger: 'harness/learning/ledger.jsonl', out: 'reports/learning.md',
+    minAccounts: 3, change: 0.2, drop: 0.5, minMedian: 4, dailyOf: 5 },
   // trace: { module, export, nameArg } names the tool dispatcher to wrap; tools: { module, export } the tool list.
   // goldenTests is the test file that calls goldenTests(); adapter exports fresh() → { tool(name, args) } for the examiner;
   // examiner: { cli: 'claude' | 'codex', model, timeoutSeconds } is the coding agent you already use, run locally.

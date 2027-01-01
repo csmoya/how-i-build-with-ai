@@ -115,6 +115,7 @@ checked live. `OHC_AGENT_HOOK=off` turns it off; Codex asks you to trust it firs
 | `ohc mutation-changed` | No | No |
 | `ohc metrics` (the trend line) | No | No |
 | `ohc numbers` (taken back, rework and time to main, from Git) | No | No |
+| `ohc learn` (the daily loop over real usage) | No | No |
 | Full mutation run, `ohc scenarios` | No | No |
 | `ohc event-model --examine`, `--approve`, `--red`, `--ost`, `--read-usage`, `--risk`, `--delta`; `ohc cases` | No | No |
 
@@ -1225,6 +1226,48 @@ window; a merge counts as one.
 It sets no threshold and fails nothing: it exits 0 when it could measure, and 2 outside a Git repository, in a shallow clone (the history is cut off), without the
 base branch (`branches.base`, or `--base`) or when any Git read fails: a read that failed is never shown as a zero. Reading every landed commit with `git blame` took about twenty seconds for a hundred
 commits here, so it is not in the pre-push hook.
+
+### Learn: a daily loop over real usage
+
+Reading yesterday's usage by hand takes a few minutes. What takes longer is around it: a throwaway script to read it
+again, and no record of what was found the day before. So a failure seen one week comes back the next and nobody
+notices, and a fix ships with no one saying what it should move or when to look. `ohc learn` keeps that record:
+
+```bash
+ohc learn                                                   # yesterday, in learning.usage.timeZone
+ohc learn --add "Nobody finds search" --sign tool:search    # a finding that is a behaviour, not an error
+ohc learn --expect f4 --metric tool:search --direction up --since 2026-11-08 --days 7
+ohc learn --drop f2 --why "an old client; it upgrades on its own"
+```
+
+```text
+2026-11-14: 9 calls from 3 accounts, 0 connects, 1 errors.
+REGRESSION f2 Quill lost note N: back on 2026-11-14 after its fix.
+measured f1 Searches are rare: better (tool:search 3 → 6 a day)
+new error (1, 1 account): Quill lost note N
+2 open findings, 0 fixes waiting to be measured. Report: reports/learning.md
+```
+
+Quill's numbers, invented. Each run:
+
+- **Counts every finished day the adapter returns**, in your time zone, and keeps them in `learning.history`: calls,
+  connects, distinct accounts, calls per tool, errors grouped by their gist (numbers folded, so `note 41` and `note 12`
+  are one failure) and any other event kind. Counts and aliases only: the history goes into git. The day still running is never stored.
+- **Carries a ledger** in `learning.ledger`, one finding per line. An error never seen before opens a finding. One seen
+  after its fix went out is a **regression**, and comes first.
+- **Measures each fix once its window closes.** `--expect` writes the hypothesis before the fix ships: the metric
+  (`calls`, `connects`, `accounts`, `errors`, `tool:<name>`, `error:<gist>`, `kind:<name>`), where it should go and
+  from which deploy day. When the window after it is complete, the mean of the window before and the one after give
+  **better**, **same** (under 20 % either way, `learning.change`) or **worse**. With a day missing, or fewer than
+  `learning.minAccounts` accounts in a window, the verdict is **too little data**, and it says so instead of
+  concluding. With a handful of accounts, that is the verdict you will see most.
+- **Raises the alerts** of the day: a new error, calls or accounts under half the median of the 7 days before (only
+  with a median of 4 or more), and accounts that called on 5 of those 7 days and not on this one.
+
+The adapter is the one `--read-usage` and `--delta` call (see [Delta against real usage](#delta-against-real-usage)),
+set in `learning.usage` or taken from `eventModel.usage`. Here a call event may also carry `error`, the message of a
+failed call, and any event may carry another `kind`, which `kind:<name>` counts. It never edits code, and it calls no
+model: proposing a fix and choosing it stay with a person. It exits 0, and 2 with no adapter.
 
 ## What I learned building it
 
