@@ -17,8 +17,9 @@ export const STATUSES = ['open', 'deployed', 'measured', 'dropped'];
 
 const localDay = (at, timeZone) => new Date(at).toLocaleDateString('sv-SE', { timeZone });
 export const shiftDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-// Numbers in a message are ids and counts: folded, the same failure reads as one gist.
-export const gistOf = (message) => String(message).replace(/\d+/g, 'N').replace(/\s+/g, ' ').trim().slice(0, 100);
+// Numbers in a message are ids and counts (n12, d3 or 41), and a list of them is one; a list of ids at the end goes, closed or cut off by a server that truncates messages. Folded, the same failure reads as one gist.
+export const gistOf = (message) => String(message).replace(/\b[A-Za-z]?\d+\b/g, 'N').replace(/N(?:, N)+/g, 'N').replace(/\s+/g, ' ').trim()
+  .replace(/\s*\(N\)?\.?$/, '').slice(0, 100);
 const emptyDay = () => ({ calls: 0, connects: 0, accounts: new Set(), tools: {}, errors: {}, kinds: {} });
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 
@@ -85,7 +86,7 @@ export function alertsFor(history, d, given = {}) {
 const nextId = (ledger) => `f${Math.max(0, ...ledger.map((f) => Number(String(f.id).slice(1)) || 0)) + 1}`;
 
 // The errors of a day against the ledger. An error with no finding opens one; a finding seen again moves its last date;
-// one seen after its fix went out (deployed or measured) is a regression and is marked with the day it came back.
+// one seen on or after the day its fix went out (deployed or measured) is a regression, marked with the day it came back.
 export function updateLedger(ledger, today, d) {
   const next = ledger.map((f) => ({ ...f }));
   const opened = [], regressions = [];
@@ -100,7 +101,8 @@ export function updateLedger(ledger, today, d) {
     }
     f.seen = { first: f.seen?.first || d, last: d };
     f.accounts = e.accounts.length;
-    if (f.status === 'deployed' || f.status === 'measured') { f.regressed = d; regressions.push(f); }
+    const out = (f.status === 'deployed' || f.status === 'measured') && (f.hypothesis?.since || '') <= d;
+    if (out) { f.regressed = d; regressions.push(f); }
   }
   return { ledger: next, opened, regressions };
 }

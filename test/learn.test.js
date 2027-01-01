@@ -31,6 +31,16 @@ test('dailyCounts: one entry per local day, with calls, connects, accounts, tool
   assert.deepEqual(d4.kinds, { offer: 1 });
 });
 
+test('gistOf folds numbers, one-letter ids and lists of them, so the same failure reads as one gist', async () => {
+  const { gistOf } = await import('../src/learning/learn.mjs');
+  assert.equal(gistOf('No note with those ids (n4).'), 'No note with those ids');
+  assert.equal(gistOf('No note with those ids (d2, d3, l14).'), 'No note with those ids');
+  assert.equal(gistOf('No note with those ids (d2, d3, d4, l1'), 'No note with those ids', 'a list the server cut off');
+  assert.equal(gistOf('Note 4 (of project 7) is gone'), 'Note N (of project N) is gone');
+  assert.equal(gistOf('Timed out after 30 s\n  on  project 7'), 'Timed out after N s on project N');
+  assert.equal(gistOf('x'.repeat(150)).length, 100);
+});
+
 test('addDays keeps the history and never stores the day still running', () => {
   const history = { '2026-11-01': { calls: 9 } };
   const next = addDays(history, { '2026-11-01': { calls: 3 }, '2026-11-02': { calls: 4 }, '2026-11-03': { calls: 1 } }, '2026-11-03');
@@ -66,6 +76,16 @@ test('updateLedger: a new error opens a finding; one seen again moves its last d
   assert.equal(ledger.find((f) => f.id === 'f2').accounts, 2);
   assert.deepEqual(ledger.find((f) => f.id === 'f3'), { id: 'f3', sign: 'error:fresh', title: 'fresh', status: 'open', seen: { first: '2026-11-08', last: '2026-11-08' }, accounts: 1 });
   assert.deepEqual(r.opened.map((f) => f.id), ['f3']);
+});
+
+test('an error on a day before the fix went out is not a regression: reading an old day again must not raise one', () => {
+  const ledger = [{ id: 'f1', sign: 'error:boom', title: 'boom', status: 'deployed', seen: { first: '2026-11-01', last: '2026-11-07' },
+    hypothesis: { metric: 'error:boom', direction: 'down', since: '2026-11-08', days: 7, check: '2026-11-15' } }];
+  const today = day(1, ['c1'], { boom: { n: 1, accounts: ['c1'] } });
+  const before = updateLedger(ledger, today, '2026-11-07');
+  assert.deepEqual(before.regressions, []);
+  assert.equal(before.ledger[0].regressed, undefined);
+  assert.deepEqual(updateLedger(ledger, today, '2026-11-08').regressions.map((f) => f.id), ['f1']);
 });
 
 test('metricOf reads calls, connects, accounts, errors, one tool, one error and one kind', () => {
