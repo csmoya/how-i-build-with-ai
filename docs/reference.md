@@ -1244,30 +1244,37 @@ ohc learn --drop f2 --why "an old client; it upgrades on its own"
 2026-11-14: 9 calls from 3 accounts, 0 connects, 1 errors.
 REGRESSION f2 Quill lost note N: back on 2026-11-14 after its fix.
 measured f1 Searches are rare: better (tool:search 3 → 6 a day)
-new error (1, 1 account): Quill lost note N
+new error (1, 1 account): Sync timed out after N s
 2 open findings, 0 fixes waiting to be measured. Report: reports/learning.md
 ```
 
 Quill's numbers, invented. Each run:
 
-- **Counts every finished day the adapter returns**, in your time zone, and keeps them in `learning.history`: calls,
-  connects, distinct accounts, calls per tool, errors grouped by their gist (numbers folded, so `note 41` and `note 12`
-  are one failure) and any other event kind. Counts and aliases only: the history goes into git. The day still running is never stored.
-- **Carries a ledger** in `learning.ledger`, one finding per line. An error never seen before opens a finding. One seen
-  after its fix went out is a **regression**, and comes first.
+- **Counts every whole day of the read**, in your time zone, and keeps them in `learning.history`: calls, connects,
+  distinct accounts, calls per tool, errors grouped by their gist (numbers folded, so `note 41` and `note 12` are one
+  failure, and a list of ids at the end goes) and any other event kind. The adapter says `windowDays`, how far back it
+  read: the first day of that window is read from its middle and is not stored, nor is the day still running. A whole
+  day with no usage is stored as zeros, so a fall to nothing is a zero and not a gap.
+- **Carries a ledger** in `learning.ledger`, one finding per line, written by ohc (comment lines are not kept; an id
+  twice stops every edit). Every stored day since the last run is read against it, so a day nobody ran is not skipped.
+  An error with no finding opens one. One seen on a day after its fix went out is a **regression**, and comes first;
+  the deploy day itself mixes before and after, so it does not count.
 - **Measures each fix once its window closes.** `--expect` writes the hypothesis before the fix ships: the metric
   (`calls`, `connects`, `accounts`, `errors`, `tool:<name>`, `error:<gist>`, `kind:<name>`), where it should go and
-  from which deploy day. When the window after it is complete, the mean of the window before and the one after give
-  **better**, **same** (under 20 % either way, `learning.change`) or **worse**. With a day missing, or fewer than
-  `learning.minAccounts` accounts in a window, the verdict is **too little data**, and it says so instead of
-  concluding. With a handful of accounts, that is the verdict you will see most.
+  from which deploy day, over equal windows of whole days. When the window after it is complete, the two windows give
+  **better**, **same** (a change under 20 % either way, `learning.change`, compared in whole counts so the edge is
+  exact) or **worse**. With a day missing, fewer than `learning.minAccounts` accounts in a window, or fewer than
+  `learning.minEvents` (10) events of the metric in both windows together, the verdict is **too little data**, and it
+  says so instead of concluding. With a handful of accounts, that is the verdict you will see most.
 - **Raises the alerts** of the day: a new error, calls or accounts under half the median of the 7 days before (only
-  with a median of 4 or more), and accounts that called on 5 of those 7 days and not on this one.
+  when those 7 days are stored and their median is 4 or more), and accounts that called on 5 of those 7 days and not on this one.
 
 The adapter is the one `--read-usage` and `--delta` call (see [Delta against real usage](#delta-against-real-usage)),
 set in `learning.usage` or taken from `eventModel.usage`. Here a call event may also carry `error`, the message of a
-failed call, and any event may carry another `kind`, which `kind:<name>` counts. It never edits code, and it calls no
-model: proposing a fix and choosing it stay with a person. It exits 0, and 2 with no adapter.
+failed call, and any event may carry another `kind`, which `kind:<name>` counts. The gist of an error goes into git as
+it is, numbers folded: if your messages can carry a name, an email or what someone typed, send `error: true` and the
+tool is the gist. It never edits code, and it calls no model: proposing a fix and choosing it stay with a person. It
+exits 0; 1 when an edit of the ledger is refused; and 2 with no adapter or when the adapter fails.
 
 ## What I learned building it
 

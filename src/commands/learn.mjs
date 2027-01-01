@@ -18,7 +18,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseFlags, EXIT, toNumber } from '../args.mjs';
 import { readJsonl } from '../jsonl.mjs';
-import { dailyCounts, addDays, alertsFor, updateLedger, measureMatured, expect, shiftDay, gistOf } from '../learning/learn.mjs';
+import { dailyCounts, addDays, alertsFor, updateLedger, ledgerDays, measureMatured, expect, shiftDay, gistOf } from '../learning/learn.mjs';
 import { reportText, summary } from '../learning/report.mjs';
 
 const OPTIONS = { day: { type: 'string' }, add: { type: 'string' }, sign: { type: 'string' }, expect: { type: 'string' },
@@ -26,12 +26,19 @@ const OPTIONS = { day: { type: 'string' }, add: { type: 'string' }, sign: { type
   drop: { type: 'string' }, why: { type: 'string' } };
 
 const localDay = (date, timeZone) => date.toLocaleDateString('sv-SE', { timeZone });
-const readLedger = (file) => (existsSync(file) ? readJsonl(file) : []);
+// The ledger is written by ohc: comment lines are not kept. One id twice would make an edit change both, so it stops.
+function readLedger(file) {
+  const ledger = existsSync(file) ? readJsonl(file) : [];
+  const twice = ledger.map((f) => f.id).find((id, i, ids) => ids.indexOf(id) !== i);
+  if (twice) throw new Error(`${twice} appears twice in ${file}: give one of them another id by hand.`);
+  return ledger;
+}
 function write(file, text) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); }
 const ledgerText = (ledger) => ledger.map((f) => JSON.stringify(f)).join('\n') + (ledger.length ? '\n' : '');
 
 function edit(flags, ledger, today) {
-  if (flags.add) {
+  if (flags.add !== undefined) {
+    if (!flags.add.trim()) throw new Error('--add needs a title: what was found, in a sentence.');
     if (!flags.sign) throw new Error('--add needs --sign: what the finding is seen by (error:<gist>, tool:<name>, or a metric).');
     const sign = flags.sign.startsWith('error:') ? `error:${gistOf(flags.sign.slice(6))}` : flags.sign;
     const id = `f${Math.max(0, ...ledger.map((f) => Number(String(f.id).slice(1)) || 0)) + 1}`;
@@ -47,9 +54,9 @@ function edit(flags, ledger, today) {
   return { ledger: ledger.map((f) => (f.id === flags.drop ? { ...f, status: 'dropped', why: flags.why } : f)), said: `${flags.drop} dropped.` };
 }
 
-function editLedger(flags, ledger, today, file, out) {
+function editLedger(flags, file, today, out) {
   try {
-    const r = edit(flags, ledger, today);
+    const r = edit(flags, readLedger(file), today);
     write(file, ledgerText(r.ledger));
     out.log(r.said);
     return EXIT.ok;
@@ -64,20 +71,30 @@ export async function run(argv, { config, out, now = new Date() }) {
   const timeZone = usage?.timeZone || 'UTC';
   const today = localDay(now, timeZone);
   const ledgerFile = config.at(l.ledger);
-  const ledger = readLedger(ledgerFile);
-  if (flags.add || flags.expect || flags.drop) return editLedger(flags, ledger, today, ledgerFile, out);
-  return learnDay({ config, usage, timeZone, today, day: flags.day, ledger, ledgerFile, out });
+  if (flags.add !== undefined || flags.expect || flags.drop) return editLedger(flags, ledgerFile, today, out);
+  try {
+    return await learnDay({ config, usage, timeZone, today, day: flags.day, ledgerFile, out });
+  } catch (e) { out.error(`Could not measure: ${e.message}`); return EXIT.notMeasured; }
 }
 
-async function learnDay({ config, usage, timeZone, today, day: asked, ledger, ledgerFile, out }) {
+async function learnDay({ config, usage, timeZone, today, day: asked, ledgerFile, out }) {
   const l = config.learning;
   if (!usage?.module) { out.error('No usage adapter: set learning.usage { module, export, timeZone } (see docs/reference.md#learn-a-daily-loop-over-real-usage).'); return EXIT.notMeasured; }
   const read = await (await import(pathToFileURL(config.at(usage.module)).href))[usage.export || 'readUsage']();
   const historyFile = config.at(l.history);
-  const history = addDays(existsSync(historyFile) ? JSON.parse(readFileSync(historyFile, 'utf8')) : {}, dailyCounts(read.traces || [], timeZone), today);
+  const before = existsSync(historyFile) ? JSON.parse(readFileSync(historyFile, 'utf8')) : {};
+  const history = addDays(before, dailyCounts(read.traces || [], timeZone), today, read.windowDays);
   const day = asked || shiftDay(today, -1);
   const alerts = alertsFor(history, day, l);
-  const found = updateLedger(ledger, history[day], day);
+  // Read after the adapter, which can take a while: an --add or --expect made meanwhile is not lost.
+  /** @type {{ ledger: any[], opened: any[], regressions: any[] }} */
+  const found = { ledger: readLedger(ledgerFile), opened: [], regressions: [] };
+  for (const d of ledgerDays(before, history, day)) {
+    const r = updateLedger(found.ledger, history[d], d);
+    found.ledger = r.ledger;
+    found.opened.push(...r.opened);
+    found.regressions.push(...r.regressions);
+  }
   const measured = measureMatured(found.ledger, history, l);
   write(historyFile, JSON.stringify(history, null, 1) + '\n');
   write(ledgerFile, ledgerText(measured.ledger));

@@ -12,14 +12,17 @@
 // over equal windows of `days` before and after; check is the first day the after window is complete.
 
 const DAY_MS = 86400e3;
-export const DEFAULTS = { minAccounts: 3, change: 0.2, drop: 0.5, minMedian: 4, dailyOf: 5 };
+export const DEFAULTS = { minAccounts: 3, minEvents: 10, change: 0.2, drop: 0.5, minMedian: 4, dailyOf: 5 };
 export const STATUSES = ['open', 'deployed', 'measured', 'dropped'];
 
 const localDay = (at, timeZone) => new Date(at).toLocaleDateString('sv-SE', { timeZone });
 export const shiftDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
-// Numbers in a message are ids and counts (n12, d3 or 41), and a list of them is one; a list of ids at the end goes, closed or cut off by a server that truncates messages. Folded, the same failure reads as one gist.
-export const gistOf = (message) => String(message).replace(/\b[A-Za-z]?\d+\b/g, 'N').replace(/N(?:, N)+/g, 'N').replace(/\s+/g, ' ').trim()
-  .replace(/\s*\(N\)?\.?$/, '').slice(0, 100);
+// Numbers in a message are ids and counts (n12, d3 or 41), and a list of them is one; a list of one-letter ids at the
+// end goes, closed or cut off by a server that truncates messages. Folded, the same failure reads as one gist.
+// shortcut: every number folds, so two HTTP statuses in the same words read as one gist; keep them apart in the adapter if that matters.
+export const gistOf = (message) => String(message).replace(/\s*\([A-Za-z]\d+(?:,\s*[A-Za-z]\d*)*\)?\.?\s*$/, '')
+  .replace(/\b[A-Za-z]?\d+\b/g, 'N').replace(/N(?:, N)+/g, 'N').replace(/\s+/g, ' ').trim().slice(0, 100);
+export const zeroDay = () => ({ calls: 0, connects: 0, accounts: [], tools: {}, errors: {}, kinds: {} });
 const emptyDay = () => ({ calls: 0, connects: 0, accounts: new Set(), tools: {}, errors: {}, kinds: {} });
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 
@@ -49,10 +52,13 @@ export function dailyCounts(traces, timeZone) {
   return Object.fromEntries(Object.entries(days).map(([k, d]) => [k, plainDay(d)]));
 }
 
-// New days overwrite old ones (a later read sees the whole day); the day still running is never stored.
-export function addDays(history, days, today) {
+// Only the whole days of the read are stored: from the day after its first (which a window of windowDays read from now
+// starts in the middle of) to yesterday. A whole day with no usage is stored as zeros, so it is a zero and not a gap.
+/** @param {Record<string, any>} history @param {Record<string, any>} days @param {string} today @param {number | undefined} windowDays */
+export function addDays(history, days, today, windowDays) {
+  if (windowDays === undefined || !(windowDays > 1)) throw new Error('The adapter must say windowDays: how many days back it read.');
   const next = { ...history };
-  for (const [d, counts] of Object.entries(days)) if (d < today) next[d] = counts;
+  for (let i = 1; i < windowDays; i++) { const d = shiftDay(today, -i); next[d] = days[d] || zeroDay(); }
   return Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -83,10 +89,28 @@ export function alertsFor(history, d, given = {}) {
   return { newErrors, drops, stopped };
 }
 
+// The days to read against the ledger: every stored day after the last one the history had, so a day nobody ran is
+// still read; on a first run, or for a day asked for again, only that day.
+export function ledgerDays(before, after, day) {
+  const last = Object.keys(before).sort().at(-1);
+  if (!last || day <= last) return [day];
+  return Object.keys(after).filter((d) => d > last && d <= day).sort();
+}
+
 const nextId = (ledger) => `f${Math.max(0, ...ledger.map((f) => Number(String(f.id).slice(1)) || 0)) + 1}`;
 
 // The errors of a day against the ledger. An error with no finding opens one; a finding seen again moves its last date;
-// one seen on or after the day its fix went out (deployed or measured) is a regression, marked with the day it came back.
+// one seen after the day its fix went out (deployed or measured; that day mixes before and after) is a regression.
+// A finding seen on day d: its dates only widen, and it regressed when d is after its fix went out.
+function seenAgain(f, d, e) {
+  const last = f.seen?.last || d;
+  f.seen = { first: [f.seen?.first || d, d].sort()[0], last: [last, d].sort()[1] };
+  if (d >= last) f.accounts = e.accounts.length;
+  const back = (f.status === 'deployed' || f.status === 'measured') && (f.hypothesis?.since || '') < d;
+  if (back) f.regressed = d;
+  return back;
+}
+
 export function updateLedger(ledger, today, d) {
   const next = ledger.map((f) => ({ ...f }));
   const opened = [], regressions = [];
@@ -99,10 +123,7 @@ export function updateLedger(ledger, today, d) {
       opened.push(f);
       continue;
     }
-    f.seen = { first: f.seen?.first || d, last: d };
-    f.accounts = e.accounts.length;
-    const out = (f.status === 'deployed' || f.status === 'measured') && (f.hypothesis?.since || '') <= d;
-    if (out) { f.regressed = d; regressions.push(f); }
+    if (seenAgain(f, d, e)) regressions.push(f);
   }
   return { ledger: next, opened, regressions };
 }
@@ -123,10 +144,11 @@ const windowOf = (from, days) => Array.from({ length: days }, (_, i) => shiftDay
 
 // A fix against its hypothesis, in equal windows before and after its deploy day. null while the after window is not
 // complete; "too little data" when a day is missing or fewer than minAccounts accounts called in either window.
-function tooLittle(history, windows, minAccounts) {
+function tooLittle(history, windows, o, sums) {
   if (!windows.every((w) => w.every((k) => history[k]))) return 'a day of a window is missing';
   const accounts = (w) => new Set(w.flatMap((k) => history[k].accounts)).size;
-  return Math.min(...windows.map(accounts)) < minAccounts ? `fewer than ${minAccounts} accounts in a window` : null;
+  if (Math.min(...windows.map(accounts)) < o.minAccounts) return `fewer than ${o.minAccounts} accounts in a window`;
+  return sums(windows[0]) + sums(windows[1]) < o.minEvents ? `fewer than ${o.minEvents} events in both windows` : null;
 }
 
 /** @param {any} finding @param {Record<string, any>} history @param {Partial<typeof DEFAULTS>} [o] */
@@ -137,14 +159,15 @@ export function verdictOf(finding, history, o = {}) {
   const last = shiftDay(h.since, h.days - 1);
   if (!history[last]) return null;
   const opts = { ...DEFAULTS, ...o };
-  const why = tooLittle(history, [before, after], opts.minAccounts);
+  const sum = (w) => w.reduce((n, k) => n + metricOf(history[k], h.metric), 0);
+  const why = tooLittle(history, [before, after], opts, sum);
   if (why) return { verdict: 'too little data', on: last, why };
-  const mean = (w) => w.reduce((n, k) => n + metricOf(history[k], h.metric), 0) / w.length;
-  const b = mean(before), a = mean(after);
-  const change = b === 0 ? (a === 0 ? 0 : 1) : (a - b) / b;
-  const signed = h.direction === 'down' ? -change : change;
-  const verdict = Math.abs(change) < opts.change ? 'same' : signed > 0 ? 'better' : 'worse';
-  return { verdict, on: last, before: round(b), after: round(a), change: round(change) };
+  // Equal windows: the sums compare like the means, in whole numbers, so the edge of `change` is exact.
+  const b = sum(before), a = sum(after);
+  const moved = b === 0 ? a > 0 : Math.abs(a - b) >= opts.change * b - 1e-9;
+  const up = a > b;
+  const verdict = !moved ? 'same' : up === (h.direction === 'up') ? 'better' : 'worse';
+  return { verdict, on: last, before: round(b / h.days), after: round(a / h.days), change: b === 0 ? null : round((a - b) / b) };
 }
 const round = (x) => Math.round(x * 100) / 100;
 
@@ -168,7 +191,7 @@ export function expect(ledger, { id, metric, direction, since, days }) {
   if (!ledger.some((f) => f.id === id)) throw new Error(`No finding ${id} in the ledger.`);
   metricOf({ calls: 0, connects: 0, accounts: [], tools: {}, errors: {}, kinds: {} }, metric);
   if (!['up', 'down'].includes(direction)) throw new Error('--direction is up or down: where the metric should go.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || !(days > 0)) throw new Error('--since is the deploy day (YYYY-MM-DD) and --days a window of whole days.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || !Number.isInteger(days) || days < 1) throw new Error('--since is the deploy day (YYYY-MM-DD) and --days a window of whole days.');
   const hypothesis = { metric, direction, since, days, check: shiftDay(since, days) };
   return ledger.map((f) => (f.id === id ? { ...f, status: 'deployed', hypothesis, verdict: undefined } : f));
 }
