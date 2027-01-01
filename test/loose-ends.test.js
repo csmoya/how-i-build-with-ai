@@ -653,3 +653,45 @@ test('a file written outside a sparse checkout is still measured', async () => {
   write('docs/guide.md', 'changed\n');
   assert.equal((await hook(root, config(), 'Stop')).code, 2);
 });
+
+// Idea from cookout's nudge (Matt Pocock): a thread quiet for days asks "close it, or follow up?", and stays open only
+// for a named pending item. Here an overdue item is put to the person as that choice, and following up names what it
+// still waits on.
+test('an overdue item is followed up by id: a new date and what it still waits on, same id and since', async () => {
+  const { close, ends, root, commit } = repository();
+  await close('--left', 'send the guide to the directory', '--who', 'person', '--until', '2027-01-02', '--chat', 'chat-1', '--today', '2026-12-29');
+  commit();
+  const f = await close('--follow', 'l1', '--until', '2027-01-09', '--why', 'waiting on the directory to reopen submissions', '--chat', 'chat-2', '--today', '2027-01-04');
+  assert.equal(f.code, 0, f.text);
+  assert.match(f.text, /^l1 followed up: send the guide to the directory · person's move until 2027-01-09 · waits on: waiting on the directory to reopen submissions/);
+  const file = JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'));
+  assert.deepEqual(file.l1, { what: 'send the guide to the directory', who: 'person', until: '2027-01-09', since: '2026-12-29', chat: 'chat-1', waits: 'waiting on the directory to reopen submissions', follows: 1 });
+  commit();
+  assert.equal((await ends('--today', '2027-01-05')).code, 0);
+});
+
+test('a follow-up needs what the item waits on, a later day and an item on record', async () => {
+  const { close } = repository();
+  await close('--left', 'check the replies', '--who', 'agent', '--until', '2027-01-02', '--chat', 'chat-1', '--today', '2026-12-29');
+  assert.match((await close('--follow', 'l1', '--until', '2027-01-09', '--chat', 'c', '--today', '2027-01-04')).text, /--why/);
+  assert.match((await close('--follow', 'l1', '--until', '2027-01-04', '--why', 'x', '--chat', 'c', '--today', '2027-01-04')).text, /after today/);
+  assert.match((await close('--follow', 'l9', '--until', '2027-01-09', '--why', 'x', '--chat', 'c', '--today', '2027-01-04')).text, /no l9/);
+});
+
+test('the session start puts each overdue item to the person as close it or follow it up, leaning towards closing', async () => {
+  const { root, config, write, commit } = repository();
+  write('harness/loose-ends.json', JSON.stringify({ l1: { what: 'x', who: 'person', until: '2020-01-01', chat: 'x' } }));
+  commit();
+  const start = await hook(root, config(), 'SessionStart', { source: 'startup' });
+  assert.match(start.context, /close it \(`ohc close --done <id>/);
+  assert.match(start.context, /follow it up \(`ohc close --follow <id> --until YYYY-MM-DD --why "what it still waits on"`\)/);
+  assert.match(start.context, /Lean towards closing/);
+});
+
+test('loose-ends ends with the same choice when something is overdue, and not otherwise', async () => {
+  const { close, ends, commit } = repository();
+  await close('--left', 'x', '--who', 'person', '--until', '2027-01-02', '--chat', 'c', '--today', '2026-12-29');
+  commit();
+  assert.doesNotMatch((await ends('--today', '2027-01-01')).text, /follow it up/);
+  assert.match((await ends('--today', '2027-01-03')).text, /Each overdue one: close it .*or follow it up/);
+});

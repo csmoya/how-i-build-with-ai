@@ -588,12 +588,14 @@ Branches are half of what a chat leaves behind. The other half is not in Git: "t
 chat that simply stops says nothing at all. Silence reads the same as "done".
 
 With `agentHook.closure` on, a turn that changed the working tree since the chat last spoke about it ends with one
-question: what is left? The agent answers with `ohc close`, in one of three ways:
+question: what is left? The agent answers with `ohc close`, in one of three ways (a fourth, `--follow`, re-dates an item
+already on record):
 
 ```bash
 ohc close --nothing                                                    # Git checks it
 ohc close --left "try the sign-up with a real account" --who person --until 2027-01-05
 ohc close --done l3 --why "merged in 3ad91c3"
+ohc close --follow l4 --until 2027-01-09 --why "the directory reopens submissions on the 8th"
 ```
 
 - **`--nothing`** is a claim about this chat, so it is checked: it is refused while this tree has files in no commit,
@@ -605,8 +607,13 @@ ohc close --done l3 --why "merged in 3ad91c3"
   written and the chat it came from. The same text said again is the same item, with the newer owner and date.
 - **`--done`** removes an item and needs `--why`; the id, the text, the reason and the day are kept in the chat's
   record inside `.git`, so a person can check it was finished.
+- **`--follow`** keeps an item open past its date only for something named that it still waits on: it needs `--why`
+  and an `--until` after today, keeps the id, owner and day written, and stores `waits` and how many times it was put
+  off (`follows`). When anything is overdue, the start of a chat and `ohc loose-ends` put each one as a choice: close
+  it or follow it up, leaning towards closing (the idea is cookout's nudge: a quiet thread asks "close it, or follow
+  up?").
 
-Exactly one of the three per call. The chat is `--chat`; left out, Codex's `CODEX_SESSION_ID` (the id its hooks get,
+Exactly one of the four per call. The chat is `--chat`; left out, Codex's `CODEX_SESSION_ID` (the id its hooks get,
 shared with its subagents) or `CODEX_THREAD_ID`, then Claude Code's `CLAUDE_CODE_SESSION_ID`, and with neither the
 call is refused (the question at the end of the turn always names the chat). Outside a Git repository nothing is
 written. Everything is read and checked before anything is written, and a close that fails after writing the items (it
