@@ -99,7 +99,21 @@ npx -y -p github:csmoya/how-i-build-with-ai ohc only-here
 [`INSTALL.md`](INSTALL.md) to your agent: it is written for Claude Code or Codex, and says where to stop and ask you. This is not a coding
 agent and does not replace one: it checks what whichever agent you use has written.
 
-**New in 0.4.0: the review on the other model, and lessons kept as code.** A change written with Claude Code was
+**New in 0.5.0: a daily loop over real usage that remembers.** Every day I read yesterday's usage, found
+something, fixed it, and never checked whether the fix worked: each day started from zero, with a new throwaway script.
+[`ohc learn`](docs/reference.md#learn-a-daily-loop-over-real-usage) keeps the same counts every day (calls, accounts,
+errors by gist, tools) and a ledger of findings that carries over. An error never seen opens a finding. A fix goes out
+with its hypothesis written first (which metric moves, which way, from which day), and once its window has closed,
+`learn` compares it with the same number of days before: better, same, worse, or too little data, which is what a
+handful of users gives you most days and it says so instead of guessing. A finding that comes back after its fix is a
+regression, at the top of the report. With `learning.model` it also reviews your event model before each day: commits
+to the code since the model last changed, and tools in use that the model never names. Either one keeps a loose end
+open until someone updates the model. It calls no model and edits nothing: choosing the fix stays with you.
+Also in 0.5.0: [`ohc numbers`](docs/reference.md#numbers-what-the-history-of-the-base-says) reads from Git how much
+work was taken back or redone and how long it took to reach main, and `ohc close --follow` keeps an overdue loose end
+open only for something named that it still waits on.
+
+**In 0.4.0: the review on the other model, and lessons kept as code.** A change written with Claude Code was
 reviewed by Claude too. `review.verifier` now puts Codex (or Claude, the other way round) on every finding, and a
 finding fails the change only when the other model reproduces it. Two things an agent kept getting wrong became checks
 instead of reminders: the agent hook refuses removing the worktree the shell stands in and a bare `sleep`, and
