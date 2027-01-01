@@ -17,14 +17,20 @@ function lines(r) {
   return out;
 }
 
+const s = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const modelLine = (m) => (m.behind
+  ? `event model is behind: ${s(m.commits.length, 'commit')} to the code since it changed${m.since ? ` on ${m.since}` : ''}; tools it never names: ${m.unknown.join(', ') || 'none'}. Update ${m.file} and commit it.`
+  : `event model is up to date with the code and the usage (${m.file}).`);
+const modelSection = (m) => (m ? ['## Event model', '', `- ${modelLine(m)}`, ...m.commits.map((c) => `  - ${c}`), ''] : []);
+
 export function summary(r, file) {
-  return [...lines(r), `${open(r.ledger).length} open findings, ${waiting(r.ledger, r.today).length} fixes waiting to be measured. Report: ${file}`];
+  return [...(r.model ? [modelLine(r.model)] : []), ...lines(r), `${open(r.ledger).length} open findings, ${waiting(r.ledger, r.today).length} fixes waiting to be measured. Report: ${file}`];
 }
 
 export function reportText(r) {
   const c = r.counts;
   const tools = c ? Object.entries(c.tools).sort((a, b) => b[1] - a[1]).map(([t, n]) => `| ${t} | ${n} |`) : [];
-  return [`# Usage of ${r.day}`, '', ...lines(r).map((l) => `- ${l}`), '',
+  return [`# Usage of ${r.day}`, '', ...modelSection(r.model), ...lines(r).map((l) => `- ${l}`), '',
     '## Fixes waiting to be measured', '', ...(waiting(r.ledger, r.today).map((l) => `- ${l}`).join('\n') || '- None.').split('\n'), '',
     '## Open findings', '', ...(open(r.ledger).map((f) => `- ${f.id} ${f.title} (seen ${f.seen.first} to ${f.seen.last})`).join('\n') || '- None.').split('\n'), '',
     ...(tools.length ? ['## Calls by tool', '', '| tool | calls |', '|---|---|', ...tools, ''] : [])].join('\n');

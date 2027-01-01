@@ -11,6 +11,9 @@
 //                                      deploy day, over equal windows. Marks the finding deployed.
 //   ohc learn --drop <id> --why "..."  a finding that will not be worked on, with the reason
 //
+// With learning.model set it reviews the event model first: commits to learning.code since the model last changed, and
+// tools used in the window it never names. While either is there a loose end stays open for the agent to update it.
+//
 // The adapter is learning.usage { module, export, timeZone }, or eventModel.usage when learning has none: the same
 // readUsage that --read-usage and --delta call. It returns aliases, never emails. Exit 0, or 2 with no adapter.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -20,6 +23,7 @@ import { parseFlags, EXIT, toNumber } from '../args.mjs';
 import { readJsonl } from '../jsonl.mjs';
 import { dailyCounts, addDays, alertsFor, updateLedger, ledgerDays, measureMatured, expect, shiftDay, gistOf } from '../learning/learn.mjs';
 import { reportText, summary } from '../learning/report.mjs';
+import { modelReview, keepModelLoose } from '../learning/model.mjs';
 
 const OPTIONS = { day: { type: 'string' }, add: { type: 'string' }, sign: { type: 'string' }, expect: { type: 'string' },
   metric: { type: 'string' }, direction: { type: 'string' }, since: { type: 'string' }, days: { type: 'string' },
@@ -77,6 +81,15 @@ export async function run(argv, { config, out, now = new Date() }) {
   } catch (e) { out.error(`Could not measure: ${e.message}`); return EXIT.notMeasured; }
 }
 
+function reviewModel(config, history, today) {
+  const l = config.learning;
+  if (!l.model) return null;
+  const tools = [...new Set(Object.values(history).flatMap((d) => Object.keys(d.tools || {})))];
+  const review = modelReview({ root: config.root, file: l.model, code: l.code, tools });
+  keepModelLoose(config, review, today);
+  return review;
+}
+
 async function learnDay({ config, usage, timeZone, today, day: asked, ledgerFile, out }) {
   const l = config.learning;
   if (!usage?.module) { out.error('No usage adapter: set learning.usage { module, export, timeZone } (see docs/reference.md#learn-a-daily-loop-over-real-usage).'); return EXIT.notMeasured; }
@@ -96,9 +109,10 @@ async function learnDay({ config, usage, timeZone, today, day: asked, ledgerFile
     found.regressions.push(...r.regressions);
   }
   const measured = measureMatured(found.ledger, history, l);
+  const model = reviewModel(config, history, today);
   write(historyFile, JSON.stringify(history, null, 1) + '\n');
   write(ledgerFile, ledgerText(measured.ledger));
-  const result = { day, counts: history[day], alerts, opened: found.opened, regressions: found.regressions, measured: measured.measured, ledger: measured.ledger, today };
+  const result = { day, counts: history[day], alerts, opened: found.opened, regressions: found.regressions, measured: measured.measured, ledger: measured.ledger, today, model };
   write(config.at(l.out), reportText(result));
   for (const line of summary(result, l.out)) out.log(line);
   return EXIT.ok;

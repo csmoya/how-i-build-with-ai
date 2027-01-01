@@ -1268,6 +1268,11 @@ Quill's numbers, invented. Each run:
   says so instead of concluding. With a handful of accounts, that is the verdict you will see most.
 - **Raises the alerts** of the day: a new error, calls or accounts under half the median of the 7 days before (only
   when those 7 days are stored and their median is 4 or more), and accounts that called on 5 of those 7 days and not on this one.
+- **Reviews the event model first**, when `learning.model` names its file: the commits to `learning.code` (`['src']`)
+  since the model last changed, and the tools used in the stored days that the model never names in quotes. Either one
+  puts the model as behind at the top of the report, and keeps one loose end open for the agent: update the model and
+  commit it. The next learn that finds it up to date removes that loose end; nobody closes it by hand. It never edits
+  the model: what changed in the business is for whoever updates it to write.
 
 The adapter is the one `--read-usage` and `--delta` call (see [Delta against real usage](#delta-against-real-usage)),
 set in `learning.usage` or taken from `eventModel.usage`. Here a call event may also carry `error`, the message of a

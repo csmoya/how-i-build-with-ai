@@ -257,3 +257,39 @@ test('the report puts regressions first and says every alert, the fixes waiting 
   assert.doesNotMatch(empty, /Calls by tool/);
   assert.doesNotMatch(reportText({ ...r, today: '2026-11-07' }), /not in yet/);
 });
+
+test('ohc learn reviews the event model first and keeps a loose end while it is behind the code or the usage', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdirSync } = await import('node:fs');
+  const { root } = tempProject({});
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+  git('init', '-q');
+  mkdirSync(`${root}/src`, { recursive: true });
+  writeFileSync(`${root}/model.js`, "slices: [{ tools: ['search'] }]\n");
+  writeFileSync(`${root}/src/app.js`, 'one\n');
+  const at = '2026-11-14T10:00:00Z';
+  const traces = ['c1', 'c2', 'c3'].flatMap((a) => [call(a, at, 'search'), call(a, at, 'save')]);
+  writeFileSync(`${root}/usage.mjs`, `export const readUsage = () => (${JSON.stringify({ windowDays: 15, traces })});`);
+  writeFileSync(`${root}/harness.config.json`, JSON.stringify({ learning: { usage: { module: 'usage.mjs', timeZone: 'UTC' }, model: 'model.js', code: ['src'] } }));
+  git('add', '-A'); git('commit', '-qm', 'model');
+  writeFileSync(`${root}/src/app.js`, 'two\n');
+  git('commit', '-qam', 'Save drafts');
+  const ohc = async () => {
+    const said = [];
+    const code = await run([], { config: loadConfig({ cwd: root }), out: { log: (m) => said.push(m), error: (m) => said.push(m) }, now: new Date('2026-11-15T08:00:00Z') });
+    return { code, text: said.join('\n') };
+  };
+  const behind = await ohc();
+  assert.equal(behind.code, 0, behind.text);
+  assert.match(behind.text, /event model is behind: 1 commit .*; tools it never names: save/);
+  assert.match(readFileSync(`${root}/reports/learning.md`, 'utf8'), /## Event model[\s\S]*Save drafts[\s\S]*save/);
+  const ends = () => Object.values(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8'))).map((i) => i.what);
+  assert.deepEqual(ends(), ['Update the event model (model.js) to the code and the usage ohc learn found, and commit it']);
+  await ohc();
+  assert.equal(ends().length, 1, 'the same loose end, not a second one');
+  writeFileSync(`${root}/model.js`, "slices: [{ tools: ['search', 'save'] }]\n");
+  git('commit', '-qam', 'Model: save');
+  const upToDate = await ohc();
+  assert.match(upToDate.text, /event model is up to date/);
+  assert.deepEqual(ends(), []);
+});
