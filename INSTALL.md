@@ -11,8 +11,8 @@ Run these from the project root and tell the person what they say:
 ```bash
 node --version   # needs 22 or later
 git rev-parse --show-toplevel
-npx -y -p github:csmoya/how-i-build-with-ai#v0.4.1 ohc only-here
-npx -y -p github:csmoya/how-i-build-with-ai#v0.4.1 ohc complexity
+npx -y -p github:csmoya/how-i-build-with-ai#v0.4.2 ohc only-here
+npx -y -p github:csmoya/how-i-build-with-ai#v0.4.2 ohc complexity
 ```
 
 `only-here` lists work that exists only on this computer. If it lists anything, say so before you change a file.
@@ -20,7 +20,7 @@ npx -y -p github:csmoya/how-i-build-with-ai#v0.4.1 ohc complexity
 ## 1. Install the package
 
 ```bash
-npm install -D github:csmoya/how-i-build-with-ai#v0.4.1
+npm install -D github:csmoya/how-i-build-with-ai#v0.4.2
 ```
 
 This changes `package.json` and the lockfile. Ask first if the project has rules about new dependencies.
