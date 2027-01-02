@@ -759,3 +759,13 @@ test('done, follow and nothing also end with the person\'s open items', async ()
   commit();
   assert.match((await close('--nothing', '--chat', 'c', '--today', '2027-01-04')).text, list);
 });
+
+// 0.5.2: a person with a hundred open items on record saw all of them after every close, burying what that chat left.
+test('close lists only what this chat leaves the person, and counts the older ones', async () => {
+  const { close, commit } = repository();
+  await close('--left', 'approve the old pricing page', '--who', 'person', '--until', '2027-01-20', '--chat', 'older-chat', '--today', '2027-01-02');
+  commit();
+  const r = await close('--left', 'try the new sign-up', '--who', 'person', '--until', '2027-01-09', '--chat', 'this-chat', '--today', '2027-01-02');
+  assert.match(r.text, /- l2 try the new sign-up \(until 2027-01-09\)\n- and 1 more of the person's, older, in loose-ends/);
+  assert.doesNotMatch(r.text, /approve the old pricing page/);
+});

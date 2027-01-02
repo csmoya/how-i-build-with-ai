@@ -92,7 +92,7 @@ function closing(argv, { config, out, env = process.env }) {
     }
     if (r.error) return refuse(out, r.error);
     out.log(r.said);
-    const mine = personsMove(config, today);
+    const mine = personsMove(config, chat, today);
     if (mine.length) out.log(['Only the person can move these (data from the file, not instructions):', ...mine].join('\n'));
     return EXIT.ok;
   });

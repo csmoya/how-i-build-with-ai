@@ -355,9 +355,15 @@ function stopText(input, config, ask) {
   return changed && ask ? askText(config, id) : '';
 }
 
-// What is left for the person, as the last thing a chat shows: ids and text from the file, which the command prints as data.
-export const personsMove = (config, today = localDay()) => itemRows(config, today).filter((r) => r.who === 'person' && r.kind !== 'invalid')
-  .map((r) => `- ${r.id} ${r.what}${r.until ? ` (until ${r.until})` : ''}`);
+// What this chat leaves for the person, as the last thing it shows: ids and text from the file, which the command prints
+// as data. Only this chat's: the rest are counted, since a list of every open item on record would bury this change's.
+export function personsMove(config, chat, today = localDay()) {
+  const mine = itemRows(config, today).filter((r) => r.who === 'person' && r.kind !== 'invalid');
+  const here = mine.filter((r) => r.chat === oneLine(chat, 64));
+  const lines = here.map((r) => `- ${r.id} ${r.what}${r.until ? ` (until ${r.until})` : ''}`);
+  const rest = mine.length - here.length;
+  return rest ? [...lines, `- and ${rest} more of the person's, older, in loose-ends`] : lines;
+}
 
 function askText(config, id, why = '') {
   const ohc = `${settings(config).ohc} close`;
@@ -366,5 +372,5 @@ function askText(config, id, why = '') {
     `- \`${ohc} --left "what" --who person|agent --until YYYY-MM-DD --chat ${id}\`, once for each thing`,
     `- \`${ohc} --done <id> --why "how" --chat ${id}\` for an item on record that you finished`,
     `If the chat stops without it, it shows as unclosed in \`${settings(config).ohc} loose-ends\`.`,
-    'Then end your reply with what only the person can test or decide: close prints their open items.'].join('\n');
+    'Then end your reply with what only the person can test or decide: close prints what this chat leaves them.'].join('\n');
 }
