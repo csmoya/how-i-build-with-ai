@@ -1,0 +1,129 @@
+{
+  "fingerprints": {
+    "close.asked": "18f1a852ee1d",
+    "close.model-asked": "84dbd05ed72b",
+    "close.model-quiet": "09c426f850a9",
+    "close.nothing-checked": "afe05560ecd0",
+    "close.only-this-chat": "65fa8fd54d80",
+    "done.needs-how": "912371888ed3",
+    "follow.names-wait": "f1b7a6318ca2",
+    "start.agent-picks-up": "1e16e4de8e0a",
+    "start.counts-only": "48229c5fd54f",
+    "start.model-behind": "1a5435d9dcc8",
+    "start.model-named": "7a80ebae14e2",
+    "start.person-choice": "3286c43979e5"
+  },
+  "approved": {
+    "start.counts-only": {
+      "fingerprint": "48229c5fd54f",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "start.agent-picks-up": {
+      "fingerprint": "1e16e4de8e0a",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "start.person-choice": {
+      "fingerprint": "3286c43979e5",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "close.asked": {
+      "fingerprint": "18f1a852ee1d",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "close.nothing-checked": {
+      "fingerprint": "afe05560ecd0",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "close.only-this-chat": {
+      "fingerprint": "65fa8fd54d80",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "follow.names-wait": {
+      "fingerprint": "f1b7a6318ca2",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "done.needs-how": {
+      "fingerprint": "912371888ed3",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "start.model-named": {
+      "fingerprint": "7a80ebae14e2",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "start.model-behind": {
+      "fingerprint": "1a5435d9dcc8",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "close.model-asked": {
+      "fingerprint": "84dbd05ed72b",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    },
+    "close.model-quiet": {
+      "fingerprint": "09c426f850a9",
+      "by": "Carlos Moya",
+      "at": "2027-01-02"
+    }
+  },
+  "red": {
+    "start.model-named": {
+      "fingerprint": "7a80ebae14e2",
+      "at": "2027-01-02T10:12:22.214Z"
+    },
+    "start.model-behind": {
+      "fingerprint": "1a5435d9dcc8",
+      "at": "2027-01-02T10:12:23.242Z"
+    },
+    "close.model-asked": {
+      "fingerprint": "84dbd05ed72b",
+      "at": "2027-01-02T10:12:24.219Z"
+    },
+    "close.model-quiet": {
+      "fingerprint": "09c426f850a9",
+      "at": "2027-01-02T10:12:25.164Z"
+    },
+    "start.counts-only": {
+      "fingerprint": "48229c5fd54f",
+      "at": "2027-01-02T10:12:25.789Z"
+    },
+    "start.agent-picks-up": {
+      "fingerprint": "1e16e4de8e0a",
+      "at": "2027-01-02T10:12:26.257Z"
+    },
+    "start.person-choice": {
+      "fingerprint": "3286c43979e5",
+      "at": "2027-01-02T10:12:26.713Z"
+    },
+    "close.asked": {
+      "fingerprint": "18f1a852ee1d",
+      "at": "2027-01-02T10:12:27.271Z"
+    },
+    "close.nothing-checked": {
+      "fingerprint": "afe05560ecd0",
+      "at": "2027-01-02T10:12:27.677Z"
+    },
+    "close.only-this-chat": {
+      "fingerprint": "65fa8fd54d80",
+      "at": "2027-01-02T10:12:28.249Z"
+    },
+    "follow.names-wait": {
+      "fingerprint": "f1b7a6318ca2",
+      "at": "2027-01-02T10:12:28.921Z"
+    },
+    "done.needs-how": {
+      "fingerprint": "912371888ed3",
+      "at": "2027-01-02T10:12:29.366Z"
+    }
+  },
+  "asked": {}
+}

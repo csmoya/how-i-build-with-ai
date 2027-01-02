@@ -1,0 +1,9 @@
+{
+  "_": "ohc's own event model (loose ends), apart from the example's. ohc event-model --config harness/event-model/loose-ends.config.json",
+  "eventModel": {
+    "model": "loose-ends.js",
+    "fingerprints": "loose-ends.fingerprints.json",
+    "features": "features",
+    "goldenTests": "../../test/loose-ends-model.test.js"
+  }
+}

@@ -60,6 +60,7 @@ step stryker-ranges node bin/ohc.mjs stryker-ranges
 step retrieval node bin/ohc.mjs retrieval
 step discovery node bin/ohc.mjs discovery
 step event-model node bin/ohc.mjs event-model
+step event-model-loose-ends node bin/ohc.mjs event-model --config harness/event-model/loose-ends.config.json
 step english node bin/ohc.mjs english
 
 # Private terms from a list that stays on this machine, in what this push sends to this remote (ohc private). 1 blocks;
