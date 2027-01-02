@@ -738,3 +738,24 @@ test('the question at the end of a turn asks to end the reply with the person\'s
   write('src/code.mjs', 'two\n');
   assert.match((await hook(root, config(), 'Stop')).message, /end your reply with what only the person can test or decide/);
 });
+
+test('with only the person\'s overdue items, the start does not tell the chat to pick anything up', async () => {
+  const { root, config, write, commit } = repository();
+  write('harness/loose-ends.json', JSON.stringify({ l1: { what: 'x', who: 'person', until: '2020-01-01', chat: 'x' } }));
+  commit();
+  const context = (await hook(root, config(), 'SessionStart', { source: 'startup' })).context;
+  assert.match(context, /Put the person's overdue ones to them/);
+  assert.doesNotMatch(context, /The agent's overdue ones/);
+});
+
+test('done, follow and nothing also end with the person\'s open items', async () => {
+  const { close, commit } = repository();
+  await close('--left', 'decide the price', '--who', 'person', '--until', '2027-01-09', '--chat', 'c', '--today', '2027-01-02');
+  await close('--left', 'rerun the eval', '--who', 'agent', '--until', '2027-01-03', '--chat', 'c', '--today', '2027-01-02');
+  commit();
+  const list = /Only the person can move these[^\n]*\n- l1 decide the price \(until 2027-01-09\)/;
+  assert.match((await close('--follow', 'l2', '--until', '2027-01-10', '--why', 'waits on the new baseline', '--chat', 'c', '--today', '2027-01-04')).text, list);
+  assert.match((await close('--done', 'l2', '--why', 'ran it', '--chat', 'c', '--today', '2027-01-04')).text, list);
+  commit();
+  assert.match((await close('--nothing', '--chat', 'c', '--today', '2027-01-04')).text, list);
+});
