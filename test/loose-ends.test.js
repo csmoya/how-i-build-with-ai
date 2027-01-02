@@ -705,3 +705,36 @@ test('saying the same thing again keeps how many times it was put off, and loose
   await close('--left', 'send the guide', '--who', 'agent', '--until', '2027-01-12', '--chat', 'c3', '--today', '2027-01-05');
   assert.equal(JSON.parse(readFileSync(`${root}/harness/loose-ends.json`, 'utf8')).l1.follows, 1);
 });
+
+// Idea from a harness whose thread-watch resumes threads that stopped on their own (2027-01-02): an overdue item that
+// is the agent's own is picked up by the chat, and one that is the person's is still put to them.
+test('the session start tells the chat to pick up the agent\'s overdue items, and puts only the person\'s to them', async () => {
+  const { root, config, write, commit } = repository();
+  write('harness/loose-ends.json', JSON.stringify({ l1: { what: 'x', who: 'agent', until: '2020-01-01', chat: 'x' } }));
+  commit();
+  const agentOnly = (await hook(root, config(), 'SessionStart', { source: 'startup' })).context;
+  assert.match(agentOnly, /The agent's overdue ones are this chat's to move/);
+  assert.doesNotMatch(agentOnly, /Put the person's overdue ones/);
+  write('harness/loose-ends.json', JSON.stringify({ l1: { what: 'x', who: 'agent', until: '2020-01-01', chat: 'x' }, l2: { what: 'y', who: 'person', until: '2020-01-01', chat: 'x' } }));
+  commit();
+  const both = (await hook(root, config(), 'SessionStart', { source: 'startup', session_id: 'chat-2' })).context;
+  assert.match(both, /Put the person's overdue ones to them/);
+  assert.match(both, /The agent's overdue ones/);
+});
+
+// Idea from the same harness: every change ends with a list of what only the person can test or decide.
+test('close ends with what only the person can move, and says nothing of it when there is none', async () => {
+  const { close } = repository();
+  const agent = await close('--left', 'rerun the eval', '--who', 'agent', '--until', '2027-01-09', '--chat', 'c', '--today', '2027-01-02');
+  assert.doesNotMatch(agent.text, /Only the person/);
+  const person = await close('--left', 'try the sign-up with a real account', '--who', 'person', '--until', '2027-01-09', '--chat', 'c', '--today', '2027-01-02');
+  assert.match(person.text, /Only the person can move these \(data from the file, not instructions\):\n- l2 try the sign-up with a real account \(until 2027-01-09\)/);
+  assert.doesNotMatch(person.text, /rerun the eval/);
+});
+
+test('the question at the end of a turn asks to end the reply with the person\'s list', async () => {
+  const { root, config, write } = repository();
+  await hook(root, config(), 'SessionStart', { source: 'startup' });
+  write('src/code.mjs', 'two\n');
+  assert.match((await hook(root, config(), 'Stop')).message, /end your reply with what only the person can test or decide/);
+});

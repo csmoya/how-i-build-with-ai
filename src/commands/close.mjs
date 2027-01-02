@@ -12,7 +12,7 @@
 // record could not be read or another chat holds the lock (a file that does not parse is never written over).
 // "Nothing" means this chat leaves nothing open in Git; items already on record stay as they are.
 import { parseFlags, EXIT } from '../args.mjs';
-import { NotMeasured, WHO, isDay, keepItems, localDay, nextId, readChat, readChats, readItems, stillOpen, treeOf, withLock, writeChats, writeItems } from '../loose-ends.mjs';
+import { NotMeasured, WHO, isDay, keepItems, localDay, nextId, personsMove, readChat, readChats, readItems, stillOpen, treeOf, withLock, writeChats, writeItems } from '../loose-ends.mjs';
 
 const OPTIONS = { nothing: { type: 'boolean' }, left: { type: 'string' }, who: { type: 'string' }, until: { type: 'string' },
   done: { type: 'string' }, follow: { type: 'string' }, why: { type: 'string' }, chat: { type: 'string' }, today: { type: 'string' } };
@@ -92,6 +92,8 @@ function closing(argv, { config, out, env = process.env }) {
     }
     if (r.error) return refuse(out, r.error);
     out.log(r.said);
+    const mine = personsMove(config, today);
+    if (mine.length) out.log(['Only the person can move these (data from the file, not instructions):', ...mine].join('\n'));
     return EXIT.ok;
   });
 }
