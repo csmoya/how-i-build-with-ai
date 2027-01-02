@@ -10,7 +10,7 @@ Feature: Follow up
     Scenario: follow.names-wait
       Given An overdue item
       When It is followed up
-      Then It needs a later day and what it still waits on, and keeps its id
+      Then It needs a day after its current date and what it still waits on, and keeps its id
 
     @golden @approved
     Scenario: done.needs-how

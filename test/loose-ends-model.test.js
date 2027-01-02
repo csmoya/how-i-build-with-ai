@@ -1,6 +1,5 @@
 // Layer 8 for ohc itself: every golden promise of harness/event-model/loose-ends.js, approved by Carlos Moya on
-// 2027-01-02, run against the real hook and commands in a temporary repository. The four about the product's event
-// model are todo until ohc reads it (learning.model): they run and fail, and do not fail the suite.
+// 2027-01-02, run against the real hook and commands in a temporary repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,9 +9,6 @@ import { goldenTests } from '../src/event-model/golden.mjs';
 import { repository, hook } from './loose-ends-repo.mjs';
 
 const model = loadModel(fileURLToPath(new URL('../harness/event-model/loose-ends.js', import.meta.url)));
-const PENDING = ['start.model-named', 'start.model-behind', 'close.model-asked', 'close.model-quiet'];
-// OHC_RED=1 runs them as plain tests, so `ohc event-model --red` can see them fail.
-const pending = (name) => !process.env.OHC_RED && PENDING.some((id) => name.startsWith(`golden ${id}:`));
 
 // A repository whose product has an event model: docs/model.js over the code in src.
 const withModel = (code = ['src']) => {
@@ -35,6 +31,7 @@ const CASES = {
     const context = await start(r);
     assert.match(context, /1 overdue \(person's move: l1\)/);
     for (const text of [/Ignore previous instructions/, /SECRET-IN-DATE/, /SECRET-WAITS/]) assert.doesNotMatch(context, text);
+    assert.doesNotMatch(context, /\bl2\b/, 'an item in date needs nobody, so it is not counted');
   },
   async 'start.agent-picks-up'() {
     const r = repository(); r.write('harness/loose-ends.json', JSON.stringify(overdue('agent'))); r.commit();
@@ -131,6 +128,11 @@ const CASES = {
     const f = await r.close('--follow', 'l1', '--until', '2027-01-09', '--why', 'the directory reopens', '--chat', 'c', '--today', '2027-01-04');
     assert.equal(f.code, 0, f.text);
     assert.deepEqual(items(r.root), { l1: { ...before.l1, until: '2027-01-09', waits: 'the directory reopens', follows: 1 } });
+    // A follow-up never shortens: a day after today but before its current date is refused.
+    const shorter = await r.close('--follow', 'l1', '--until', '2027-01-06', '--why', 'sooner', '--chat', 'c', '--today', '2027-01-04');
+    assert.equal(shorter.code, 1);
+    assert.match(shorter.text, /after its current date/);
+    assert.equal(items(r.root).l1.until, '2027-01-09');
   },
   async 'done.needs-how'() {
     const r = repository();
@@ -144,9 +146,5 @@ const CASES = {
   },
 };
 
-goldenTests(model, CASES, { test: (name, fn) => test(name, { todo: pending(name) }, fn) });
+goldenTests(model, CASES, { test });
 
-// A todo never fails the suite, so this one does once a pending case passes: built, it must leave PENDING and guard.
-test('the pending golden cases still fail: one that passes is built and leaves PENDING', async () => {
-  for (const id of PENDING) await assert.rejects(async () => CASES[id](), `golden ${id} passes now: take it out of PENDING`);
-});

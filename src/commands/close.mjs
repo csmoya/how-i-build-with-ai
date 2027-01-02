@@ -42,7 +42,7 @@ function done(flags, config) {
 }
 
 // Following up keeps an item open only for something named that it still waits on (cookout's nudge: close it, or
-// follow up). Same id, owner and since; a later day, what it waits on, and how many times it was put off.
+// follow up). Same id, owner and since; a day after today and after its current date, what it waits on, and how many times it was put off.
 function follow(flags, config, today) {
   const items = readItems(config);
   if (!Object.hasOwn(items, flags.follow)) return { error: `close: there is no ${flags.follow} in the loose ends.` };
@@ -50,6 +50,8 @@ function follow(flags, config, today) {
   if (!waits) return { error: 'close: --follow needs --why: what the item still waits on, named.' };
   if (!isDay(flags.until) || flags.until <= today) return { error: 'close: --follow needs --until YYYY-MM-DD, a day after today.' };
   const item = items[flags.follow];
+  // A follow-up never shortens: an item in date keeps at least the day it had.
+  if (isDay(item.until) && flags.until <= item.until) return { error: `close: --follow needs --until after its current date, ${item.until}.` };
   writeItems(config, { ...items, [flags.follow]: { ...item, until: flags.until, waits, follows: (Number(item.follows) || 0) + 1 } });
   return { said: `${flags.follow} followed up: ${item.what} · ${item.who}'s move until ${flags.until} · waits on: ${waits}. Commit it with the work.` };
 }

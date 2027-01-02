@@ -6,16 +6,16 @@
     "close.nothing-checked": "afe05560ecd0",
     "close.only-this-chat": "65fa8fd54d80",
     "done.needs-how": "912371888ed3",
-    "follow.names-wait": "f1b7a6318ca2",
+    "follow.names-wait": "1f15efc7745d",
     "start.agent-picks-up": "1e16e4de8e0a",
-    "start.counts-only": "48229c5fd54f",
+    "start.counts-only": "acbd073af221",
     "start.model-behind": "1a5435d9dcc8",
-    "start.model-named": "7a80ebae14e2",
+    "start.model-named": "ab7f96d496e1",
     "start.person-choice": "3286c43979e5"
   },
   "approved": {
     "start.counts-only": {
-      "fingerprint": "48229c5fd54f",
+      "fingerprint": "acbd073af221",
       "by": "Carlos Moya",
       "at": "2027-01-02"
     },
@@ -45,7 +45,7 @@
       "at": "2027-01-02"
     },
     "follow.names-wait": {
-      "fingerprint": "f1b7a6318ca2",
+      "fingerprint": "1f15efc7745d",
       "by": "Carlos Moya",
       "at": "2027-01-02"
     },
@@ -55,7 +55,7 @@
       "at": "2027-01-02"
     },
     "start.model-named": {
-      "fingerprint": "7a80ebae14e2",
+      "fingerprint": "ab7f96d496e1",
       "by": "Carlos Moya",
       "at": "2027-01-02"
     },
@@ -77,8 +77,8 @@
   },
   "red": {
     "start.model-named": {
-      "fingerprint": "7a80ebae14e2",
-      "at": "2027-01-02T10:12:22.214Z"
+      "fingerprint": "ab7f96d496e1",
+      "at": "2027-01-02T10:31:51.302Z"
     },
     "start.model-behind": {
       "fingerprint": "1a5435d9dcc8",
@@ -93,8 +93,8 @@
       "at": "2027-01-02T10:12:25.164Z"
     },
     "start.counts-only": {
-      "fingerprint": "48229c5fd54f",
-      "at": "2027-01-02T10:12:25.789Z"
+      "fingerprint": "acbd073af221",
+      "at": "2027-01-02T10:30:01.302Z"
     },
     "start.agent-picks-up": {
       "fingerprint": "1e16e4de8e0a",
@@ -117,8 +117,8 @@
       "at": "2027-01-02T10:12:28.249Z"
     },
     "follow.names-wait": {
-      "fingerprint": "f1b7a6318ca2",
-      "at": "2027-01-02T10:12:28.921Z"
+      "fingerprint": "1f15efc7745d",
+      "at": "2027-01-02T10:29:51.376Z"
     },
     "done.needs-how": {
       "fingerprint": "912371888ed3",

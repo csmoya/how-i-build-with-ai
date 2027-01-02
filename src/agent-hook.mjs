@@ -24,6 +24,7 @@ import { loadConfig } from './config.mjs';
 import { COMMANDS } from './cli.mjs';
 import { inspect, settings } from './branches.mjs';
 import { closureAtStart, closureAtStop, oneLine } from './loose-ends.mjs';
+import { productModelAtStart, productModelAtStop } from './product-model.mjs';
 
 // Gates that run in well under a second on the example and need no network, model or key.
 export const FAST_GATES = ['english', 'discovery', 'complexity', 'retrieval', 'event-model', 'permissions', 'stryker-ranges'];
@@ -300,7 +301,7 @@ export function atStart(input, config) {
   if (head) m.seen['(base)'] = head;
   if (m) m.seen[BRANCHES_AT_START] = localBranches(config.root);
   m?.keep();
-  const context = [branchesLeftBehind(config), closureAtStart(input, config)].filter(Boolean).join('\n\n');
+  const context = [branchesLeftBehind(config), closureAtStart(input, config), productModelAtStart(config, Boolean(head ?? git(config.root, 'rev-parse', 'HEAD')))].filter(Boolean).join('\n\n');
   return context ? { ...QUIET, context } : QUIET;
 }
 
@@ -461,7 +462,9 @@ export function atStop(input, config, { run = runCommand } = {}) {
     return { ...QUIET, tell: [stillRed(failed, rounds), missing, closing.tell].filter(Boolean).join('\n') };
   }
   const closing = closureAtStop(input, config);
-  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closing.ask].filter(Boolean);
+  // The product's model is asked about only in a turn that is asked what is left, so a quiet turn stays quiet.
+  const model = closing.ask ? productModelAtStop(config, changedSince(config.root, memory(config.root)?.seen['(base)'])) : '';
+  const first = input.stop_hook_active ? [] : [...changedBehind(config).map(behindText(baseOf(config))), ...branchLeftOpen(config), closing.ask, model].filter(Boolean);
   const said = [...first, ...failed.flatMap((r) => [`\`${r.command}\` fails at the end of the turn:`, ...tail(r)])];
   const answer = said.length ? { code: HOOK_BLOCK, message: said.join('\n') } : QUIET;
   const tell = [missing, closing.tell].filter(Boolean).join('\n');
