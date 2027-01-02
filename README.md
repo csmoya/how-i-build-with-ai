@@ -123,6 +123,7 @@ In 0.4.1, `--config` after `--` belongs to the command `ohc untouched` runs, so 
 In 0.4.2, an overdue loose end asks to be closed or followed: `ohc close --follow <id> --until D --why W` moves its date only by saying what it still waits on, and `ohc loose-ends` shows it.
 
 In 0.5.1, at the start of a chat, an overdue loose end that is the agent's own is picked up by that chat once the person's request is done, and only the person's are put to them; `ohc close` ends with what that chat leaves the person (0.5.2: only that chat's, the older ones counted), and the question at the end of a turn asks the agent to end its reply with it.
+In 0.5.3, `ohc learn` counts calls by client and names the accounts that removed at least half of what they wrote over 7 days (what the product wrote for them may be what they did not want kept), and its event model review no longer counts merges nor code left out of the model on purpose (`learning.outside`).
 
 **In 0.3.2: loose ends in Codex too.** At the end of a turn that changed files, Claude Code and Codex both ask the
 chat to say what it leaves ([how to wire both](docs/agent-hook.md)). Ten rounds of an outside review by Codex found more

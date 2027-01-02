@@ -4,7 +4,8 @@
 // from one day to the next, and measures a fix once its window has passed.
 //
 // A day of counts: { calls, connects, accounts: [alias], tools: { tool: n }, errors: { gist: { n, accounts: [alias] } },
-// kinds: { kind: n } }. Aliases only, as the adapter gives them: the history goes into git.
+// kinds: { kind: n }, clients?: { client: n }, writes?: { alias: { written, removed } } }. A call may carry `client` (the
+// assistant it came from); a `write` or `remove` event may carry `n`, how many things it wrote or removed (1 if not). Aliases only, as the adapter gives them: the history goes into git.
 //
 // A finding: { id, sign, title, status, seen: { first, last }, accounts?, regressed?, hypothesis?, verdict? }.
 // sign is what it is seen by ('error:<gist>', 'tool:<name>', or a metric); status is open, deployed, measured or dropped.
@@ -12,7 +13,7 @@
 // over equal windows of `days` before and after; check is the first day the after window is complete.
 
 const DAY_MS = 86400e3;
-export const DEFAULTS = { minAccounts: 3, minEvents: 10, change: 0.2, drop: 0.5, minMedian: 4, dailyOf: 5 };
+export const DEFAULTS = { minAccounts: 3, minEvents: 10, change: 0.2, drop: 0.5, minMedian: 4, dailyOf: 5, minWritten: 3 };
 export const STATUSES = ['open', 'deployed', 'measured', 'dropped'];
 
 const localDay = (at, timeZone) => new Date(at).toLocaleDateString('sv-SE', { timeZone });
@@ -23,15 +24,22 @@ export const shiftDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DA
 export const gistOf = (message) => String(message).replace(/\s*\([A-Za-z]\d+(?:,\s*[A-Za-z]\d*)*\)?\.?\s*$/, '')
   .replace(/\b[A-Za-z]?\d+\b/g, 'N').replace(/N(?:, N)+/g, 'N').replace(/\s+/g, ' ').trim().slice(0, 100);
 export const zeroDay = () => ({ calls: 0, connects: 0, accounts: [], tools: {}, errors: {}, kinds: {} });
-const emptyDay = () => ({ calls: 0, connects: 0, accounts: new Set(), tools: {}, errors: {}, kinds: {} });
+const emptyDay = () => ({ calls: 0, connects: 0, accounts: new Set(), tools: {}, errors: {}, kinds: {}, clients: {}, writes: {} });
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
+
+const WRITES = { write: 'written', remove: 'removed' };
+function countOther(d, account, e) {
+  bump(d.kinds, e.kind);
+  if (Object.hasOwn(WRITES, e.kind)) bump(d.writes[account] ||= { written: 0, removed: 0 }, WRITES[e.kind], Number(e.n) || 1);
+}
 
 function countEvent(d, account, e) {
   if (e.kind === 'connect') { d.connects++; return; }
-  if (e.kind !== 'call') { bump(d.kinds, e.kind); return; }
+  if (e.kind !== 'call') { countOther(d, account, e); return; }
   d.calls++;
   d.accounts.add(account);
   if (e.tool) bump(d.tools, e.tool);
+  if (e.client) bump(d.clients, e.client);
   if (!e.error) return;
   const g = gistOf(e.error === true ? `${e.tool || 'call'} failed` : e.error);
   const err = (d.errors[g] ||= { n: 0, accounts: new Set() });
@@ -42,7 +50,9 @@ function countEvent(d, account, e) {
 const byAlias = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 function plainDay(d) {
   const errors = Object.fromEntries(Object.entries(d.errors).map(([g, e]) => [g, { n: e.n, accounts: [...e.accounts].sort(byAlias) }]));
-  return { calls: d.calls, connects: d.connects, accounts: [...d.accounts].sort(byAlias), tools: d.tools, errors, kinds: d.kinds };
+  // Only when there are any: a day with none keeps the shape it always had.
+  const extra = { ...(Object.keys(d.clients).length ? { clients: d.clients } : {}), ...(Object.keys(d.writes).length ? { writes: d.writes } : {}) };
+  return { calls: d.calls, connects: d.connects, accounts: [...d.accounts].sort(byAlias), tools: d.tools, errors, kinds: d.kinds, ...extra };
 }
 
 /** @param {{ account: string, events?: any[] }[]} traces @param {string} timeZone */
@@ -66,12 +76,13 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
 const previous = (history, d, n) => Array.from({ length: n }, (_, i) => history[shiftDay(d, -(i + 1))]).filter(Boolean);
 
 // What a person reads first about a day: errors never seen before it, a fall against the median of the 7 days before
-// (only with 7 days and a median worth reading), and accounts that called on most of those days and not on this one.
+// (only with 7 days and a median worth reading), accounts that called on most of those days and not on this one, and
+// accounts that removed most of what they wrote.
 /** @param {Record<string, any>} history @param {string} d @param {Partial<typeof DEFAULTS>} [given] */
 export function alertsFor(history, d, given = {}) {
   const o = { ...DEFAULTS, ...given };
   const today = history[d];
-  if (!today) return { newErrors: [], drops: [], stopped: [] };
+  if (!today) return { newErrors: [], drops: [], stopped: [], removedWrites: [] };
   const earlier = Object.entries(history).filter(([k]) => k < d).map(([, v]) => v);
   const seen = new Set(earlier.flatMap((x) => Object.keys(x.errors || {})));
   const newErrors = Object.entries(today.errors).filter(([g]) => !seen.has(g)).map(([gist, e]) => ({ gist, n: e.n, accounts: e.accounts.length }));
@@ -86,7 +97,19 @@ export function alertsFor(history, d, given = {}) {
   }
   const daysOf = (a) => week.filter((x) => x.accounts.includes(a)).length;
   const stopped = [...new Set(week.flatMap((x) => x.accounts))].filter((a) => daysOf(a) >= o.dailyOf && !today.accounts.includes(a)).sort(byAlias);
-  return { newErrors, drops, stopped };
+  return { newErrors, drops, stopped, removedWrites: removedWrites([today, ...week.slice(0, 6)], o.minWritten) };
+}
+
+// Accounts that removed at least half of what they wrote over the last 7 days (the day and the 6 before): what the
+// product wrote for them may be what they did not want kept. minWritten keeps one write and its undo out.
+function removedWrites(days, minWritten) {
+  const sum = {};
+  for (const d of days) for (const [a, w] of Object.entries(d.writes || {})) {
+    const s = (sum[a] ||= { written: 0, removed: 0 });
+    s.written += w.written; s.removed += w.removed;
+  }
+  return Object.entries(sum).filter(([, s]) => s.written >= minWritten && s.removed * 2 >= s.written)
+    .map(([account, s]) => ({ account, ...s })).sort((a, b) => byAlias(a.account, b.account));
 }
 
 // The days to read against the ledger: every stored day after the last one the history had, so a day nobody ran is

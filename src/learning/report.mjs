@@ -14,6 +14,7 @@ function lines(r) {
   for (const e of r.alerts.newErrors) out.push(`new error (${e.n}, ${e.accounts} account${e.accounts === 1 ? '' : 's'}): ${e.gist}`);
   for (const d of r.alerts.drops) out.push(`drop: ${d.metric} ${d.value} against a median of ${d.median} over the 7 days before`);
   if (r.alerts.stopped.length) out.push(`stopped calling after using it daily: ${r.alerts.stopped.join(', ')}`);
+  if (r.alerts.removedWrites?.length) out.push(`removed most of what it wrote over 7 days: ${r.alerts.removedWrites.map((w) => `${w.account} (${w.written} written, ${w.removed} removed)`).join(', ')}`);
   return out;
 }
 
@@ -29,9 +30,11 @@ export function summary(r, file) {
 
 export function reportText(r) {
   const c = r.counts;
-  const tools = c ? Object.entries(c.tools).sort((a, b) => b[1] - a[1]).map(([t, n]) => `| ${t} | ${n} |`) : [];
+  const rows = (o) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => `| ${t} | ${n} |`);
+  const tools = rows(c?.tools), clients = rows(c?.clients);
   return [`# Usage of ${r.day}`, '', ...modelSection(r.model), ...lines(r).map((l) => `- ${l}`), '',
     '## Fixes waiting to be measured', '', ...(waiting(r.ledger, r.today).map((l) => `- ${l}`).join('\n') || '- None.').split('\n'), '',
     '## Open findings', '', ...(open(r.ledger).map((f) => `- ${f.id} ${f.title} (seen ${f.seen.first} to ${f.seen.last})`).join('\n') || '- None.').split('\n'), '',
-    ...(tools.length ? ['## Calls by tool', '', '| tool | calls |', '|---|---|', ...tools, ''] : [])].join('\n');
+    ...(tools.length ? ['## Calls by tool', '', '| tool | calls |', '|---|---|', ...tools, ''] : []),
+    ...(clients.length ? ['## Calls by client', '', '| client | calls |', '|---|---|', ...clients, ''] : [])].join('\n');
 }

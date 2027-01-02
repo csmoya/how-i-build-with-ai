@@ -8,13 +8,15 @@ import { readItems, writeItems, nextId, withLock } from '../loose-ends.mjs';
 const git = (root, args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim();
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** @param {{ root: string, file: string, code: string[], tools: string[] }} input */
-export function modelReview({ root, file, code, tools }) {
+// A merge is not counted: the commits it brings are, and a branch that updated the model brings that too. `outside` is code
+// left out of the model on purpose (a feature still in trial, say): changes there do not make it behind.
+/** @param {{ root: string, file: string, code: string[], outside?: string[], tools: string[] }} input */
+export function modelReview({ root, file, code, outside = [], tools }) {
   const text = existsSync(`${root}/${file}`) ? readFileSync(`${root}/${file}`, 'utf8') : '';
   const last = git(root, ['log', '-1', '--format=%h %cs', '--', file]).split(' ');
   // A model never committed: every commit to the code counts as after it.
   const range = last[0] ? [`${last[0]}..HEAD`] : ['HEAD'];
-  const commits = git(root, ['log', '--format=%h %cs %s', ...range, '--', ...code, `:(exclude)${file}`]).split('\n').filter(Boolean);
+  const commits = git(root, ['log', '--no-merges', '--format=%h %cs %s', ...range, '--', ...code, `:(exclude)${file}`, ...outside.map((o) => `:(exclude)${o}`)]).split('\n').filter(Boolean);
   const unknown = tools.filter((t) => !new RegExp(`['"\`]${escape(t)}['"\`]`).test(text)).sort();
   return { file, since: last[1] || null, commits, unknown, behind: commits.length > 0 || unknown.length > 0 };
 }

@@ -293,3 +293,66 @@ test('ohc learn reviews the event model first and keeps a loose end while it is 
   assert.match(upToDate.text, /event model is up to date/);
   assert.deepEqual(ends(), []);
 });
+
+test('event model review: a merge of a branch that already updated the model, and code kept outside, do not make it behind', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdirSync } = await import('node:fs');
+  const { modelReview } = await import('../src/learning/model.mjs');
+  const { root } = tempProject({});
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  mkdirSync(`${root}/src`, { recursive: true });
+  writeFileSync(`${root}/model.js`, "tools: ['search']\n");
+  writeFileSync(`${root}/src/app.js`, 'one\n');
+  writeFileSync(`${root}/src/radar.js`, 'one\n');
+  git('add', '-A'); git('commit', '-qm', 'start');
+  git('checkout', '-qb', 'fix');
+  writeFileSync(`${root}/src/app.js`, 'two\n');
+  writeFileSync(`${root}/model.js`, "tools: ['search'] // two\n");
+  git('commit', '-qam', 'Fix with its model');
+  git('checkout', '-q', 'main');
+  writeFileSync(`${root}/src/radar.js`, 'two\n');
+  git('commit', '-qam', 'Radar, outside the model on purpose');
+  git('merge', '-q', '--no-ff', '-m', 'Merge fix', 'fix');
+  const review = (outside) => modelReview({ root, file: 'model.js', code: ['src'], outside, tools: ['search'] });
+  assert.deepEqual(review(['src/radar.js']).commits, [], 'the merge is not counted, and radar is outside');
+  assert.match(review([]).commits.join('\n'), /Radar/, 'without outside, radar counts');
+  writeFileSync(`${root}/src/app.js`, 'three\n');
+  git('commit', '-qam', 'Change the app');
+  assert.match(review(['src/radar.js']).commits.join('\n'), /Change the app/);
+});
+
+test('dailyCounts keeps calls by client, and what each account wrote and removed', () => {
+  const traces = [
+    { account: 'c1', events: [
+      { at: '2026-11-03T10:00:00Z', kind: 'call', tool: 'capture', client: 'claude.ai' },
+      { at: '2026-11-03T10:01:00Z', kind: 'call', tool: 'search', client: 'Claude Code' },
+      { at: '2026-11-03T10:02:00Z', kind: 'write', n: 3 },
+      { at: '2026-11-03T10:03:00Z', kind: 'remove', n: 2 }] },
+    { account: 'c2', events: [{ at: '2026-11-03T11:00:00Z', kind: 'write' }] },
+  ];
+  const d = dailyCounts(traces, 'UTC')['2026-11-03'];
+  assert.deepEqual(d.clients, { 'claude.ai': 1, 'Claude Code': 1 });
+  assert.deepEqual(d.writes, { c1: { written: 3, removed: 2 }, c2: { written: 1, removed: 0 } });
+  assert.deepEqual(d.kinds, { write: 2, remove: 1 });
+});
+
+test('alertsFor: accounts that removed at least half of what they wrote over the last 7 days', () => {
+  const day = (writes) => ({ calls: 1, connects: 0, accounts: ['c1'], tools: {}, errors: {}, kinds: {}, writes });
+  const history = {
+    '2026-11-01': day({ c1: { written: 6, removed: 0 }, c2: { written: 9, removed: 0 } }),
+    '2026-11-02': day({ c1: { written: 0, removed: 7 }, c2: { written: 0, removed: 1 }, c3: { written: 1, removed: 1 } }),
+  };
+  assert.deepEqual(alertsFor(history, '2026-11-02').removedWrites, [{ account: 'c1', written: 6, removed: 7 }],
+    'c2 kept most, and c3 wrote too little to say');
+});
+
+test('the report has calls by client and names the accounts that removed what they wrote', async () => {
+  const { reportText } = await import('../src/learning/report.mjs');
+  const r = { day: '2026-11-02', today: '2026-11-03', ledger: [], regressions: [], measured: [], opened: [],
+    counts: { calls: 2, connects: 0, accounts: ['c1'], tools: { capture: 2 }, errors: {}, kinds: {}, clients: { 'claude.ai': 2 } },
+    alerts: { newErrors: [], drops: [], stopped: [], removedWrites: [{ account: 'c1', written: 6, removed: 7 }] } };
+  const text = reportText(r);
+  assert.match(text, /## Calls by client[\s\S]*\| claude\.ai \| 2 \|/);
+  assert.match(text, /removed most of what it wrote over 7 days: c1 \(6 written, 7 removed\)/);
+});

@@ -12,7 +12,7 @@
 //   ohc learn --drop <id> --why "..."  a finding that will not be worked on, with the reason
 //
 // With learning.model set it reviews the event model first: commits to learning.code since the model last changed, and
-// tools used in the window it never names. While either is there a loose end stays open for the agent to update it.
+// tools used in the window it never names; learning.outside is code left out of the model on purpose, and merges do not count. While either is there a loose end stays open for the agent to update it.
 //
 // The adapter is learning.usage { module, export, timeZone }, or eventModel.usage when learning has none: the same
 // readUsage that --read-usage and --delta call. It returns aliases, never emails. Exit 0, or 2 with no adapter.
@@ -85,7 +85,7 @@ function reviewModel(config, history, today) {
   const l = config.learning;
   if (!l.model) return null;
   const tools = [...new Set(Object.values(history).flatMap((d) => Object.keys(d.tools || {})))];
-  const review = modelReview({ root: config.root, file: l.model, code: l.code, tools });
+  const review = modelReview({ root: config.root, file: l.model, code: l.code, outside: l.outside, tools });
   keepModelLoose(config, review, today);
   return review;
 }
